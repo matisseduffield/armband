@@ -430,15 +430,19 @@
     // you are: a link to your team or league, an invite from your group, or the team ID itself.
     // While that box is empty its button pastes; once there is something in it, it carries on.
     const top = `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1>`;
-    if (A.native.signin) {
+    // In the phone app signing in comes first; a team link is the quiet way round (for anyone
+    // who can't sign in inside an app). Without the sign-in, Team can't show this week's transfers.
+    if (A.native.signin && st.way !== 'link') {
       return top + `<p>Sign in to FPL to find your team.</p>${st.err ? `<p class="err">${st.err}</p>` : ''}`
-        + `<button class="btn" data-act="setup-signin">${st.busy ? 'Looking' : 'Sign in to FPL'}</button><div class="foot"></div></div>`;
+        + `<button class="btn" data-act="setup-signin">${st.busy ? 'Looking' : 'Sign in to FPL'}</button>`
+        + `<button class="alt" data-act="setup-way" data-v="link">Use a team link instead</button><div class="foot"></div></div>`;
     }
     const paste = canPaste() && !st.typed;
+    const back = A.native.signin ? `<button class="alt" data-act="setup-way" data-v="">Sign in to FPL instead</button>` : '';
     return top + `<p>Paste your FPL link or a group invite.</p>`
       + `<div class="field"><input id="entry" data-input="setup-entry" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="FPL link or team ID" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}`
       + `<button class="btn" id="setup-go" data-act="setup-find">${st.busy ? 'Looking' : paste ? 'Paste link' : 'Continue'}</button>`
-      + `<a class="alt" href="#/setup/find">Where’s my link?</a><div class="foot"></div></div>`;
+      + `<a class="alt" href="#/setup/find">Where’s my link?</a>${back}<div class="foot"></div></div>`;
   };
   acts['setup-way'] = el => { const st = setup(); st.way = el.dataset.v; st.err = ''; st.typed = ''; A.draw(); };
   acts['setup-signin'] = () => { setup().err = ''; A.native.tell({ type: 'signin' }); };
@@ -542,11 +546,12 @@
     // Already in this group: the link may only be bringing the group's house rules up to date.
     const mine = asked.rules && S.entry && S.league && S.league.id === asked.league && asked.ids.includes(S.entry);
     const rules = mine ? `<div class="tile"><div class="ct">House rules</div><p class="lead" style="padding:0 0 12px">This link carries your group’s house rules: ${asked.rules.ledger.length === 1 ? 'one entry' : asked.rules.ledger.length + ' entries'}.</p><button class="btn" data-act="join-rules">Use these house rules</button></div>` : '';
-    if (A.native.signin && !mine) return `<div class="start">${S.entry ? `<a class="lg" href="#/home" data-act="back">‹ Home</a>` : ''}${MARK}<h1>${h(name)}</h1><p>Sign in to FPL to join your group.</p>`
-      + `<button class="btn" data-act="setup-signin">Sign in to FPL</button><div class="foot"></div></div>`;
+    if (A.native.signin && !mine && !ui.joinList) return `<div class="start">${S.entry ? `<a class="lg" href="#/home" data-act="back">‹ Home</a>` : ''}${MARK}<h1>${h(name)}</h1><p>Sign in to FPL to join your group.</p>`
+      + `<button class="btn" data-act="setup-signin">Sign in to FPL</button><button class="alt" data-act="join-list">Pick yourself instead</button><div class="foot"></div></div>`;
     return head(mine ? 'Your group' : 'Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })
       + `<div class="pad">${rules}${mine ? '<p class="lead">Or set this phone up again as someone else.</p>' : ''}<div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
   };
+  acts['join-list'] = () => { ui.joinList = true; A.draw(); };
   acts['join-me'] = el => {
     const j = ui.join, id = Number(el.dataset.id), me = j && j.people.find(m => m.id === id);
     if (!me) return;
