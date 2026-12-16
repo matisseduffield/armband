@@ -49,3 +49,11 @@ test('worker: the pages come from web/ with their own kinds, and nothing else do
   assert.equal(asked.length, before); // none of those was even asked for
   assert.equal((await page('/app.js', async () => { throw new Error('down'); })).status, 503);
 });
+test('worker: an invite link opens the join screen, and nothing else is taken for one', async () => {
+  const { joining, default: worker } = await import('../worker/worker.js');
+  assert.equal(joining('/join/314/11.22.33'), '/#/join/314/11.22.33');
+  assert.equal(joining('/join/314/11'), '/#/join/314/11');
+  for (const bad of ['/join/', '/join/314', '/join/314/', '/join/x/1', '/join/314/1.2.3.4.5.6.7.8.9', '/join/314/1/more', '/joined/314/1']) assert.equal(joining(bad), null, bad);
+  const res = await worker.fetch(new Request('https://sidekick.teloone.au/join/314/11.22.33'));
+  assert.equal(res.status, 302); assert.equal(res.headers.get('Location'), '/#/join/314/11.22.33');
+});

@@ -92,6 +92,14 @@ export async function page(pathname, fetcher = fetch) {
   return new Response(res.body, { headers: { 'Content-Type': TYPES[file.split('.').pop()], 'Cache-Control': cache, ...HEADERS } });
 }
 
+// An invite link, /join/<league>/<team>.<team>..., opens the pages on their
+// join screen. It is a path of its own so that, once the phone apps claim it,
+// only invites open the app and every other link stays in the browser.
+export function joining(pathname) {
+  const m = pathname.match(/^\/join\/(\d{1,9})\/(\d{1,9}(?:\.\d{1,9}){0,7})\/?$/);
+  return m ? `/#/join/${m[1]}/${m[2]}` : null;
+}
+
 export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
@@ -102,6 +110,8 @@ export default {
       return answer(rest, env.CACHE || caches.default, Date.now(), env.FETCH || fetch);
     }
     if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
+    const invite = joining(url.pathname);
+    if (invite) return new Response(null, { status: 302, headers: { ...HEADERS, Location: invite, 'Cache-Control': 'no-store' } });
     return page(url.pathname, env.FETCH || fetch);
   },
 };

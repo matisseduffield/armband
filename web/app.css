@@ -52,6 +52,7 @@ svg text { font-family: inherit; font-variant-numeric: tabular-nums; }
 .ct { font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
 .ct span { font-size: 13px; font-weight: 600; color: var(--muted); }
 .note { font-size: 12px; color: var(--faint); font-weight: 550; text-align: center; padding: 2px 10px; line-height: 1.4; }
+.note a { color: inherit; }
 .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 .st { background: var(--card); border-radius: 20px; padding: 13px 6px; text-align: center; }
 .st b { display: block; font-size: 22px; font-weight: 750; letter-spacing: -.3px; white-space: nowrap; }

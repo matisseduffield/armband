@@ -49,6 +49,9 @@ http.createServer(async (req, res) => {
     res.writeHead(out.status, Object.fromEntries(out.headers));
     return res.end(Buffer.from(await out.arrayBuffer()));
   }
+  // An invite link, as the Worker answers one.
+  const invite = url.pathname.match(/^\/join\/(\d+)\/([\d.]+)$/);
+  if (invite) { res.writeHead(302, { Location: `/#/join/${invite[1]}/${invite[2]}` }); return res.end(); }
   let file = url.pathname.replace(/^\/+/, '') || 'index.html';
   const full = path.join(here, 'web', file);
   if (!full.startsWith(path.join(here, 'web')) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); return res.end('Not found'); }

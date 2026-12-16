@@ -307,12 +307,15 @@
     return m ? Number(m[1]) : null;
   }
 
-  // An invite: the league and the group's team IDs as the end of a link,
-  // "#/join/314/11.22.33", and read back from wherever it was pasted. At most
-  // eight teams: a group is one manager and up to seven rivals.
+  // An invite: the league and the group's team IDs. invite() is the screen's
+  // own address, "#/join/314/11.22.33"; inviteLink() is what gets sent,
+  // "https://sidekick.teloone.au/join/314/11.22.33", which the site turns into
+  // the first. Either is read back from wherever it was pasted. At most eight
+  // teams: a group is one manager and up to seven rivals.
   const invite = (league, ids) => `#/join/${league}/${ids.join('.')}`;
+  const inviteLink = (league, ids) => `https://sidekick.teloone.au/join/${league}/${ids.join('.')}`;
   function inviteFrom(text) {
-    const m = String(text || '').match(/#\/join\/(\d{1,9})\/(\d{1,9}(?:\.\d{1,9}){0,7})(?![\d.])/);
+    const m = String(text || '').match(/\/join\/(\d{1,9})\/(\d{1,9}(?:\.\d{1,9}){0,7})(?![\d.])/);
     return m ? { league: Number(m[1]), ids: [...new Set(m[2].split('.').map(Number))] } : null;
   }
 
@@ -324,5 +327,5 @@
     return out;
   }
 
-  return { invite, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, entryId, byId };
+  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, entryId, byId };
 });

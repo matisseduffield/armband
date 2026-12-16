@@ -111,7 +111,9 @@ test('entry id from a number or a team link', () => {
 test('an invite link carries the league and the group, and reads back from a pasted link', () => {
   const end = FPL.invite(314, [11, 22, 33]);
   assert.equal(end, '#/join/314/11.22.33');
-  assert.deepStrictEqual(FPL.inviteFrom('Join us: https://sidekick.teloone.au/' + end + ' see you there'), { league: 314, ids: [11, 22, 33] });
+  assert.equal(FPL.inviteLink(314, [11, 22, 33]), 'https://sidekick.teloone.au/join/314/11.22.33');
+  assert.deepStrictEqual(FPL.inviteFrom('Join us: ' + FPL.inviteLink(314, [11, 22, 33]) + ' see you there'), { league: 314, ids: [11, 22, 33] });
+  assert.deepStrictEqual(FPL.inviteFrom('https://sidekick.teloone.au/' + end), { league: 314, ids: [11, 22, 33] });
   assert.deepStrictEqual(FPL.inviteFrom('#/join/314/11.11.22'), { league: 314, ids: [11, 22] }, 'a team named twice counts once');
   assert.equal(FPL.inviteFrom('#/join/314/1.2.3.4.5.6.7.8.9'), null, 'more than eight teams is not an invite');
   assert.equal(FPL.inviteFrom('https://fantasy.premierleague.com/entry/123456/event/15'), null);

@@ -143,7 +143,7 @@
       + `<div class="tile slim"><label class="lr tall">Time zone<select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`
       + (A.native && A.native.inApp ? `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Deadline reminders</div>${[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="pick${(S.remind || {})[k] ? ' on' : ''}" data-act="remind" data-k="${k}"><span>${word}</span><i class="box"></i></button>`).join('')}${A.native.allowed === false && ((S.remind || {}).day || (S.remind || {}).hours) ? '<button class="lr tall" data-act="notify-settings" style="width:100%;color:var(--warn)">Notifications are off for Sidekick<span>Turn on</span></button>' : ''}</div>` : '')
       + `<div class="seg">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
-      + `<p class="note">Fantasy Sidekick is unofficial and has no connection to the Premier League or Fantasy Premier League. It reads only what FPL shows publicly, and can’t change your team.</p></div>`;
+      + `<p class="note">Fantasy Sidekick is unofficial and has no connection to the Premier League or Fantasy Premier League. It reads only what FPL shows publicly, and can’t change your team.<br><a href="https://sidekick.teloone.au/help.html">Help</a> · <a href="https://sidekick.teloone.au/privacy.html">Privacy</a></p></div>`;
   };
   typed['nick!'] = el => { const v = el.value.trim(); if (v) S.nick[el.dataset.id] = v; else delete S.nick[el.dataset.id]; A.save(); A.draw(); };
   typed['tz!'] = el => { S.tz = el.value; A.save(); A.draw(); };
@@ -158,7 +158,7 @@
   // The link that sets a friend up with this league and this group: the phone's
   // share sheet in the app; in a browser its own, or the link is copied.
   acts.invite = async () => {
-    const url = 'https://sidekick.teloone.au/' + FPL.invite(S.league.id, A.everyone());
+    const url = FPL.inviteLink(S.league.id, A.everyone());
     const text = 'Join our group on Fantasy Sidekick: ' + url;
     if (A.native && A.native.inApp) return A.native.tell({ type: 'share', title: 'Fantasy Sidekick', text });
     try {
