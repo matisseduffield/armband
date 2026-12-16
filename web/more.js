@@ -171,7 +171,7 @@
     const coming = sum.fixtures.filter(f => f.event).slice(0, 5), ep = s.next && Number(e.ep_next);
     const run = coming.length ? `<div class="tile"><div class="ct">Next matches${ep ? `<span>${one(ep)} pts expected next</span>` : ''}</div><div class="mcs">${coming.map(f => {
       const t = f.is_home ? f.team_a : f.team_h, at = f.kickoff_time ? parts(f.kickoff_time) : null;
-      return `<a class="mc" href="#/match/${f.id}"><small>GW${f.event}</small>${Kits.shirt(short(t))}<b>${h(short(t))}</b><span>${f.is_home ? 'Home' : 'Away'}${at ? ' · ' + at.weekday : ''}</span><i style="background:var(--f${f.difficulty});color:var(--f${f.difficulty}t)">${f.difficulty}</i></a>`;
+      return `<a class="mc" href="#/match/${f.id}"><small>GW${f.event}</small>${Kits.shirt(short(t))}<b>${h(short(t))}</b><span>${f.is_home ? 'Home' : 'Away'}</span>${at ? `<span class="d">${at.weekday}</span>` : ''}<i style="background:var(--f${f.difficulty});color:var(--f${f.difficulty}t)">${f.difficulty}</i></a>`;
     }).join('')}</div></div>` : '';
 
     // Playing time, match by match: a full bar for ninety minutes, faded when he came off the bench.

@@ -328,6 +328,7 @@
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     if (was) counted(was);
     if (fresh && shown) moved(r);
+    requestAnimationFrame(() => fit(view));
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
     // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
@@ -338,6 +339,22 @@
     tick();
     if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
   }
+  // ---- Text that would end in "…": a long name is drawn a little smaller until it
+  // fits (down to four fifths of its size); a line of several words wraps instead.
+  function fit(root) {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.scrollWidth <= el.clientWidth + 1 || !el.clientWidth) continue;
+      const cs = getComputedStyle(el);
+      if (cs.textOverflow !== 'ellipsis') continue;
+      const size = parseFloat(cs.fontSize), words = el.textContent.trim().split(/\s+/).length;
+      if (words >= 4 && size <= 13.5) { el.style.whiteSpace = 'normal'; continue; }
+      for (let f = size - .5; f >= size * .8 && el.scrollWidth > el.clientWidth + 1; f -= .5) el.style.fontSize = f + 'px';
+    }
+  }
+  if (document.fonts) document.fonts.ready.then(() => fit(view));
+  let fitting;
+  addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => fit(view), 150); });
+
   // ---- While a screen loads for the first time: grey shapes like the screen to come.
   const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
   function skeleton(name) {

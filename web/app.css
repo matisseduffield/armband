@@ -523,6 +523,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .mc svg.sh { width: 34px; height: 31px; margin: 2px 0; }
 .mc b { font-size: 13.5px; font-weight: 760; }
 .mc span { font-size: 10.5px; font-weight: 650; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mc span.d { margin-top: -3px; color: var(--faint); }
 .mc > i { font-style: normal; margin-top: 3px; width: 100%; text-align: center; border-radius: 7px; font-size: 11px; font-weight: 780; padding: 2px 0; }
 
 /* Numbers that sit inside a tile, without a card of their own. */
@@ -668,15 +669,15 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .dnl div { min-width: 0; }
 .dnl em { font-style: normal; font-size: 15px; font-weight: 780; }
 /* Report captains: manager, the pick, and the best they had. */
-.capr { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; align-items: center; padding: 7px 0; }
+.capr { display: grid; grid-template-columns: 60px 1fr 1fr; gap: 6px; align-items: center; padding: 7px 0; }
 .capr + .capr { border-top: 1px solid var(--line); }
 .capr > b.dot { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 720; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .capr > b.dot:before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
-.capr .cc, .capr .cb2 { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 8px 4px 5px; border-radius: 10px; }
+.capr .cc, .capr .cb2 { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 7px 4px 4px; border-radius: 10px; }
 .capr .cc { background: var(--raised); }
 .capr .cb2 { opacity: .6; }
 .capr .cb2.ok { opacity: 1; font-size: 12px; font-weight: 700; color: var(--accent); }
-.capr svg.sh { width: 22px; height: 20px; flex: none; }
+.capr svg.sh { width: 19px; height: 18px; flex: none; }
 .capr span { flex: 1; min-width: 0; font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .capr em { font-style: normal; font-size: 15px; font-weight: 800; }
 .capr .cc em.hi { color: var(--accent); } .capr .cc em.lo { color: var(--down); }
