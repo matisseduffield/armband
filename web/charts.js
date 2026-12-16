@@ -34,7 +34,13 @@
     }
     return blocks.flatMap(b => b.list.map((it, k) => ({ ...it, y: b.top + k * gap })));
   }
-  const svg = (h, body) => `<div class="chart"><svg viewBox="0 0 ${W} ${h}" role="img">${body}</svg></div>`;
+  // scrub: what pressing and holding on the chart reads out. { p: [{ x, t (heading), r: [[name, value, colour, y]] }] }
+  // in the chart's own units; the page draws the line, the dots and the box (see the end of this file).
+  const svg = (h, body, scrub) => `<div class="chart"${scrub && scrub.p.length ? ` data-scrub="${esc(JSON.stringify({ w: W, h, p: scrub.p }))}"` : ''}><svg viewBox="0 0 ${W} ${h}" role="img">${body}</svg></div>`;
+  const r1 = v => Math.round(v * 10) / 10;
+  const th = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  const gwWord = l => typeof l === 'number' ? 'Gameweek ' + l : String(l);
+  let grad = 0;
   // Axis ticks under a run of gameweeks: the first, every fifth, and the last.
   const gwTicks = labels => { const n = labels.length; return labels.map((l, i) => (i === 0 || i === n - 1 || (l % 5 === 0 && n - 1 - i > 1 && i > 1)) ? i : -1).filter(i => i >= 0); };
   const nice = max => { for (const step of [1, 2, 4, 5, 10, 20, 25, 30, 40, 50, 100, 200, 250, 500]) if (step * 3 >= max) return [0, step, step * 2, step * 3]; return [0, max]; };
@@ -48,7 +54,8 @@
     s += vals.map((v, i) => { const x = gl + i * band + (band - bw) / 2, hi = o.hi === i, top = sy(Math.max(v, 0)); return `<path d="${topRound(x, top, bw, y0 - top)}" fill="${o.color || 'var(--m1)'}" opacity="${o.hi == null || hi ? 1 : .5}"/>${hi && o.label ? T(x + bw / 2, top - 5, v, { a: 'middle', w: 750, f: 'var(--ink)', s: 12 }) : ''}`; }).join('');
     s += gwTicks(labels).map(i => T(gl + (i + .5) * band, H - 4, labels[i], { a: 'middle' })).join('');
     if (o.ref) s += `<line x1="${gl}" x2="${pw}" y1="${sy(o.ref[1])}" y2="${sy(o.ref[1])}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>` + T(pw + 6, sy(o.ref[1]) - 1, o.ref[0]) + T(pw + 6, sy(o.ref[1]) + 11, o.ref[1], { w: 750, f: 'var(--ink)' });
-    return svg(H, s);
+    const unit = o.unit === undefined ? ' pts' : o.unit;
+    return svg(H, s, { p: vals.map((v, i) => ({ x: r1(gl + (i + .5) * band), t: gwWord(labels[i]), r: [['', (o.tip ? o.tip(v, i) : v + unit), o.color || 'var(--m1)', r1(sy(Math.max(v, 0)))]] })) });
   }
 
   // Lines over gameweeks, each named at its end. series: [{ name, values, color, bold, dash, width }].
@@ -65,6 +72,7 @@
       if (!p.length) continue;
       const d = o.step ? p.map((q, i) => i ? `H${((p[i - 1][0] + q[0]) / 2).toFixed(1)}V${q[1].toFixed(1)}H${q[0].toFixed(1)}` : `M${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('') : 'M' + p.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L');
       const last = p[p.length - 1];
+      if (l.fill) { const g = 'ar' + (grad++); s += `<defs><linearGradient id="${g}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${l.color}" stop-opacity=".32"/><stop offset="1" stop-color="${l.color}" stop-opacity="0"/></linearGradient></defs><path d="${d}V${y1}H${p[0][0].toFixed(1)}Z" fill="url(#${g})"/>`; }
       s += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.width || 2}" stroke-linejoin="round" stroke-linecap="round" ${l.dash ? 'stroke-dasharray="5 4"' : ''}/><circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="${l.color}" stroke="var(--card)" stroke-width="2"/>`;
       ends.push({ x: last[0] + 9, y: last[1] + 4, l });
     }
@@ -75,7 +83,10 @@
       return (moved ? `<path d="M${e.x - 3} ${e.y - 4}L${lx - 3} ${y - 4}" stroke="${e.l.color}" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".7"/>` : '')
         + T(lx, y, e.l.name, { s: 12, w: e.l.bold ? 750 : 600, f: 'var(--ink)' });
     }).join('');
-    return svg(H, s);
+    // Held: every line's value that gameweek, top of the chart first.
+    const say = o.tip || o.fmt || (v => r1(v)), one = series.length === 1;
+    const p = [...Array(n)].map((_, i) => ({ x: r1(sx(i)), t: gwWord(labels[i]), r: series.filter(l => l.values[i] != null).map(l => [one ? '' : (l.who || l.name), String(say(l.values[i])), l.color, r1(sy(l.values[i]))]).sort((a, b) => a[3] - b[3]) })).filter(q => q.r.length);
+    return svg(H, s, { p });
   }
 
   // Sideways bars, one row each. rows: [{ name, value, color, bold, label (text instead of a bar), cut (red part at the end), tail }]
@@ -99,7 +110,8 @@
     const tone = (p, of) => Math.min(shades, Math.max(1, Math.round(1 + (p - 1) * (shades - 1) / Math.max(of - 1, 1))));
     let s = names_.map((nm, r) => T(0, r * rh + 14, nm.shown, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((p, i) => p == null ? '' : `<rect x="${x0 + i * cw}" y="${r * rh}" width="${cw - 2}" height="${rh - 2}" rx="4" fill="var(--q${tone(p, names_.length)})"/>` + T(x0 + i * cw + (cw - 2) / 2, r * rh + 13.5, p, { a: 'middle', s: cw < 15 ? 9 : 10.5, w: 700, f: `var(--q${tone(p, names_.length)}t)` })).join('')).join('');
     s += gwTicks(labels).map(i => T(x0 + (i + .5) * cw - 1, names_.length * rh + 12, labels[i], { a: 'middle' })).join('');
-    return svg(names_.length * rh + 16, s);
+    const p = labels.map((l, i) => ({ x: r1(x0 + (i + .5) * cw - 1), t: gwWord(l), r: names_.map((nm, r) => grid[r][i] == null ? null : [nm.name, th(grid[r][i]), nm.color || 'var(--m1)', null, grid[r][i]]).filter(Boolean).sort((a, b) => a[4] - b[4]).map(x => x.slice(0, 4)) })).filter(q => q.r.length);
+    return svg(names_.length * rh + 16, s, { p });
   }
 
   // A likely range each: a soft bar from low to high, a dot at the middle, the middle's value at the end.
@@ -198,7 +210,8 @@
       + (cw >= 22 ? T(x0 + at[w.gw] * cw + (cw - 2) / 2, j * rh + 14, Math.abs(w.by), { a: "middle", s: 10, w: 700, f: `var(--f${k(w.by)}t)` }) : '')).join('')
       + T(W, j * rh + 15, r.tip, { a: 'end', s: 12.5, w: 700, f: 'var(--ink)' })).join('');
     s += gwTicks(labels).map(i => T(x0 + (i + .5) * cw - 1, rows.length * rh + 11, labels[i], { a: 'middle' })).join('');
-    return svg(rows.length * rh + 15, s);
+    const p = labels.map((g, i) => ({ x: r1(x0 + (i + .5) * cw - 1), t: gwWord(g), r: rows.map(r => { const w = r.weeks.find(x => x.gw === g); return w ? [r.name, w.by > 0 ? 'Won by ' + w.by : w.by < 0 ? 'Lost by ' + -w.by : 'Level', `var(--f${k(w.by)})`, null] : null; }).filter(Boolean) })).filter(q => q.r.length);
+    return svg(rows.length * rh + 15, s, { p });
   }
 
   // One bar a row, in parts that mean the same thing in every row (a key names them).
@@ -213,11 +226,73 @@
     }).join(''));
   }
 
+  // A thin strip of bars, one a match: how far each went, in its own colour, with an optional
+  // dashed mark at the line to reach. cells: [{ v (0 to 1), color, label, tip }]; o: { h, line (0 to 1), ticks }
+  function strip(cells, o = {}) {
+    const H = o.h || 58, base = H - 14, top = 4, n = Math.max(cells.length, 10), band = W / n, bw = Math.max(3, Math.min(14, band - 3)), sy = v => base - Math.max(0, Math.min(1, v)) * (base - top);
+    let s = cells.map((c, i) => { const x = i * band + (band - bw) / 2; return c.v > 0 ? `<path d="${topRound(x, sy(c.v), bw, base - sy(c.v), 3)}" fill="${c.color}"/>` : `<rect x="${x}" y="${base - 3}" width="${bw}" height="3" rx="1.5" fill="var(--grid)"/>`; }).join('');
+    if (o.line != null) s += `<line x1="0" x2="${W}" y1="${sy(o.line)}" y2="${sy(o.line)}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="4 4" opacity=".8"/>`;
+    const labels = cells.map(c => c.label);
+    s += (o.ticks || gwTicks(labels.map((l, i) => typeof l === 'number' ? l : i + 1))).map(i => T((i + .5) * band, H - 2, labels[i], { a: 'middle', s: 10 })).join('');
+    return svg(H, s, { p: cells.map((c, i) => ({ x: r1((i + .5) * band), t: gwWord(c.label), r: [['', c.tip, c.color, null]] })) });
+  }
+
   // A player's last few scores as tiny bars, the latest solid.
   function spark(vals) {
     const m = Math.max(...vals, 10);
     return `<svg width="52" height="24" viewBox="0 0 52 24">${vals.map((x, i) => { const h = Math.max(2, Math.max(x, 0) / m * 22); return `<path d="${topRound(i * 9, 24 - h, 6, h, 2)}" fill="var(--m1)" opacity="${i === vals.length - 1 ? 1 : .5}"/>`; }).join('')}</svg>`;
   }
 
-  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, spark, esc };
+  // ---- Press and hold ----------------------------------------------------------------
+  // On a phone: hold a finger on a chart for a moment, then slide along it; a line follows the finger
+  // and a box above it reads out the values there. Lift to put it away. With a mouse it follows the pointer.
+  // A finger that moves before the hold is a scroll, and is left to scroll.
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    let on = null, wait = 0, from = null;
+    const data = ch => ch._scrub || (ch._scrub = JSON.parse(ch.dataset.scrub));
+    const hide = ch => { if (!ch) return; ch.classList.remove('held'); const o = ch.querySelector('.scrub'); if (o) o.remove(); };
+    const show = (ch, cx) => {
+      const d = data(ch), box = ch.getBoundingClientRect(), u = (cx - box.left) / box.width * d.w;
+      let q = d.p[0];
+      for (const x of d.p) if (Math.abs(x.x - u) < Math.abs(q.x - u)) q = x;
+      if (ch._at === q && ch.querySelector('.scrub')) return;
+      ch._at = q;
+      let o = ch.querySelector('.scrub');
+      if (!o) { o = document.createElement('div'); o.className = 'scrub'; ch.appendChild(o); }
+      const left = q.x / d.w * 100;
+      o.innerHTML = `<i class="sg" style="left:${left}%"></i>` + q.r.filter(r => r[3] != null).map(r => `<i class="sd" style="left:${left}%;top:${r[3] / d.h * 100}%;background:${r[2]}"></i>`).join('')
+        + `<div class="tip"><b>${esc(q.t)}</b>${q.r.slice(0, 8).map(r => `<div>${r[0] ? `<i style="background:${r[2]}"></i><span>${esc(r[0])}</span>` : ''}<em>${esc(r[1])}</em></div>`).join('')}</div>`;
+      const tip = o.querySelector('.tip'), w = tip.offsetWidth, px = q.x / d.w * box.width;
+      tip.style.left = Math.max(0, Math.min(box.width - w, px - w / 2)) + 'px';
+      ch.classList.add('held');
+    };
+    const chartAt = t => t && t.closest && t.closest('.chart[data-scrub]');
+    document.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse') return;
+      const ch = chartAt(e.target);
+      if (!ch) return;
+      clearTimeout(wait); from = { x: e.clientX, y: e.clientY, ch };
+      wait = setTimeout(() => { if (!from) return; on = from.ch; show(on, from.x); if (navigator.vibrate) try { navigator.vibrate(6); } catch { /* none */ } }, 260);
+    }, { passive: true });
+    document.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse') {
+        const ch = chartAt(e.target);
+        if (on && on !== ch) hide(on);
+        on = ch || null;
+        if (ch) show(ch, e.clientX);
+        return;
+      }
+      if (on) { show(on, e.clientX); return; }
+      if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 9) { clearTimeout(wait); from = null; }
+    }, { passive: true });
+    const end = () => { clearTimeout(wait); from = null; if (on) { hide(on); on = null; } };
+    document.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') end(); });
+    document.addEventListener('pointercancel', end);
+    document.addEventListener('scroll', () => { if (from && !on) { clearTimeout(wait); from = null; } }, { passive: true, capture: true });
+    // While held, the finger slides the line instead of scrolling the page.
+    document.addEventListener('touchmove', e => { if (on && e.cancelable) e.preventDefault(); }, { passive: false });
+    document.addEventListener('contextmenu', e => { if (chartAt(e.target)) e.preventDefault(); });
+  }
+
+  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, esc };
 })(typeof self !== 'undefined' ? self : this);

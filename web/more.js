@@ -29,7 +29,9 @@
     const games = c.f.filter(f => f.event === gw).sort((a, b) => (Date.parse(a.kickoff_time) || 9e15) - (Date.parse(b.kickoff_time) || 9e15));
     const days = [];
     for (const f of games) { const day = f.kickoff_time ? parts(f.kickoff_time).day : 'To be set'; if (!days.length || days[days.length - 1][0] !== day) days.push([day, []]); days[days.length - 1][1].push(f); }
-    const row = f => A.fixture(c, f);
+    // A match still to come carries a thin win-chance bar from the forecast's goals model.
+    const mm = games.some(f => !f.started) ? FPL.byId(Predict.model(c.b, c.f, gw, []).matches) : {};
+    const row = f => A.fixture(c, f, !f.started && mm[f.id] ? { odds: Predict.outcome(mm[f.id].lh, mm[f.id].la) } : {});
     return head('Fixtures', { back }) + `<div class="pad">${views('week')}<div class="wk">${link(all[at - 1], '‹')}<b>Gameweek ${gw}</b>${link(all[at + 1], '›')}</div>`
       + (days.map(([day, list]) => `<div class="tile slim"><div class="dy">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') + '</div>';
   };
@@ -75,14 +77,24 @@
   acts.pfil = el => { if (el.dataset.mine) ui.pq.mine = !ui.pq.mine; else { ui.pq.pos = Number(el.dataset.pos); if (!ui.pq.pos) ui.pq.mine = false; } ui.pq.n = 40; A.draw(); };
 
   // ---- One player ------------------------------------------------------------
+  // Our own kit art at the top (no photos or club badges: those belong to the Premier League).
+  const POS = { 1: 'goalkeeper', 2: 'defender', 3: 'midfielder', 4: 'forward' };
+  const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  const one = v => (Math.round(v * 10) / 10).toFixed(1);
   screens.player = async ([raw]) => {
     const id = Number(raw), c = await core(), e = c.el[id];
     if (!e) return A.problem({ code: 'notfound' }, 'Player');
-    const sum = await get(`element-summary/${id}/`, 1800), team = c.teams[e.team], s = c.season;
-    const tiles = `<div class="three"><div class="st"><b>${FPL.money(e.now_cost)}</b><span>Price</span></div><div class="st"><b>${e.total_points}</b><span>Points</span></div><div class="st"><b>${e.selected_by_percent}%</b><span>Owned</span></div></div>`;
-    const word = flag(e), doubt = word ? `<div class="tile"><div class="ct" style="margin-bottom:4px">${word === 'Out' || word === 'Injured' || word === 'Banned' ? word : word + ' chance of playing'}</div><p class="lead" style="padding:0">${h(e.news || 'No detail from FPL.')}</p></div>` : '';
+    const sum = await get(`element-summary/${id}/`, 1800), team = c.teams[e.team], s = c.season, type = e.element_type, short = t => (c.teams[t] || {}).short_name || '';
+    const same = c.b.elements.filter(x => x.element_type === type), rank = same.filter(x => x.total_points > e.total_points).length + 1;
+    const word = flag(e), out = word && /^(Out|Injured|Banned)$/.test(word);
 
-    // Points each gameweek (two matches in one week are added together).
+    // The card at the top: big shirt, club, position, how he ranks, then four numbers.
+    const full = `${e.first_name} ${e.second_name}`.trim();
+    const pills = [`<i>${h(c.types[type].singular_name)}</i>`, rank <= 20 && e.total_points ? `<i class="g">${nth(rank)} best ${h(c.types[type].singular_name_short)}</i>` : '', e.penalties_order === 1 ? '<i>On penalties</i>' : '', e.in_dreamteam ? '<i class="g">Dream Team</i>' : '', word && !e.news ? `<i class="${out ? 'r' : 'a'}">${h(word === 'Doubt' || /%$/.test(word) ? word + (word === 'Doubt' ? '' : ' chance') : word)}</i>` : ''].join('');
+    const fig = (v, w) => `<div><b>${v}</b><span>${w}</span></div>`;
+    const hero = `<div class="tile phero"><div class="ht"><div class="hk">${Kits.shirt(team.short_name, type === 1)}</div><div class="hi"><div class="hc">${h(team.name)}</div>${full && full !== e.web_name ? `<div class="hf">${h(full)}</div>` : ''}<div class="hp">${pills}</div></div></div>${word && e.news ? `<div class="hn${out ? ' r' : ''}">${h(e.news)}</div>` : ''}<div class="four hs">${fig(FPL.money(e.now_cost), 'Price')}${fig(e.total_points, 'Points')}${fig(e.form, 'Form')}${fig(e.selected_by_percent + '%', 'Owned')}</div></div>`;
+
+    // Points each gameweek (two matches in one week are added together), and the price at each.
     const upto = s.current ? s.current.id : 0, weeks = [], cost = [];
     for (let g = 1; g <= upto; g++) {
       const played = sum.history.filter(x => x.round === g);
@@ -90,31 +102,61 @@
       cost.push(played.length ? played[played.length - 1].value : (cost.length ? cost[cost.length - 1] : null));
     }
     const labels = weeks.map((_, i) => i + 1);
-    const points = weeks.length ? `<div class="tile"><div class="ct">Points<span>form ${e.form}</span></div>${Charts.columns(weeks, { labels, hi: weeks.length - 1, label: true })}</div>` : '';
-    const coming = sum.fixtures.slice(0, 6);
-    const run = coming.length ? `<div class="tile"><div class="ct">Next ${coming.length === 1 ? 'match' : coming.length + ' matches'}</div><div class="nx">${coming.map(f => `<i style="background:var(--f${f.difficulty});color:var(--f${f.difficulty}t)">${h(c.teams[f.is_home ? f.team_a : f.team_h].short_name)}<small>${f.is_home ? 'H' : 'A'}</small></i>`).join('')}</div><div class="nx" style="margin-top:4px">${coming.map(f => `<i style="height:auto;font-size:11px;color:var(--muted);font-weight:650">${f.event ? 'GW' + f.event : ''}</i>`).join('')}</div></div>` : '';
-    const known = cost.filter(v => v != null), lo = Math.min(...known), hi = Math.max(...known);
-    const price = known.length > 1 ? `<div class="tile"><div class="ct">Price<span>${e.cost_change_start ? (e.cost_change_start > 0 ? '+' : '−') + '£' + (Math.abs(e.cost_change_start) / 10).toFixed(1) + ' this season' : 'no change this season'}</span></div>${Charts.lines([{ name: FPL.money(e.now_cost), values: cost, color: 'var(--m1)', bold: true }], { top: hi + 1, bot: lo - 1, ticks: hi === lo ? [hi] : [hi, lo], fmt: v => (v / 10).toFixed(1), step: true, h: 104, labels, gut: 46 })}</div>` : '';
-    const stat = (v, word) => `<div><b>${v}</b><span>${word}</span></div>`;
-    const stats = `<div class="tile"><div class="four">${stat(num(e.minutes), 'Minutes')}${stat(e.goals_scored, 'Goals')}${stat(e.assists, 'Assists')}${stat(e.clean_sheets, 'Clean sheets')}${stat(e.expected_goals, 'xG')}${stat(e.expected_assists, 'xA')}${stat(e.bonus, 'Bonus')}${stat(e.defensive_contribution ?? '–', 'Def. actions')}</div></div>`;
+    const points = weeks.length ? `<div class="tile"><div class="ct">Points<span>${one(e.total_points / Math.max(1, sum.history.filter(x => x.minutes > 0).length))} a match</span></div>${Charts.columns(weeks, { labels, hi: weeks.length - 1, label: true })}</div>` : '';
 
-    // Who has this player among you and your rivals, and what yours would sell for.
+    // The next matches, each a small card: the other side's shirt, where, when, and how hard.
+    const coming = sum.fixtures.filter(f => f.event).slice(0, 5), ep = s.next && Number(e.ep_next);
+    const run = coming.length ? `<div class="tile"><div class="ct">Next matches${ep ? `<span>${one(ep)} pts expected next</span>` : ''}</div><div class="mcs">${coming.map(f => {
+      const t = f.is_home ? f.team_a : f.team_h, at = f.kickoff_time ? parts(f.kickoff_time) : null;
+      return `<a class="mc" href="#/match/${f.id}"><small>GW${f.event}</small>${Kits.shirt(short(t))}<b>${h(short(t))}</b><span>${f.is_home ? 'Home' : 'Away'}${at ? ' · ' + at.weekday : ''}</span><i style="background:var(--f${f.difficulty});color:var(--f${f.difficulty}t)">${f.difficulty}</i></a>`;
+    }).join('')}</div></div>` : '';
+
+    // Playing time, match by match: a full bar for ninety minutes, faded when he came off the bench.
+    const hist = sum.history, apps = hist.filter(x => x.minutes > 0), starts = hist.filter(x => x.starts).length;
+    const avgMin = apps.length ? Math.round(apps.reduce((a, x) => a + x.minutes, 0) / apps.length) : 0;
+    const vs = x => `${x.was_home ? 'v' : '@'} ${short(x.opponent_team)}`;
+    const time = hist.length ? `<div class="tile"><div class="ct">Playing time<span>${apps.length} of ${hist.length} matches</span></div><div class="three in">${fig(apps.length, 'Apps')}${fig(starts, 'Starts')}${fig(avgMin + '′', 'Average')}</div>${Charts.strip(hist.map(x => ({ v: x.minutes / 90, color: x.starts ? 'var(--m1)' : 'color-mix(in srgb, var(--m1) 45%, transparent)', label: x.round, tip: x.minutes ? `${x.minutes}′ ${vs(x)}${x.starts ? '' : ' (sub)'}` : `Didn’t play ${vs(x)}` })))}</div>` : '';
+
+    // Defensive contribution: how often he reaches the mark that earns 2 points (10 for defenders, 12 for the rest).
+    const need = FPL.RULES.defensive.need[type];
+    let dc = '';
+    if (need && apps.length) {
+      const hit = apps.filter(x => (x.defensive_contribution || 0) >= need).length, avg = apps.reduce((a, x) => a + (x.defensive_contribution || 0), 0) / apps.length;
+      const top = Math.max(need * 1.6, ...hist.map(x => x.defensive_contribution || 0));
+      dc = `<div class="tile"><div class="ct">Defensive contribution<span>${need}+ earns 2 pts</span></div><div class="dcx"><div class="ring" style="--p:${Math.round(hit / apps.length * 100)}"><b>${Math.round(hit / apps.length * 100)}%</b></div><div class="three in">${fig(`${hit}/${apps.length}`, 'Reached')}${fig(one(avg), 'A match')}${fig(hit * 2, 'Points')}</div></div>${Charts.strip(hist.map(x => { const v = x.defensive_contribution || 0; return { v: v / top, color: v >= need ? 'var(--accent)' : 'var(--muted)', label: x.round, tip: x.minutes ? `${v} ${vs(x)}` : `Didn’t play ${vs(x)}` }; }), { line: need / top })}</div>`;
+    }
+
+    // Per ninety minutes, against every other player in his position who has played 450 minutes or more.
+    const pool = same.filter(x => x.minutes >= 450), p90 = (x, k) => x.minutes ? (x[k] || 0) / x.minutes * 90 : 0;
+    const rows = [['Points', x => p90(x, 'total_points')], ['xG + xA', x => Number(x.expected_goal_involvements_per_90) || 0], ['Bonus', x => p90(x, 'bonus')]];
+    if (type === 1) rows.push(['Saves', x => Number(x.saves_per_90) || 0]);
+    if (type <= 2) rows.push(['Clean sheets', x => Number(x.clean_sheets_per_90) || 0]);
+    if (need) rows.push(['Def. contribution', x => Number(x.defensive_contribution_per_90) || 0]);
+    const meter = ([w, f]) => {
+      const v = f(e), below = pool.filter(x => f(x) < v).length, pct = pool.length ? below / pool.length : 0, counted = e.minutes >= 450 && pool.length > 4, topPct = Math.max(1, Math.round((1 - pct) * 100));
+      return `<div class="mt"><span>${w}</span><b>${v >= 10 ? Math.round(v) : v.toFixed(2)}</b><div class="bar"><i style="width:${Math.max(3, Math.round(pct * 100))}%;background:var(--${pct >= .8 ? 'accent' : pct >= .5 ? 'm1' : 'muted'})"></i></div><em>${counted ? `top ${topPct}%` : ''}</em></div>`;
+    };
+    const per90 = e.minutes >= 90 ? `<div class="tile"><div class="ct">Per 90 minutes<span>against other ${POS[type]}s</span></div>${rows.map(meter).join('')}</div>` : '';
+
+    const known = cost.filter(v => v != null), lo = Math.min(...known), hi = Math.max(...known);
+    const change = e.cost_change_start;
+    const price = known.length > 1 ? `<div class="tile"><div class="ct">Price<span class="${change > 0 ? 'gn' : change < 0 ? 'rd' : ''}">${change ? (change > 0 ? '+' : '−') + '£' + (Math.abs(change) / 10).toFixed(1) + 'm this season' : 'unchanged this season'}</span></div>${Charts.lines([{ name: FPL.money(e.now_cost), values: cost, color: change < 0 ? 'var(--down)' : 'var(--accent)', bold: true, width: 2.5, fill: true }], { top: hi + 1, bot: lo - 1, ticks: hi === lo ? [hi] : [hi, lo], fmt: v => (v / 10).toFixed(1), tip: v => FPL.money(v), step: true, h: 116, labels, gut: 46 })}</div>` : '';
+    const stat = (v, w) => `<div><b>${v}</b><span>${w}</span></div>`;
+    const totals = `<div class="tile"><div class="ct">Season</div><div class="four">${stat(e.goals_scored, 'Goals')}${stat(e.assists, 'Assists')}${stat(type <= 2 ? e.clean_sheets : e.expected_goals, type <= 2 ? 'Clean sheets' : 'xG')}${stat(e.bonus, 'Bonus')}${stat(num(e.minutes), 'Minutes')}${stat(type === 1 ? e.saves : e.expected_assists, type === 1 ? 'Saves' : 'xA')}${stat(e.yellow_cards, 'Yellows')}${stat(need ? e.defensive_contribution : e.penalties_saved, need ? 'Def. actions' : 'Pens saved')}</div></div>`;
+
+    // Who has him among you and your rivals, in the squads as they stand now (a Free Hit squad doesn't count).
     let owners = '';
     if (s.current) {
-      const g = await A.gameweek(s.current.id, A.everyone());
-      const has = g.rows.filter(r => !r.missing && r.picks.picks.some(p => p.element === id));
+      const sq = await A.squads(), has = A.everyone().filter(m => sq[m] && sq[m].picks.some(p => p.element === id));
       let sell = '';
-      if (has.some(r => r.id === S.entry)) {
-        try { const [moves, hist] = await Promise.all([get(`entry/${S.entry}/transfers/`), get(`entry/${S.entry}/history/`)]); const p = FPL.sellingPrices([id], c.b.elements, moves, hist)[id]; if (p) sell = `Sells for ${FPL.money(p.sell)}`; } catch { /* left out */ }
+      if (has.includes(S.entry)) {
+        try { const [moves, hs] = await Promise.all([get(`entry/${S.entry}/transfers/`), get(`entry/${S.entry}/history/`)]); const p = FPL.sellingPrices([id], c.b.elements, moves, hs)[id]; if (p) sell = `you’d sell for ${FPL.money(p.sell)}`; } catch { /* left out */ }
       }
-      owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : ''}</div>${(() => {
-        // Grouped by role: who captains him, who starts him, who benches him.
-        const role = r => { const p = r.picks.picks.find(x => x.element === id); return p.is_captain ? 0 : p.is_vice_captain ? 1 : p.position > 11 && r.m.chip !== 'bboost' ? 3 : 2; };
-        const words = ['Captain', 'Vice-captain', 'Starts', 'On the bench'];
-        return words.map((w, k) => { const them = has.filter(r => role(r) === k); return them.length ? `<div class="dif"><b>${w}</b><div class="io">${them.map(r => `<i${r.id === S.entry ? ' class="me"' : ''}><b>${h(who(r.id))}</b></i>`).join('')}</div></div>` : ''; }).join('');
-      })() || '<p class="lead" style="padding:0">None of you has this player.</p>'}</div>`;
+      const role = m => { const p = sq[m].picks.find(x => x.element === id); return p.cap ? 0 : p.vice ? 1 : p.bench ? 3 : 2; };
+      const words = ['Captain', 'Vice-captain', 'Starting', 'On the bench'];
+      owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : `<span>${has.length} of ${A.everyone().length}</span>`}</div>${has.length ? `<div class="who2">${has.sort((a, b) => role(a) - role(b)).map(m => `<i class="${m === S.entry ? 'me' : ''}" style="--c:${A.colour(m)}"><b>${h(who(m))}</b><small>${words[role(m)]}</small></i>`).join('')}</div>` : '<p class="lead" style="padding:0">None of you has this player.</p>'}</div>`;
     }
-    return head(e.web_name, { back: ['#/players', 'Players'], side: `<span>${h(team.name)} · ${h(c.types[e.element_type].singular_name)}</span>` }) + `<div class="pad">${tiles}${doubt}${points}${run}${owners}${price}${stats}</div>`;
+    return head(e.web_name, { back: ['#/players', 'Players'] }) + `<div class="pad">${hero}${run}${points}${owners}${time}${dc}${per90}${price}${totals}</div>`;
   };
 
   // ---- Prices ----------------------------------------------------------------
@@ -138,7 +180,8 @@
 
   // ---- Team news -------------------------------------------------------------
   screens.news = async () => {
-    const c = await core(), scope = ui.news || 'mine', squad = await mine(c), gw = c.season.current ? c.season.current.id : 0;
+    const c = await core(), scope = ui.news || 'mine', gw = c.season.current ? c.season.current.id : 0;
+    const now = scope === 'mine' ? (await A.squads())[S.entry] : null, squad = now ? now.picks.map(p => p.element) : await mine(c);
     const pool = c.b.elements.filter(e => !e.removed && (scope === 'all' || squad.includes(e.id)));
     const hurt = pool.filter(flag).sort((a, b) => Date.parse(b.news_added || 0) - Date.parse(a.news_added || 0));
     const n = ui.newsN || 40, cols = 'grid-template-columns:1fr auto;gap:10px';
@@ -150,7 +193,7 @@
     // Five bookings before Gameweek 19 is a one-match ban; ten before Gameweek 32 is two; fifteen is three.
     const edge = pool.filter(e => (e.yellow_cards === 4 && gw < 19) || (e.yellow_cards === 9 && gw < 32) || e.yellow_cards === 14).sort((a, b) => b.total_points - a.total_points);
     return head('Team news', { back }) + `<div class="pad">${seg('news', scope, [['mine', 'My squad'], ['all', 'Everyone']])}`
-      + `<div class="tile slim">${hurt.slice(0, n).map(e => row(e, odds(e), String(e.news || '').split(' - ')[0])).join('') || '<p class="lead" style="padding:10px 0">Everyone is fit, as far as FPL knows.</p>'}</div>${hurt.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}`
+      + `<div class="tile slim">${hurt.slice(0, n).map(e => row(e, odds(e), String(e.news || '').split(' - ')[0])).join('') || (scope === 'mine' && squad.length ? `<div class="fit"><b>All ${squad.length} available</b><div>${squad.map(id => c.el[id]).filter(Boolean).sort((a, b) => a.element_type - b.element_type).map(e => `<a href="#/player/${e.id}">${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<span>${h(e.web_name)}</span></a>`).join('')}</div></div>` : '<p class="lead" style="padding:10px 0">Nobody is flagged.</p>')}</div>${hurt.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}`
       + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, cards(e), `${e.yellow_cards} yellow cards`)).join('')}</div>` : '') + `</div>`;
   };
   acts['news-more'] = () => { ui.newsN = (ui.newsN || 40) + 40; A.draw(); };

@@ -165,26 +165,75 @@
     const at = f.kickoff_time ? parts(f.kickoff_time) : null, name = id => (c.el[id] || { web_name: 'Player ' + id }).web_name;
     const top = head(`${home.short_name} v ${away.short_name}`, { back: [gw === s.current.id ? '#/live' : '#/fixtures/' + gw, 'Back'], tag: 'Gameweek ' + gw });
 
-    // Who has whom. Squads are FPL's to show only once a gameweek's deadline has gone.
-    const owners = {};
-    const known = Math.min(gw, s.current.id);   // a gameweek still to come: the squads as they last stood
-    {
-      const g = await A.gameweek(known, A.everyone());
-      for (const r of g.rows) if (!r.missing) for (const p of r.picks.picks) if (c.el[p.element] && (c.el[p.element].team === f.team_h || c.el[p.element].team === f.team_a)) (owners[p.element] ||= []).push({ id: r.id, cap: p.multiplier > 1, bench: p.multiplier === 0 });
+    // Who has whom. A gameweek whose deadline has gone: the squads FPL locked for it. One still to
+    // come: the squads as they stand now (yours with your transfers when signed in; a Free Hit undone).
+    const owners = {}, inMatch = id => c.el[id] && (c.el[id].team === f.team_h || c.el[id].team === f.team_a);
+    const add = (id, list) => { for (const p of list) if (inMatch(p.element)) (owners[p.element] ||= []).push({ id, cap: p.cap, bench: p.bench }); };
+    if (gw <= s.current.id) {
+      const g = await A.gameweek(gw, A.everyone());
+      for (const r of g.rows) if (!r.missing) add(r.id, r.picks.picks.map(p => ({ element: p.element, cap: p.multiplier > 1, bench: p.multiplier === 0 })));
+    } else {
+      const sq = await A.squads();
+      for (const id of A.everyone()) if (sq[id]) add(id, sq[id].picks);
     }
-    const said = list => list.slice().sort((a, b) => (b.id === S.entry) - (a.id === S.entry) || a.bench - b.bench).map(o => h(who(o.id)) + (o.cap ? ' (C)' : o.bench ? ' (bench)' : '')).join(', ');
+    // Owners as small chips in their own colours: captains first with a C, the bench faded.
+    const chips = list => `<div class="oc">${list.slice().sort((a, b) => b.cap - a.cap || a.bench - b.bench || (b.id === S.entry) - (a.id === S.entry)).map(o => `<i class="${o.bench ? 'bn' : ''}${o.id === S.entry ? ' me' : ''}" style="--c:${colour(o.id)}">${o.cap ? '<u>C</u>' : ''}${h(who(o.id))}</i>`).join('')}</div>`;
+    const soon = !f.started && s.next && gw === s.next.id, xp = id => soon ? Number(c.el[id].ep_next) || 0 : !f.started && gw === s.current.id ? Number(c.el[id].ep_this) || 0 : null;
+    const sideOf = id => c.el[id].team === f.team_h ? home : away;
     const m = f.started ? FPL.match(c.b, f, await get(`event/${gw}/live/`, gw < s.current.id || !c.playing ? 3600 : 60)) : { players: [], events: {}, provisional: false };
     const pts = FPL.byId(m.players);
 
-    const held = Object.keys(owners).map(Number).sort((a, b) => ((pts[b] || {}).points ?? -99) - ((pts[a] || {}).points ?? -99) || owners[b].length - owners[a].length);
-    const group = `<div class="tile"><div class="ct">Your group${f.started ? '<span>FPL points</span>' : known < gw ? `<span>Gameweek ${known} squads</span>` : ''}</div>${held.length
-      ? held.map(id => `<a class="own" href="#/player/${id}">${Kits.shirt(c.teams[c.el[id].team].short_name, c.el[id].element_type === 1)}<div><b>${h(name(id))}</b><small>${said(owners[id])}</small></div><em>${f.started ? (pts[id] ? pts[id].points : 0) : ''}</em></a>`).join('')
-      : '<p class="lead" style="padding:0">Nobody has a player in this match.</p>'}</div>`;
-    // The scoreboard: both shirts, the names, the score or the kick-off.
-    // Winner's goals green, loser's red, as on the fixture rows.
+    // Your group's players, under the side they play for.
+    const score = id => f.started ? ((pts[id] || {}).points ?? -99) : xp(id) ?? 0;
+    const held = Object.keys(owners).map(Number).sort((a, b) => score(b) - score(a) || owners[b].length - owners[a].length);
+    const rowOf = id => { const e = c.el[id], w = flag(e), v = f.started ? (pts[id] ? pts[id].points : 0) : xp(id);
+      return `<a class="own2" href="#/player/${id}">${Kits.shirt(sideOf(id).short_name, e.element_type === 1)}<div class="ow"><div class="on"><b>${h(name(id))}</b>${w && !f.started ? `<span class="${/^(Out|Injured|Banned)$/.test(w) ? 'r' : 'a'}">${h(w)}</span>` : ''}</div>${chips(owners[id])}</div>${v == null ? '' : f.started ? `<em>${v}</em>` : `<em class="xp">${v.toFixed(1)}<small>xP</small></em>`}</a>`; };
+    const half = t => { const ids = held.filter(id => c.el[id].team === t.id); return ids.length ? `<div class="gsh"><i style="background:${Kits.tone(t.short_name)}"></i>${h(t.name)}</div>${ids.map(rowOf).join('')}` : ''; };
+    const group = `<div class="tile"><div class="ct">Your group${f.started ? '<span>FPL points</span>' : soon ? '<span>expected points</span>' : ''}</div>${held.length ? half(home) + half(away) : '<p class="lead" style="padding:0">Nobody has a player in this match.</p>'}</div>`;
+
+    // Where each side stands, from this season's results: [points, goal difference, goals] and its place.
+    const table = {};
+    for (const t of c.b.teams) table[t.id] = { p: 0, gd: 0, gf: 0, id: t.id };
+    for (const x of c.f) if (x.finished && x.team_h_score != null) {
+      const a = table[x.team_h], b = table[x.team_a], hs = x.team_h_score, as = x.team_a_score;
+      if (!a || !b) continue;
+      a.gf += hs; b.gf += as; a.gd += hs - as; b.gd += as - hs;
+      if (hs > as) a.p += 3; else if (hs < as) b.p += 3; else { a.p++; b.p++; }
+    }
+    const order = Object.values(table).sort((x, y) => y.p - x.p || y.gd - x.gd || y.gf - x.gf), place = id => order.findIndex(x => x.id === id) + 1;
+    const played = c.f.some(x => x.finished);
+
+    // The scoreboard: both shirts, the names, the score or the kick-off with a countdown.
     const hs = f.team_h_score ?? 0, as = f.team_a_score ?? 0, res = (a, b) => !f.started || a === b ? '' : a > b ? 'w' : 'l';
-    const board = `<div class="tile sb"><div class="${res(hs, as)}">${Kits.shirt(home.short_name)}<b>${h(home.name)}</b></div><strong class="${f.started && !over ? 'on' : ''}">${f.started ? `<i class="${res(hs, as)}">${hs}</i>–<i class="${res(as, hs)}">${as}</i>` : at ? at.time : 'TBC'}<small>${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.day : ''}</small></strong><div class="${res(as, hs)}">${Kits.shirt(away.short_name)}<b>${h(away.name)}</b></div></div>`;
-    if (!f.started) return top + `<div class="pad">${board}${group}</div>`;
+    const until = f.kickoff_time ? Date.parse(f.kickoff_time) : 0;
+    const sub = t => !f.started && played ? `<small class="tp">${FPL.ordinal(place(t.id))} · ${table[t.id].p} pts</small>` : '';
+    const board = `<div class="tile sb"><div class="${res(hs, as)}">${Kits.shirt(home.short_name)}<b>${h(home.name)}</b>${sub(home)}</div><strong class="${f.started && !over ? 'on' : ''}">${f.started ? `<i class="${res(hs, as)}">${hs}</i>–<i class="${res(as, hs)}">${as}</i>` : at ? at.time : 'TBC'}<small>${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.day : ''}</small>${!f.started && until > Date.now() ? `<em class="cdm" data-until="${until}"></em>` : ''}</strong><div class="${res(as, hs)}">${Kits.shirt(away.short_name)}<b>${h(away.name)}</b>${sub(away)}</div></div>`;
+    if (!f.started) {
+      // Win chance: each side's expected goals from the forecast's model, played out as scorelines.
+      let chance = '';
+      const mm = Predict.model(c.b, c.f, gw, []).matches.find(x => x.id === f.id);
+      if (mm) {
+        const o = Predict.outcome(mm.lh, mm.la), pc = [o.h, o.d, o.a].map(v => Math.round(v * 100)), fix = 100 - pc[0] - pc[1] - pc[2];
+        pc[pc.indexOf(Math.max(...pc))] += fix;
+        const th = Kits.tone(home.short_name), ta0 = Kits.tone(away.short_name), ta = ta0 === th ? `color-mix(in srgb, ${ta0} 45%, var(--card))` : ta0;
+        chance = `<div class="tile"><div class="ct">Win chance<span>${mm.lh.toFixed(1)}–${mm.la.toFixed(1)} expected goals</span></div><div class="wp3"><div><b>${pc[0]}%</b><span>${h(home.name)}</span></div><div class="d"><b>${pc[1]}%</b><span>Draw</span></div><div class="a"><b>${pc[2]}%</b><span>${h(away.name)}</span></div></div><div class="wpb"><i style="flex:${pc[0]};background:${th}"></i><i class="d" style="flex:${pc[1]}"></i><i style="flex:${pc[2]};background:${ta}"></i></div></div>`;
+      }
+      // Form: each side's last five results, oldest first, and how hard FPL rates this one for them.
+      const last5 = t => c.f.filter(x => x.finished && x.team_h_score != null && (x.team_h === t.id || x.team_a === t.id)).sort((x, y) => Date.parse(x.kickoff_time) - Date.parse(y.kickoff_time)).slice(-5);
+      const formRow = (t, fdr) => { const list = last5(t); return `<div class="fm"><div class="fmt">${Kits.shirt(t.short_name)}<b>${h(t.short_name)}</b></div><div class="fmr">${list.map(x => { const mine = x.team_h === t.id, a = mine ? x.team_h_score : x.team_a_score, b = mine ? x.team_a_score : x.team_h_score, r = a > b ? 'W' : a < b ? 'L' : 'D'; return `<a href="#/match/${x.id}" class="r${r}"><b>${r}</b><small>${h((c.teams[mine ? x.team_a : x.team_h] || {}).short_name || '')}</small></a>`; }).join('')}</div><i class="fd" style="background:var(--f${fdr});color:var(--f${fdr}t)">${fdr}</i></div>`; };
+      const form = played ? `<div class="tile"><div class="ct">Form<span>difficulty</span></div>${formRow(home, f.team_h_difficulty)}${formRow(away, f.team_a_difficulty)}</div>` : '';
+      // When they last met this season.
+      const met = c.f.filter(x => x.finished && x.id !== f.id && ((x.team_h === f.team_h && x.team_a === f.team_a) || (x.team_h === f.team_a && x.team_a === f.team_h)));
+      const before = met.length ? `<div class="tile slim"><div class="dy" style="margin-top:12px">Last time</div>${met.map(x => A.fixture(c, x)).join('')}</div>` : '';
+      // Team news: players with games behind them who FPL marks as doubtful or out.
+      const news = c.b.elements.filter(e => (e.team === f.team_h || e.team === f.team_a) && e.minutes >= 180 && flag(e)).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
+      const newsTile = news.length ? `<div class="tile"><div class="ct">Team news</div>${news.map(e => { const w = flag(e), bad = /^(Out|Injured|Banned)$/.test(w); return `<a class="tr" href="#/player/${e.id}" style="grid-template-columns:1fr auto">${A.pl(c, e, h(String(e.news || '').replace(/ - .*$/, '') || c.teams[e.team].short_name))}<div class="v"><span class="pill ${bad ? 'out' : 'doubt'}">${h(w)}</span></div></a>`; }).join('')}</div>` : '';
+      // The players FPL expects most from in this match, yours and the group's picked out.
+      const tone = id => (owners[id] || []).some(o => o.id === S.entry) ? 'var(--m1)' : owners[id] ? 'var(--muted)' : 'var(--faint)';
+      const best = soon ? c.b.elements.filter(e => (e.team === f.team_h || e.team === f.team_a) && Number(e.ep_next) > 0).sort((a, b) => Number(b.ep_next) - Number(a.ep_next)).slice(0, 6) : [];
+      const watch = best.length ? `<div class="tile"><div class="ct">Most expected<span>FPL points</span></div>${Charts.bars(best.map(e => ({ name: e.web_name, value: Number(e.ep_next), tip: Number(e.ep_next).toFixed(1), color: tone(e.id), fade: !owners[e.id], bold: !!owners[e.id] })), { x0: 104, rh: 24 })}</div>` : '';
+      return top + `<div class="pad">${board}${chance}${group}${form}${watch}${newsTile}${before}</div>`;
+    }
 
     // Each side, everyone who played: yours in your colour, the group's in grey, the rest faint.
     const tone = id => (owners[id] || []).some(o => o.id === S.entry) ? 'var(--m1)' : owners[id] ? 'var(--muted)' : 'var(--faint)';

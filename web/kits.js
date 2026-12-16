@@ -33,5 +33,12 @@
       + `<rect x="12" y="17" width="24" height="24" fill="url(#${id}g)"/><rect width="48" height="44" fill="url(#${id}v)"/><path d="M12 17.5V40M36 17.5V40" stroke="#000" stroke-opacity=".1"/>`
       + `<path d="M17 3Q24 9.5 31 3" stroke="${k.c}" stroke-width="3.4" fill="none"/></g><path d="${BODY}" fill="none" stroke="var(--kitline)" stroke-width=".9" stroke-linejoin="round"/></svg>`;
   }
-  root.Kits = { shirt };
+  const WHITE = new Set(['TOT', 'LEE', 'FUL']);   // white sides whose trim is too dark to read as their colour
+  // A club's colour for a bar or a dot: the first of its kit's colours that isn't plain white or black.
+  function tone(team) {
+    const k = KIT[String(team || '')] || PLAIN;
+    if (WHITE.has(String(team || ''))) return 'var(--kitwhite)';
+    return [k.b, k.st, k.s, k.c, k.k].find(x => x && x !== W && x !== K) || (k.b === K ? '#3A3D40' : 'var(--kitwhite)');
+  }
+  root.Kits = { shirt, tone };
 })(typeof self !== 'undefined' ? self : this);

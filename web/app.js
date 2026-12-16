@@ -123,6 +123,25 @@
     return { players, rows, over };
   }
 
+  // Each manager's squad as it stands for what comes next: yours as FPL shows it to you when you
+  // are signed in on this phone (transfers made and all), everyone else's as FPL last locked it, or,
+  // after a Free Hit, the squad they go back to. { [id]: { picks: [{ element, cap, vice, bench }], gw } }
+  async function squads() {
+    const c = await core(), s = c.season, out = {};
+    if (!s.current) return out;
+    const norm = list => list.map(p => ({ element: p.element, cap: !!p.is_captain, vice: !!p.is_vice_captain, bench: p.position > 11 }));
+    await Promise.all(everyone().map(async id => {
+      try {
+        const N = window.App && window.App.native, mine = id === S.entry && s.next && N ? N.team() : null;
+        if (mine && mine.team && mine.team.picks) { out[id] = { picks: norm(mine.team.picks), gw: s.next.id }; return; }
+        let gw = s.current.id, p = await get(`entry/${id}/event/${gw}/picks/`, c.playing ? 120 : 3600);
+        if (p.active_chip === 'freehit' && s.next && gw > 1) { gw -= 1; p = await get(`entry/${id}/event/${gw}/picks/`, 3600); }
+        out[id] = { picks: norm(p.picks), gw };
+      } catch { /* FPL has no answer for this one: left out */ }
+    }));
+    return out;
+  }
+
   // ---- People ----------------------------------------------------------------
   const everyone = () => [S.entry, ...S.tracked];
   // FPL's own league table counts points from the gameweek the league started, not from the
@@ -236,7 +255,12 @@
     const goal = (v, me) => `<i class="${way === 0 ? '' : way === me ? 'w' : 'l'}">${v}</i>`;
     const mid = f.started ? `<b class="sc${over ? '' : ' on'}">${goal(hs, 1)}<em>–</em>${goal(as, -1)}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : 'TBC'}</b>`;
     const side = me => way === 0 ? '' : way === me ? ' class="w"' : ' class="l"';
-    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i>${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i>${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}</a>`;
+    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i>${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i>${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}${o.odds ? odds(th, ta, o.odds) : ''}</a>`;
+  }
+  // Win chance in a thin bar under a fixture: home, draw, away, each in its share.
+  function odds(th, ta, o) {
+    const pc = [o.h, o.d, o.a].map(v => Math.round(v * 100)), a = Kits.tone(th.short_name), b0 = Kits.tone(ta.short_name), b = b0 === a ? `color-mix(in srgb, ${b0} 45%, var(--card))` : b0;
+    return `<div class="fo"><small>${pc[0]}%</small><div class="wpb s"><i style="flex:${pc[0]};background:${a}"></i><i class="d" style="flex:${pc[1]}"></i><i style="flex:${pc[2]};background:${b}"></i></div><small>${pc[2]}%</small></div>`;
   }
 
   // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
@@ -337,6 +361,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { swap, fixture, pl, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
 })();
