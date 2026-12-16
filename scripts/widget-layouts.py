@@ -50,7 +50,7 @@ def deadline():
     </LinearLayout>
     <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical|end">
         {text("cdCount", 27, "widget_ink", weight="sans-serif-black", sample="3d 11h", extra='android:letterSpacing="-0.03" ')}
-        <Chronometer android:id="@+id/cdClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="24sp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:letterSpacing="-0.03" android:countDown="true" android:visibility="gone" />
+        <Chronometer android:id="@+id/cdClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="22sp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:letterSpacing="-0.03" android:countDown="true" android:visibility="gone" />
     </LinearLayout>'''
 
 

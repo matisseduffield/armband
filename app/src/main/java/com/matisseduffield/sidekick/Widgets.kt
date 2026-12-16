@@ -106,16 +106,16 @@ object Widgets {
         if (kind.bar) views.setViewVisibility(R.id.cdBar, if (next == null) View.GONE else View.VISIBLE)
         if (next == null) {
             views.setTextViewText(R.id.cdTitle, if (small) "Deadline" else "Next deadline")
-            views.setTextViewText(R.id.cdCount, "–")
             views.setTextViewText(R.id.cdWhen, "Open Sidekick")
-            views.setViewVisibility(R.id.cdCount, View.VISIBLE)
+            views.setViewVisibility(R.id.cdCount, View.GONE)
             views.setViewVisibility(R.id.cdClock, View.GONE)
             return "No deadline yet"
         }
         val (gw, at) = next
         val left = at - now
         val zone = runCatching { ZoneId.of(saved?.optString("zone").orEmpty()) }.getOrDefault(ZoneId.systemDefault())
-        val whenText = DateTimeFormatter.ofPattern("EEE h:mm", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)) +
+        // The 2 by 1 has room for the time alone once the clock is running.
+        val whenText = DateTimeFormatter.ofPattern(if (small && left <= DAY) "h:mm" else "EEE h:mm", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)) +
             " " + DateTimeFormatter.ofPattern("a", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)).lowercase(Locale.ENGLISH)
         views.setTextViewText(R.id.cdTitle, if (small) "GW$gw" else "Gameweek $gw")
         views.setTextViewText(R.id.cdWhen, whenText)
