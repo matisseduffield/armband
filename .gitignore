@@ -12,3 +12,5 @@ keystore.properties
 .dev.vars
 # Answers saved from the FPL API while developing; they carry real managers' names
 fixtures-local/
+# The made-up league for screenshots, rebuilt by scripts/demo.mjs
+demo/

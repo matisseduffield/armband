@@ -1,0 +1,12 @@
+{
+  "name": "Armband",
+  "short_name": "Armband",
+  "description": "A Fantasy Premier League companion. Unofficial.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E1012",
+  "theme_color": "#0E1012",
+  "icons": []
+}

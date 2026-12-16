@@ -1,0 +1,123 @@
+// node --test tests/
+const test = require('node:test');
+const assert = require('node:assert');
+const FPL = require('../web/fpl.js');
+
+test('bonus: plain top three', () => {
+  assert.deepStrictEqual(FPL.bonusFromBps([{ element: 1, bps: 40 }, { element: 2, bps: 30 }, { element: 3, bps: 20 }, { element: 4, bps: 10 }]), { 1: 3, 2: 2, 3: 1 });
+});
+test('bonus: tie for first gives 3, 3, 1', () => {
+  assert.deepStrictEqual(FPL.bonusFromBps([{ element: 1, bps: 40 }, { element: 2, bps: 40 }, { element: 3, bps: 20 }, { element: 4, bps: 10 }]), { 1: 3, 2: 3, 3: 1 });
+});
+test('bonus: tie for second gives 3, 2, 2 and no third', () => {
+  assert.deepStrictEqual(FPL.bonusFromBps([{ element: 1, bps: 40 }, { element: 2, bps: 30 }, { element: 3, bps: 30 }, { element: 4, bps: 10 }]), { 1: 3, 2: 2, 3: 2 });
+});
+test('bonus: tie for third gives every tied player 1', () => {
+  assert.deepStrictEqual(FPL.bonusFromBps([{ element: 1, bps: 40 }, { element: 2, bps: 30 }, { element: 3, bps: 20 }, { element: 4, bps: 20 }]), { 1: 3, 2: 2, 3: 1, 4: 1 });
+});
+
+// A squad: 1-2 keepers, 3-7 defenders, 8-12 midfielders, 13-15 forwards.
+const TYPES = {}; for (let i = 1; i <= 15; i++) TYPES[i] = i <= 2 ? 1 : i <= 7 ? 2 : i <= 12 ? 3 : 4;
+// Start 1 | 3 4 5 6 | 8 9 10 11 | 13 14, bench 2, 15, 12, 7.
+const ORDER = [1, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 2, 15, 12, 7];
+const picks = (over = {}) => ({ active_chip: over.chip || null, automatic_subs: [], entry_history: { points: 0, total_points: 500, event_transfers_cost: over.cost || 0 },
+  picks: ORDER.map((el, i) => ({ element: el, position: i + 1, element_type: TYPES[el], is_captain: el === (over.cap || 9), is_vice_captain: el === (over.vice || 13), multiplier: 1 })) });
+const all = (fn) => { const o = {}; for (let i = 1; i <= 15; i++) o[i] = fn(i); return o; };
+const done = pts => ({ points: pts, minutes: 90, state: 'done' });
+const noShow = { points: 0, minutes: 0, state: 'done' };
+
+test('live: captain doubled, bench not counted, hits taken off', () => {
+  const r = FPL.managerLive(picks({ cost: 4 }), all(() => done(2)), TYPES);
+  assert.equal(r.points, 11 * 2 + 2);
+  assert.equal(r.net, 20);
+  assert.equal(r.bench, 8);
+});
+test('live: a starter who never played is replaced by the first bench player who fits', () => {
+  const players = all(() => done(2)); players[10] = noShow; players[15] = done(7);
+  const r = FPL.managerLive(picks(), players, TYPES);
+  assert.equal(r.lineup.find(l => l.id === 15).in, true);
+  assert.equal(r.lineup.find(l => l.id === 10).out, true);
+  assert.equal(r.points, 9 * 2 + 2 * 2 + 7);
+});
+test('live: the keeper is only replaced by the keeper', () => {
+  const players = all(() => done(2)); players[1] = noShow; players[2] = done(6);
+  const r = FPL.managerLive(picks(), players, TYPES);
+  assert.equal(r.lineup.find(l => l.id === 2).in, true);
+  assert.equal(r.points, 9 * 2 + 2 * 2 + 6);
+});
+test('live: a swap that would leave two defenders is skipped for the next on the bench', () => {
+  // Start with three defenders: move 6 to the bench in place of 12.
+  const p = picks(); const order = [1, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 2, 15, 6, 7];
+  p.picks = order.map((el, i) => ({ element: el, position: i + 1, element_type: TYPES[el], is_captain: el === 9, is_vice_captain: el === 13, multiplier: 1 }));
+  const players = all(() => done(2)); players[3] = noShow; players[15] = done(9); players[6] = done(1);
+  const r = FPL.managerLive(p, players, TYPES);
+  assert.equal(r.lineup.find(l => l.id === 15).in, false, 'a forward for a defender would leave two at the back');
+  assert.equal(r.lineup.find(l => l.id === 6).in, true);
+});
+test('live: the vice takes the armband when the captain never played', () => {
+  const players = all(() => done(2)); players[9] = noShow; players[13] = done(10);
+  const r = FPL.managerLive(picks(), players, TYPES);
+  assert.equal(r.lineup.find(l => l.id === 13).mult, 2);
+});
+test('live: a captain still to play keeps the armband', () => {
+  const players = all(() => done(2)); players[9] = { points: 0, minutes: 0, state: 'todo' };
+  const r = FPL.managerLive(picks(), players, TYPES);
+  assert.equal(r.lineup.find(l => l.id === 9).mult, 2);
+  assert.equal(r.left, 1);
+});
+test('live: bench boost counts all fifteen, triple captain triples', () => {
+  assert.equal(FPL.managerLive(picks({ chip: 'bboost' }), all(() => done(2)), TYPES).points, 15 * 2 + 2);
+  assert.equal(FPL.managerLive(picks({ chip: '3xc' }), all(() => done(2)), TYPES).points, 11 * 2 + 4);
+});
+test('live total adds the live score to the total before the gameweek', () => {
+  assert.equal(FPL.liveTotal({ entry_history: { total_points: 560, points: 64, event_transfers_cost: 4 } }, 70), 570);
+});
+
+test('free transfers: saved up to five, spent, and kept through a wildcard', () => {
+  const wk = (event, t) => ({ event, event_transfers: t });
+  assert.equal(FPL.freeTransfers({ current: [wk(1, 0)] }), 1);
+  assert.equal(FPL.freeTransfers({ current: [wk(1, 0), wk(2, 0), wk(3, 0)] }), 3);
+  assert.equal(FPL.freeTransfers({ current: [wk(1, 0), wk(2, 3)] }), 1);
+  assert.equal(FPL.freeTransfers({ current: [wk(1, 0), wk(2, 0), wk(3, 0), wk(4, 0), wk(5, 0), wk(6, 0), wk(7, 0)] }), 5);
+  assert.equal(FPL.freeTransfers({ current: [wk(1, 0), wk(2, 0), wk(3, 9)], chips: [{ name: 'wildcard', event: 3 }] }), 2);
+});
+test('selling price keeps half of a rise, rounded down, and all of a fall', () => {
+  const els = [{ id: 1, now_cost: 83, cost_change_start: 3 }, { id: 2, now_cost: 58, cost_change_start: -2 }, { id: 3, now_cost: 70, cost_change_start: 0 }];
+  const out = FPL.sellingPrices([1, 2, 3], els, [{ element_in: 3, element_in_cost: 67, event: 5, time: '2026-09-01T00:00:00Z' }], {});
+  assert.deepStrictEqual(out[1], { paid: 80, now: 83, sell: 81 });
+  assert.deepStrictEqual(out[2], { paid: 60, now: 58, sell: 58 });
+  assert.deepStrictEqual(out[3], { paid: 67, now: 70, sell: 68 });
+});
+test('season status follows the matches', () => {
+  const ev = (o) => ({ events: [{ id: 15, is_current: true, finished: false, data_checked: false, ...o }, { id: 16, is_next: true, deadline_time: '2026-12-19T11:00:00Z' }] });
+  const fx = (started, over) => [{ event: 15, started, finished_provisional: over, finished: false }];
+  assert.equal(FPL.season(ev(), fx(false, false)).status, 'locked');
+  assert.equal(FPL.season(ev(), fx(true, false)).status, 'live');
+  assert.equal(FPL.season(ev(), fx(true, true)).status, 'provisional');
+  const fin = FPL.season(ev({ finished: true, data_checked: true }), fx(true, true));
+  assert.equal(fin.status, 'upcoming');
+  assert.equal(fin.showing.id, 16);
+});
+test('countdown shows the two largest parts', () => {
+  assert.deepStrictEqual(FPL.countdown((3 * 86400 + 11 * 3600 + 5) * 1000), [[3, 'd'], [11, 'h']]);
+  assert.deepStrictEqual(FPL.countdown((11 * 3600 + 42 * 60) * 1000), [[11, 'h'], [42, 'm']]);
+  assert.deepStrictEqual(FPL.countdown((42 * 60 + 7) * 1000), [[42, 'm'], [7, 's']]);
+});
+test('entry id from a number or a team link', () => {
+  assert.equal(FPL.entryId(' 123456 '), 123456);
+  assert.equal(FPL.entryId('https://fantasy.premierleague.com/entry/123456/event/15'), 123456);
+  assert.equal(FPL.entryId('hello'), null);
+});
+test('short numbers and ordinals', () => {
+  assert.equal(FPL.short(412345), '412k'); assert.equal(FPL.short(1234567), '1.2m'); assert.equal(FPL.short(987), '987');
+  assert.deepStrictEqual([1, 2, 3, 4, 11, 12, 13, 21, 22].map(FPL.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);
+});
+
+test('ratings: winners rise, losers fall, and a strong away side is the hardest match', () => {
+  const g = (h, a, hs, as, d) => ({ team_h: h, team_a: a, team_h_score: hs, team_a_score: as, finished: true, kickoff_time: `2026-08-${10 + d}T12:00:00Z` });
+  const r = FPL.ratings([g(1, 2, 3, 0, 1), g(1, 3, 2, 0, 2), g(2, 3, 1, 1, 3), g(3, 1, 0, 4, 4)], [1, 2, 3]);
+  assert.ok(r[1] > r[2] && r[1] > r[3]);
+  assert.ok(Math.abs(r[1] + r[2] + r[3] - 4500) < 1e-6, 'points only move between teams');
+  assert.ok(FPL.ratedDifficulty(r, 1, false) >= FPL.ratedDifficulty(r, 1, true));
+  assert.ok(FPL.ratedDifficulty(r, 1, false) > FPL.ratedDifficulty(r, 3, true));
+});

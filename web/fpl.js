@@ -1,0 +1,311 @@
+// The football sums, with no page and no network in them, so the tests can run
+// them as they are. Everything here reads the answers of the public Fantasy
+// Premier League API exactly as that API gives them.
+//
+//   bootstrap   /api/bootstrap-static/        players, teams, gameweeks
+//   fixtures    /api/fixtures/                every match of the season
+//   live        /api/event/{gw}/live/         each player's points this gameweek
+//   picks       /api/entry/{id}/event/{gw}/picks/   one manager's fifteen
+//   history     /api/entry/{id}/history/      one manager's season so far
+//   transfers   /api/entry/{id}/transfers/    every transfer a manager has made
+(function (root, make) {
+  if (typeof module === 'object' && module.exports) module.exports = make();
+  else root.FPL = make();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // Scoring, kept in one place so a rule change is one edit. Phase 1 only needs
+  // the bonus rule and the cost of an extra transfer; the rest is for predictions.
+  const RULES = {
+    hit: 4,
+    maxFreeTransfers: 5,
+    sellOnFee: 0.5,
+    appearance: { under60: 1, from60: 2 },
+    goal: { 1: 6, 2: 6, 3: 5, 4: 4 },
+    assist: 3,
+    cleanSheet: { 1: 4, 2: 4, 3: 1, 4: 0 },
+    savesPerPoint: 3, penaltySave: 5, penaltyMiss: -2,
+    concededPerPoint: 2, yellow: -1, red: -3, ownGoal: -2,
+    formation: { 1: [1, 1], 2: [3, 5], 3: [2, 5], 4: [1, 3] },
+  };
+
+  const byId = list => { const out = {}; for (const x of list || []) out[x.id] = x; return out; };
+
+  // ---- Gameweeks -----------------------------------------------------------
+
+  // Where the season is: the gameweek being played (or last played), the next
+  // one, and a single word for what is going on.
+  //   upcoming     nothing on; the next deadline is ahead
+  //   locked       the deadline has passed and no match has kicked off yet
+  //   live         a match of the gameweek is on, or more are still to come
+  //   provisional  every match is over, bonus points not yet confirmed
+  //   final        confirmed by FPL
+  function season(bootstrap, fixtures, now) {
+    const events = bootstrap.events || [];
+    const current = events.find(e => e.is_current) || null;
+    const next = events.find(e => e.is_next) || null;
+    let status = 'upcoming';
+    if (current) {
+      const games = (fixtures || []).filter(f => f.event === current.id);
+      const started = games.some(f => f.started);
+      const allOver = games.length > 0 && games.every(f => f.finished_provisional || f.finished);
+      if (current.finished && current.data_checked) status = 'final';
+      else if (allOver) status = 'provisional';
+      else if (started) status = 'live';
+      else status = 'locked';
+    }
+    // Once a gameweek is final the page looks ahead to the next deadline.
+    const showing = current && status !== 'final' ? current : (next || current);
+    return { current, next, status: showing === next && next ? 'upcoming' : status, showing, deadline: next ? Date.parse(next.deadline_time) : null, now };
+  }
+
+  // "3d 11h", "11h 42m", "42m 07s": the two largest parts of the time left.
+  function countdown(ms) {
+    if (ms == null || ms <= 0) return [];
+    const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    if (d > 0) return [[d, 'd'], [h, 'h']];
+    if (h > 0) return [[h, 'h'], [m, 'm']];
+    return [[m, 'm'], [s % 60, 's']];
+  }
+
+  // ---- Fixtures ------------------------------------------------------------
+
+  // Each team's matches by gameweek: { teamId: { gw: [{ opp, home, fdr, kickoff, id }] } }.
+  // A gameweek with no entry is a blank; one with two is a double.
+  function fixtureGrid(fixtures) {
+    const grid = {};
+    const put = (team, gw, row) => (((grid[team] ||= {})[gw] ||= []).push(row));
+    for (const f of fixtures || []) {
+      if (!f.event) continue; // postponed, no new date yet
+      put(f.team_h, f.event, { opp: f.team_a, home: true, fdr: f.team_h_difficulty, kickoff: f.kickoff_time, id: f.id });
+      put(f.team_a, f.event, { opp: f.team_h, home: false, fdr: f.team_a_difficulty, kickoff: f.kickoff_time, id: f.id });
+    }
+    return grid;
+  }
+
+  // ---- Live points ---------------------------------------------------------
+
+  // Bonus from the bonus points system for one match: 3, 2, 1 to the top three,
+  // with FPL's rules for ties. rows: [{ element, bps }]. Answers { element: bonus }.
+  function bonusFromBps(rows) {
+    const sorted = rows.filter(r => r.bps != null).sort((a, b) => b.bps - a.bps);
+    const out = {};
+    let place = 0; // how many players already placed
+    for (let i = 0; i < sorted.length && place < 3;) {
+      let j = i;
+      while (j < sorted.length && sorted[j].bps === sorted[i].bps) j++;
+      const bonus = 3 - place;
+      for (let k = i; k < j; k++) out[sorted[k].element] = bonus;
+      place += j - i;
+      i = j;
+    }
+    return out;
+  }
+
+  // Every player's gameweek as it stands. Answers { id: {
+  //   points, minutes, bonus, provisional (bonus not yet confirmed, already in points),
+  //   state: 'todo' | 'on' | 'done' | 'blank' } }.
+  function livePlayers(bootstrap, fixtures, live, gw) {
+    const games = (fixtures || []).filter(f => f.event === gw);
+    const teamGames = {};
+    for (const f of games) for (const t of [f.team_h, f.team_a]) (teamGames[t] ||= []).push(f);
+    const liveById = byId(live && live.elements);
+
+    // Matches under way or just over, where FPL has not handed out bonus yet.
+    const provisional = {};
+    for (const f of games) {
+      if (!f.started || f.finished) continue;
+      const bps = (f.stats || []).find(s => s.identifier === 'bps');
+      if (!bps) continue;
+      const rows = [...bps.a, ...bps.h].map(r => ({ element: r.element, bps: r.value }));
+      const confirmed = rows.some(r => {
+        const l = liveById[r.element];
+        return l && (l.explain || []).some(x => x.fixture === f.id && x.stats.some(s => s.identifier === 'bonus' && s.points));
+      });
+      if (confirmed) continue;
+      const awarded = bonusFromBps(rows);
+      for (const id in awarded) provisional[id] = (provisional[id] || 0) + awarded[id];
+    }
+
+    const out = {};
+    for (const el of bootstrap.elements || []) {
+      const mine = teamGames[el.team] || [];
+      const l = liveById[el.id];
+      const stats = (l && l.stats) || {};
+      const extra = provisional[el.id] || 0;
+      let state = 'blank';
+      if (mine.length) {
+        if (mine.every(f => f.finished_provisional || f.finished)) state = 'done';
+        else if (mine.some(f => f.started && !(f.finished_provisional || f.finished))) state = 'on';
+        else state = 'todo';
+      }
+      out[el.id] = { points: (stats.total_points || 0) + extra, minutes: stats.minutes || 0, bonus: (stats.bonus || 0) + extra, provisional: extra, bps: stats.bps || 0, state };
+    }
+    return out;
+  }
+
+  // One manager's gameweek with the automatic substitutions it would get if it
+  // ended now. picks: the picks answer. players: livePlayers(). types: { id: 1-4 }.
+  // Answers { points (before hits), hits, net, lineup: [{ id, mult, role: 'C'|'V'|'', bench, in, out }],
+  //   played, left, bench (points left on the bench), chip }.
+  function managerLive(picks, players, types) {
+    const chip = picks.active_chip || null;
+    const rows = picks.picks.slice().sort((a, b) => a.position - b.position)
+      .map(p => ({ id: p.element, type: p.element_type || types[p.element], captain: p.is_captain, vice: p.is_vice_captain, start: chip === 'bboost' ? true : p.position <= 11, mult: p.multiplier, in: false, out: false }));
+    const P = id => players[id] || { points: 0, minutes: 0, state: 'blank' };
+    const missed = r => P(r.id).minutes === 0 && (P(r.id).state === 'done' || P(r.id).state === 'blank');
+    const canPlay = r => P(r.id).minutes > 0 || P(r.id).state === 'todo' || P(r.id).state === 'on';
+    const settled = (picks.automatic_subs || []).length > 0;
+
+    if (!settled && chip !== 'bboost') {
+      const count = () => { const c = { 1: 0, 2: 0, 3: 0, 4: 0 }; for (const r of rows) if (r.start) c[r.type]++; return c; };
+      const bench = rows.filter(r => !r.start);
+      for (const r of rows.filter(r => r.start)) {
+        if (!missed(r)) continue;
+        for (const b of bench) {
+          if (b.start || b.used || !canPlay(b)) continue;
+          if ((r.type === 1) !== (b.type === 1)) continue; // a keeper only for a keeper
+          const c = count(); c[r.type]--; c[b.type]++;
+          const ok = [1, 2, 3, 4].every(t => c[t] >= RULES.formation[t][0] && c[t] <= RULES.formation[t][1]);
+          if (!ok) continue;
+          r.start = false; r.out = true; b.start = true; b.in = true; b.used = true;
+          break;
+        }
+      }
+    }
+
+    // The armband: the captain's multiplier passes to the vice if the captain never played.
+    const cap = rows.find(r => r.captain), vice = rows.find(r => r.vice);
+    const factor = chip === '3xc' ? 3 : 2;
+    for (const r of rows) r.mult = r.start ? 1 : 0;
+    if (cap && cap.start && !missed(cap)) cap.mult = factor;
+    else if (vice && vice.start && !missed(vice)) vice.mult = factor;
+
+    let points = 0, played = 0, left = 0, bench = 0;
+    for (const r of rows) {
+      const p = P(r.id);
+      if (r.start) {
+        points += p.points * r.mult;
+        if (p.state === 'done' || p.state === 'blank') played++; else if (p.state === 'on') { played++; } else left++;
+      } else bench += p.points;
+    }
+    const hits = (picks.entry_history && picks.entry_history.event_transfers_cost) || 0;
+    return {
+      points, hits, net: points - hits, chip, bench, played, left,
+      on: rows.filter(r => r.start && P(r.id).state === 'on').length,
+      lineup: rows.map(r => ({ id: r.id, type: r.type, mult: r.mult, role: r.captain ? 'C' : r.vice ? 'V' : '', bench: !r.start, in: r.in, out: r.out })),
+    };
+  }
+
+  // A manager's season total as it stands right now: the total before this
+  // gameweek plus the live score.
+  function liveTotal(picks, liveNet) {
+    const h = picks.entry_history || {};
+    const before = (h.total_points || 0) - (h.points || 0) + (h.event_transfers_cost || 0);
+    return before + liveNet;
+  }
+
+  // ---- A manager's squad ---------------------------------------------------
+
+  // Free transfers in hand for the coming gameweek, worked out from the season
+  // so far (FPL does not publish it). One is added each week up to five; a
+  // wildcard or free hit week neither spends nor adds.
+  function freeTransfers(history) {
+    const weeks = (history.current || []).slice().sort((a, b) => a.event - b.event);
+    if (!weeks.length) return null;
+    const chipAt = {};
+    for (const c of history.chips || []) chipAt[c.event] = c.name;
+    let ft = 0;
+    weeks.forEach((w, i) => {
+      if (i === 0) { ft = 1; return; } // the first week played costs nothing and leaves one
+      if (chipAt[w.event] === 'wildcard' || chipAt[w.event] === 'freehit') return;
+      ft = Math.min(RULES.maxFreeTransfers, Math.max(0, ft - (w.event_transfers || 0)) + 1);
+    });
+    return ft;
+  }
+
+  // What each player in a squad would sell for, in tenths of a million. FPL
+  // keeps half of any rise, rounded down. Answers { id: { paid, now, sell } }.
+  function sellingPrices(squadIds, elements, transfers, history) {
+    const els = byId(elements);
+    const freeHit = new Set((history && history.chips || []).filter(c => c.name === 'freehit').map(c => c.event));
+    const paid = {};
+    for (const t of (transfers || []).slice().sort((a, b) => Date.parse(a.time) - Date.parse(b.time))) {
+      if (freeHit.has(t.event)) continue; // a free hit squad is handed back
+      paid[t.element_in] = t.element_in_cost;
+    }
+    const out = {};
+    for (const id of squadIds) {
+      const el = els[id];
+      if (!el) continue;
+      const now = el.now_cost;
+      const cost = paid[id] != null ? paid[id] : now - (el.cost_change_start || 0);
+      out[id] = { paid: cost, now, sell: now > cost ? cost + Math.floor((now - cost) * RULES.sellOnFee) : now };
+    }
+    return out;
+  }
+
+  // Chips, in the order the page shows them, each with the gameweek it was used.
+  // The season has two sets: one to use by the first stop gameweek, one after.
+  function chips(bootstrap, history, gw) {
+    const used = history.chips || [];
+    const names = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
+    const half = (bootstrap.chips || []).filter(c => names[c.name] && gw >= Math.min(c.start_event, gw) && gw <= c.stop_event);
+    const pick = name => half.filter(c => c.name === name).sort((a, b) => a.stop_event - b.stop_event)[0];
+    return Object.keys(names).map(name => {
+      const c = pick(name);
+      if (!c) return { name, label: names[name], used: null, until: null };
+      const hit = used.find(u => u.name === name && u.event >= c.start_event && u.event <= c.stop_event);
+      return { name, label: names[name], used: hit ? hit.event : null, until: c.stop_event };
+    });
+  }
+
+
+  // ---- Team strength ---------------------------------------------------------
+
+  // A rating for each team from this season's results (Elo): everyone starts
+  // level, a win moves points from the loser to the winner, more for a big win
+  // or an upset, and playing at home is worth HOME points. Answers { teamId: rating }.
+  const HOME = 60;
+  function ratings(fixtures, teamIds) {
+    const r = {};
+    for (const id of teamIds) r[id] = 1500;
+    const played = (fixtures || []).filter(f => f.finished && f.team_h_score != null).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time));
+    for (const f of played) {
+      const expect = 1 / (1 + Math.pow(10, (r[f.team_a] - r[f.team_h] - HOME) / 400));
+      const gd = f.team_h_score - f.team_a_score, score = gd > 0 ? 1 : gd < 0 ? 0 : 0.5;
+      const move = 28 * Math.log(Math.abs(gd) + 1.7) * (score - expect);
+      r[f.team_h] += move; r[f.team_a] -= move;
+    }
+    return r;
+  }
+  // How hard a match is, 1 (easy) to 5 (hard), from the opponent's rating and where it is played.
+  function ratedDifficulty(r, opp, home) {
+    const all = Object.values(r), avg = all.reduce((a, b) => a + b, 0) / (all.length || 1);
+    const d = (r[opp] || avg) + (home ? -HOME / 2 : HOME / 2) - avg;
+    return d > 110 ? 5 : d > 35 ? 4 : d > -35 ? 3 : d > -110 ? 2 : 1;
+  }
+
+  // ---- Small helpers the page shares ---------------------------------------
+
+  // 412345 -> "412k", 1234567 -> "1.2m", 987 -> "987".
+  function short(n) {
+    if (n == null) return '';
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'm';
+    if (n >= 1e4) return Math.round(n / 1e3) + 'k';
+    if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(n);
+  }
+  const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+  const money = tenths => '£' + (tenths / 10).toFixed(1);
+
+  // An entry id from whatever was typed: a bare number or a link to a team page.
+  function entryId(text) {
+    const t = String(text || '').trim();
+    if (/^\d{1,9}$/.test(t)) return Number(t);
+    const m = t.match(/entry\/(\d{1,9})/);
+    return m ? Number(m[1]) : null;
+  }
+
+  return { RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, entryId, byId };
+});

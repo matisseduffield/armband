@@ -1,0 +1,150 @@
+// The screens behind "More": Fixtures, Players, one player's page, Prices,
+// Team news and Settings.
+(function () {
+  'use strict';
+  const A = App, { S, ui, get, core, h, head, num, who, parts, flag, screens, acts, typed } = A;
+  const back = ['#/more', 'More'];
+  const plain = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const seg = (key, now, options) => `<div class="seg">${options.map(([v, word]) => `<button data-act="set" data-k="${key}" data-v="${v}" class="${v === now ? 'on' : ''}">${word}</button>`).join('')}</div>`;
+  // The fifteen in your squad at the last deadline, or none if FPL can't say.
+  async function mine(c) {
+    if (!c.season.current) return [];
+    try { return (await get(`entry/${S.entry}/event/${c.season.current.id}/picks/`, c.playing ? 120 : 3600)).picks.map(p => p.element); } catch { return []; }
+  }
+
+  screens.more = async () => head('More') + `<div class="pad"><div class="tile slim">${[['fixtures', 'Fixtures'], ['players', 'Players'], ['prices', 'Prices'], ['news', 'Team news']].map(([k, word]) => `<a class="lr tall" href="#/${k}">${word}</a>`).join('')}</div><div class="tile slim"><a class="lr tall" href="#/settings">Settings</a></div></div>`;
+
+  // ---- Fixtures --------------------------------------------------------------
+  // Every team's next eight gameweeks, coloured from easy to hard. The colours
+  // come from FPL's own rating, or from Armband's, worked out from results so far.
+  screens.fixtures = async () => {
+    const c = await core(), s = c.season, from = (s.next || s.current || { id: 1 }).id, gws = [];
+    for (let g = from; g <= Math.min(38, from + 7); g++) gws.push(g);
+    const mode = ui.fdr || 'fpl', easy = ui.fsort === 'easy';
+    if (mode === 'form' && !c.rated) c.rated = FPL.ratings(c.f, c.b.teams.map(t => t.id));
+    const hard = g => mode === 'form' ? FPL.ratedDifficulty(c.rated, g.opp, g.home) : g.fdr;
+    const games = (t, g) => (c.grid[t.id] || {})[g] || [];
+    // A blank week counts as the hardest; a double as its easier match, a little easier still.
+    const load = t => gws.reduce((a, g) => { const m = games(t, g); return a + (m.length ? Math.min(...m.map(hard)) - (m.length - 1) * .5 : 5); }, 0);
+    const teams = c.b.teams.slice().sort((a, b) => easy ? load(a) - load(b) || a.short_name.localeCompare(b.short_name) : a.short_name.localeCompare(b.short_name));
+    const cell = m => { const d = hard(m); return `style="background:var(--f${d});color:var(--f${d}t)">${h(c.teams[m.opp].short_name)}<small>${m.home ? 'H' : 'A'}</small>`; };
+    const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:44px repeat(${gws.length},minmax(51px,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
+      + teams.map(t => `<div class="t">${h(t.short_name)}</div>` + gws.map(g => { const m = games(t, g); return m.length === 0 ? '<div></div>' : m.length === 1 ? `<div ${cell(m[0])}</div>` : `<div class="dbl">${m.map(x => `<i ${cell(x)}</i>`).join('')}</div>`; }).join('')).join('') + '</div></div>';
+    const legend = `<div class="leg">Easy${[1, 2, 3, 4, 5].map(d => `<i style="background:var(--f${d})"></i>`).join('')}Hard</div>`;
+    return head('Fixtures', { back }) + `<div class="pad" style="margin-bottom:10px">${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button></div></div>${legend}${grid}<p class="note" style="margin-top:12px">${mode === 'form' ? 'Rated by Armband from this season’s results, with home advantage counted.' : 'Rated by FPL.'} H is home, A is away.</p>`;
+  };
+
+  // ---- Players ---------------------------------------------------------------
+  const SORTS = [['now_cost', 'Price', e => FPL.money(e.now_cost)], ['form', 'Form', e => e.form], ['total_points', 'Points', e => e.total_points], ['selected_by_percent', 'Owned', e => e.selected_by_percent + '%']];
+  let seen = null; // what the list was last drawn from, so typing redraws only the list
+  function list() {
+    const { c, squad } = seen, q = ui.pq, words = plain(q.q).split(/\s+/).filter(Boolean), cols = 'grid-template-columns:1fr 50px 42px 48px 54px';
+    const rows = c.b.elements.filter(e => !e.removed && (!q.pos || e.element_type === q.pos) && (!q.mine || squad.includes(e.id)) && words.every(w => plain(`${e.web_name} ${e.first_name} ${e.second_name} ${c.teams[e.team].short_name} ${c.teams[e.team].name}`).includes(w)))
+      .sort((a, b) => Number(b[q.sort]) - Number(a[q.sort]) || b.total_points - a.total_points);
+    return `<div class="th" style="${cols}"><span></span>${SORTS.map(([k, word]) => `<button data-act="psort" data-v="${k}" class="${q.sort === k ? 'on' : ''}">${word}</button>`).join('')}</div>`
+      + (rows.slice(0, q.n).map(e => `<a class="tr" href="#/player/${e.id}" style="${cols}"><div style="min-width:0"><div class="n">${h(e.web_name)}</div><div class="s">${h(c.teams[e.team].short_name)} ${h(c.types[e.element_type].singular_name_short)}${flag(e) ? ` <b style="color:var(--warn)">${flag(e)}</b>` : ''}</div></div>${SORTS.map(([k, , show]) => `<div class="v${q.sort === k ? ' b' : ''}">${show(e)}</div>`).join('')}</a>`).join('') || '<p class="lead" style="padding:10px 0">No players match.</p>')
+      + (rows.length > q.n ? `<button class="btn quiet" style="margin:8px 0" data-act="pmore">Show more</button>` : '');
+  }
+  screens.players = async () => {
+    const c = await core();
+    ui.pq ||= { q: '', pos: 0, mine: false, sort: 'total_points', n: 40 };
+    seen = { c, squad: await mine(c) };
+    const q = ui.pq, chip = (on, attrs, word) => `<button data-act="pfil" ${attrs} class="${on ? 'on' : ''}">${word}</button>`;
+    return head('Players', { back }) + `<div class="pad"><div class="search"><input data-input="pq" type="search" autocomplete="off" autocapitalize="off" placeholder="Search by name or club" value="${h(q.q)}"></div>`
+      + `<div class="fil">${chip(!q.pos && !q.mine, 'data-pos="0"', 'All')}${c.b.element_types.map(t => chip(q.pos === t.id, `data-pos="${t.id}"`, h(t.plural_name))).join('')}${chip(q.mine, 'data-mine="1"', 'My squad')}</div><div class="tile slim" id="plist">${list()}</div></div>`;
+  };
+  typed.pq = el => { ui.pq.q = el.value; ui.pq.n = 40; const box = document.getElementById('plist'); if (box && seen) box.innerHTML = list(); };
+  acts.psort = el => { ui.pq.sort = el.dataset.v; A.draw(); };
+  acts.pmore = () => { ui.pq.n += 40; A.draw(); };
+  acts.pfil = el => { if (el.dataset.mine) ui.pq.mine = !ui.pq.mine; else { ui.pq.pos = Number(el.dataset.pos); if (!ui.pq.pos) ui.pq.mine = false; } ui.pq.n = 40; A.draw(); };
+
+  // ---- One player ------------------------------------------------------------
+  screens.player = async ([raw]) => {
+    const id = Number(raw), c = await core(), e = c.el[id];
+    if (!e) return A.problem({ code: 'notfound' }, 'Player');
+    const sum = await get(`element-summary/${id}/`, 1800), team = c.teams[e.team], s = c.season;
+    const tiles = `<div class="three"><div class="st"><b>${FPL.money(e.now_cost)}</b><span>Price</span></div><div class="st"><b>${e.total_points}</b><span>Points</span></div><div class="st"><b>${e.selected_by_percent}%</b><span>Owned</span></div></div>`;
+    const word = flag(e), doubt = word ? `<div class="tile"><div class="ct" style="margin-bottom:4px">${word === 'Out' || word === 'Injured' || word === 'Banned' ? word : word + ' chance of playing'}</div><p class="lead" style="padding:0">${h(e.news || 'No detail from FPL.')}</p></div>` : '';
+
+    // Points each gameweek (two matches in one week are added together).
+    const upto = s.current ? s.current.id : 0, weeks = [], cost = [];
+    for (let g = 1; g <= upto; g++) {
+      const played = sum.history.filter(x => x.round === g);
+      weeks.push(played.reduce((a, x) => a + x.total_points, 0));
+      cost.push(played.length ? played[played.length - 1].value : (cost.length ? cost[cost.length - 1] : null));
+    }
+    const labels = weeks.map((_, i) => i + 1);
+    const points = weeks.length ? `<div class="tile"><div class="ct">Points<span>form ${e.form}</span></div>${Charts.columns(weeks, { labels, hi: weeks.length - 1, label: true })}</div>` : '';
+    const coming = sum.fixtures.slice(0, 6);
+    const run = coming.length ? `<div class="tile"><div class="ct">Next ${coming.length === 1 ? 'match' : coming.length + ' matches'}</div><div class="nx">${coming.map(f => `<i style="background:var(--f${f.difficulty});color:var(--f${f.difficulty}t)">${h(c.teams[f.is_home ? f.team_a : f.team_h].short_name)}<small>${f.is_home ? 'H' : 'A'}</small></i>`).join('')}</div><div class="nx" style="margin-top:4px">${coming.map(f => `<i style="height:auto;font-size:11px;color:var(--muted);font-weight:650">${f.event ? 'GW' + f.event : ''}</i>`).join('')}</div></div>` : '';
+    const known = cost.filter(v => v != null), lo = Math.min(...known), hi = Math.max(...known);
+    const price = known.length > 1 ? `<div class="tile"><div class="ct">Price<span>${e.cost_change_start ? (e.cost_change_start > 0 ? '+' : '−') + '£' + (Math.abs(e.cost_change_start) / 10).toFixed(1) + ' this season' : 'no change this season'}</span></div>${Charts.lines([{ name: FPL.money(e.now_cost), values: cost, color: 'var(--m1)', bold: true }], { top: hi + 1, bot: lo - 1, ticks: hi === lo ? [hi] : [hi, lo], fmt: v => (v / 10).toFixed(1), step: true, h: 104, labels, gut: 46 })}</div>` : '';
+    const stat = (v, word) => `<div><b>${v}</b><span>${word}</span></div>`;
+    const stats = `<div class="tile"><div class="four">${stat(num(e.minutes), 'Minutes')}${stat(e.goals_scored, 'Goals')}${stat(e.assists, 'Assists')}${stat(e.clean_sheets, 'Clean sheets')}${stat(e.expected_goals, 'xG')}${stat(e.expected_assists, 'xA')}${stat(e.bonus, 'Bonus')}${stat(e.defensive_contribution ?? '–', 'Def. actions')}</div></div>`;
+
+    // Who has this player among you and your rivals, and what yours would sell for.
+    let owners = '';
+    if (s.current) {
+      const g = await A.gameweek(s.current.id, A.everyone());
+      const has = g.rows.filter(r => !r.missing && r.picks.picks.some(p => p.element === id));
+      let sell = '';
+      if (has.some(r => r.id === S.entry)) {
+        try { const [moves, hist] = await Promise.all([get(`entry/${S.entry}/transfers/`), get(`entry/${S.entry}/history/`)]); const p = FPL.sellingPrices([id], c.b.elements, moves, hist)[id]; if (p) sell = `Sells for ${FPL.money(p.sell)}`; } catch { /* left out */ }
+      }
+      owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : ''}</div>${has.map(r => { const p = r.picks.picks.find(x => x.element === id); return `<div class="lr">${h(who(r.id))}<span>${p.is_captain ? 'Captain' : p.is_vice_captain ? 'Vice-captain' : p.position > 11 && r.m.chip !== 'bboost' ? 'On the bench' : 'Starts'}</span></div>`; }).join('') || '<p class="lead" style="padding:0">None of you has this player.</p>'}</div>`;
+    }
+    return head(e.web_name, { back: ['#/players', 'Players'], side: `<span>${h(team.name)} · ${h(c.types[e.element_type].singular_name)}</span>` }) + `<div class="pad">${tiles}${doubt}${points}${run}${owners}${price}${stats}</div>`;
+  };
+
+  // ---- Prices ----------------------------------------------------------------
+  // FPL publishes how near each player is to a price change. Armband shows that
+  // figure as it is given and makes no forecast of its own.
+  screens.prices = async () => {
+    const c = await core(), mode = ui.prices || 'rise', squad = await mine(c);
+    const all = c.b.elements.filter(e => !e.removed), near = e => Number(e.price_change_percent);
+    const top = head('Prices', { back }) + `<div class="pad">${seg('prices', mode, [['rise', 'Rising'], ['fall', 'Falling'], ['done', 'Changed']])}`;
+    const who2 = e => `<div style="min-width:0"><div class="n" style="font-size:15px;font-weight:${squad.includes(e.id) ? 750 : 650};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${h(e.web_name)}</div><div style="font-size:12.5px;color:var(--muted);font-weight:550">${h(c.teams[e.team].short_name)} ${FPL.money(e.now_cost)}</div></div>`;
+    if (mode === 'done') {
+      const moved = all.filter(e => e.cost_change_event).sort((a, b) => b.cost_change_event - a.cost_change_event || b.now_cost - a.now_cost);
+      return top + `<div class="tile slim">${moved.map(e => `<a class="pr2" style="grid-template-columns:1fr auto" href="#/player/${e.id}">${who2(e)}<div style="font-size:15px;font-weight:700;color:var(--${e.cost_change_event > 0 ? 'accent' : 'down'})">${e.cost_change_event > 0 ? '+' : '−'}£${(Math.abs(e.cost_change_event) / 10).toFixed(1)}</div></a>`).join('') || '<p class="lead" style="padding:10px 0">No price has moved since the last deadline.</p>'}</div></div>`;
+    }
+    if (!all.some(e => e.price_change_percent != null)) return top + `<div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">FPL isn’t publishing its price figures right now.</p></div></div>`;
+    const rows = all.filter(e => mode === 'rise' ? near(e) > 0 : near(e) < 0).sort((a, b) => Math.abs(near(b)) - Math.abs(near(a)) || b.now_cost - a.now_cost).slice(0, 30);
+    const yours = all.filter(e => squad.includes(e.id) && (mode === 'rise' ? near(e) >= 50 : near(e) <= -50)).length;
+    const bar = e => { const p = Math.min(100, Math.abs(near(e))); return `<a class="pr2" href="#/player/${e.id}">${who2(e)}<div class="trk"><i style="width:${p}%;background:var(--${mode === 'rise' ? 'accent' : 'down'})"></i></div><div style="text-align:right;font-size:14.5px;font-weight:700">${Math.round(p)}%</div></a>`; };
+    return top + `<div class="tile slim">${rows.map(bar).join('') || `<p class="lead" style="padding:10px 0">Nobody is close to a ${mode === 'rise' ? 'rise' : 'fall'}.</p>`}</div><p class="note">How far each player is towards a ${mode === 'rise' ? 'rise' : 'fall'}, as FPL reports it. 100% means a change is due.${yours ? ' Your players are in bold.' : ''}</p></div>`;
+  };
+
+  // ---- Team news -------------------------------------------------------------
+  screens.news = async () => {
+    const c = await core(), scope = ui.news || 'mine', squad = await mine(c), gw = c.season.current ? c.season.current.id : 0;
+    const pool = c.b.elements.filter(e => !e.removed && (scope === 'all' || squad.includes(e.id)));
+    const hurt = pool.filter(flag).sort((a, b) => Date.parse(b.news_added || 0) - Date.parse(a.news_added || 0));
+    const n = ui.newsN || 40, cols = 'grid-template-columns:1fr auto;gap:10px';
+    const row = (e, right, under) => `<a class="tr" href="#/player/${e.id}" style="${cols}"><div style="min-width:0"><div class="n">${h(e.web_name)}</div><div class="s">${h(c.teams[e.team].short_name)}${under ? ' · ' + h(under) : ''}</div></div><div class="v" style="color:var(--warn);font-weight:700">${right}</div></a>`;
+    // Five bookings before Gameweek 19 is a one-match ban; ten before Gameweek 32 is two; fifteen is three.
+    const edge = pool.filter(e => (e.yellow_cards === 4 && gw < 19) || (e.yellow_cards === 9 && gw < 32) || e.yellow_cards === 14).sort((a, b) => b.total_points - a.total_points);
+    return head('Team news', { back }) + `<div class="pad">${seg('news', scope, [['mine', 'My squad'], ['all', 'Everyone']])}`
+      + `<div class="tile slim">${hurt.slice(0, n).map(e => row(e, flag(e), String(e.news || '').split(' - ')[0])).join('') || '<p class="lead" style="padding:10px 0">Everyone is fit, as far as FPL knows.</p>'}</div>${hurt.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}`
+      + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, e.yellow_cards, '')).join('')}</div>` : '') + `<p class="note">Fitness as FPL reports it.</p></div>`;
+  };
+  acts['news-more'] = () => { ui.newsN = (ui.newsN || 40) + 40; A.draw(); };
+
+  // ---- Settings --------------------------------------------------------------
+  screens.settings = async () => {
+    ui.setup = null;
+    let zones = [];
+    try { zones = Intl.supportedValuesOf('timeZone'); } catch { /* an older phone: the device's own zone only */ }
+    const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const people = A.everyone().map(id => { const p = id === S.entry ? S.me : S.people[id]; return `<label class="lr tall"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><span>${h(p ? p.player : '')}</span></label>`; }).join('');
+    return head('Settings', { back }) + `<div class="pad">`
+      + `<div class="tile slim"><a class="lr tall" href="#/setup">${h(S.me ? S.me.team : 'Your team')}<span>ID ${S.entry}</span></a><a class="lr tall" href="#/setup/league">${h(S.league ? S.league.name : 'League')}<span>Change</span></a></div>`
+      + `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Names on charts</div>${people}<a class="lr tall" href="#/setup/rivals">Who to track<span>${S.tracked.length} of 7</span></a></div>`
+      + `<div class="tile slim"><label class="lr tall">Time zone<select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`
+      + `<div class="seg">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
+      + `<p class="note">Armband is unofficial and has no connection to the Premier League or Fantasy Premier League. It reads only what FPL shows publicly, and can’t change your team.</p></div>`;
+  };
+  typed['nick!'] = el => { const v = el.value.trim(); if (v) S.nick[el.dataset.id] = v; else delete S.nick[el.dataset.id]; A.save(); A.draw(); };
+  typed['tz!'] = el => { S.tz = el.value; A.save(); A.draw(); };
+  acts.theme = el => { S.theme = el.dataset.v; A.save(); A.theme(); A.draw(); };
+})();

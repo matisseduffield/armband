@@ -1,0 +1,233 @@
+// Armband, the app: what is kept on the phone, how FPL's data is fetched and
+// kept, and which screen is showing. The screens themselves are in
+// screens.js and more.js; the football sums are in fpl.js.
+//
+// Nothing here signs in to FPL. Every request is a public page of the FPL API,
+// asked through Armband's own server (worker/worker.js), which keeps a short copy.
+(function () {
+  'use strict';
+  const KEY = 'armband.v1';
+  const shell = location.protocol === 'app:' || location.hostname === 'appassets.androidplatform.net';
+  const API = (shell ? 'https://armband.teloone.au' : '') + '/api/fpl/';
+  const view = document.getElementById('view'), tabs = document.getElementById('tabs');
+  const h = Charts.esc;
+
+  // ---- What the phone remembers --------------------------------------------
+  // entry: your FPL team id. me: { player, team }. league: { id, name }.
+  // tracked: the rivals you follow, in the order you ticked them (their colours
+  // follow that order). people: { id: { player, team } }. nick: { id: nickname }.
+  const S = Object.assign({ entry: null, me: null, league: null, tracked: [], people: {}, nick: {}, tz: '', theme: 'system' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* private mode: lasts until the app closes */ } };
+  const ui = {}; // choices that last only while the app is open (which toggle is on, what was searched)
+
+  function theme() {
+    const dark = S.theme === 'dark' || (S.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector('meta[name=theme-color]').content = dark ? '#0E1012' : '#F2F3F0';
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+
+  // ---- Fetching, and keeping what was fetched --------------------------------
+  // Every answer is kept in memory and on the phone (IndexedDB). A screen is
+  // drawn at once from what is kept; if that copy is older than its time, a
+  // fresh one is fetched behind it and the screen is drawn again when it lands.
+  const mem = new Map(); // path -> { at, data, stale (when the server's own copy dates from, if FPL is not answering), tried }
+  const flying = new Map();
+  let usedStale = 0;
+  const store = new Promise(done => {
+    try {
+      const open = indexedDB.open('armband', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kept');
+      open.onsuccess = () => done(open.result);
+      open.onerror = () => done(null);
+    } catch { done(null); }
+  });
+  const kept = {
+    get: path => store.then(db => db ? new Promise(done => { const r = db.transaction('kept').objectStore('kept').get(path); r.onsuccess = () => done(r.result || null); r.onerror = () => done(null); }) : null),
+    put: (path, rec) => store.then(db => { if (db) try { db.transaction('kept', 'readwrite').objectStore('kept').put({ at: rec.at, data: rec.data, stale: rec.stale }, path); } catch { /* full or closed: memory still has it */ } }),
+    // Copies not touched for two weeks are dropped when the app starts.
+    tidy: () => store.then(db => { if (!db) return; const old = Date.now() - 14 * 86400e3, walk = db.transaction('kept', 'readwrite').objectStore('kept').openCursor(); walk.onsuccess = () => { const c = walk.result; if (!c) return; if (c.value.at < old) c.delete(); c.continue(); }; }),
+  };
+  const fail = code => Object.assign(new Error(code), { code });
+
+  function pull(path) {
+    if (flying.has(path)) return flying.get(path);
+    const p = (async () => {
+      let res;
+      try { res = await fetch(API + path); } catch { throw fail('offline'); }
+      if (!res.ok) {
+        let code = res.status === 404 ? 'notfound' : 'unavailable';
+        try { const said = (await res.json()).error; if (said === 'updating') code = 'updating'; } catch { /* not JSON */ }
+        throw fail(code);
+      }
+      const rec = { at: Date.now(), data: await res.json(), stale: res.headers.get('x-stale') === '1' ? Number(res.headers.get('x-kept-at')) || 1 : 0, tried: Date.now() };
+      mem.set(path, rec); kept.put(path, rec);
+      return rec;
+    })().finally(() => flying.delete(path));
+    flying.set(path, p);
+    return p;
+  }
+
+  // The answer for one FPL path, fresh for `ttl` seconds.
+  async function get(path, ttl = 300) {
+    let rec = mem.get(path);
+    if (!rec) { rec = await kept.get(path); if (rec && !mem.has(path)) mem.set(path, rec); rec = mem.get(path) || rec; }
+    if (!rec) return (await pull(path)).data;
+    if (rec.stale) usedStale = usedStale ? Math.min(usedStale, rec.stale) : rec.stale;
+    const old = Date.now() - rec.at >= ttl * 1000 || rec.stale;
+    if (old && !(rec.tried && Date.now() - rec.tried < 30000)) {
+      rec.tried = Date.now();
+      pull(path).then(again, () => { /* keep showing the kept copy */ });
+    }
+    return rec.data;
+  }
+
+  // The two answers every screen needs, with the look-ups built once.
+  let C = null;
+  async function core() {
+    const quick = C && C.playing ? 60 : 300;
+    const [b, f] = await Promise.all([get('bootstrap-static/', quick), get('fixtures/', quick)]);
+    if (!C || C.b !== b || C.f !== f) {
+      const typeOf = {};
+      for (const e of b.elements) typeOf[e.id] = e.element_type;
+      C = { b, f, el: FPL.byId(b.elements), teams: FPL.byId(b.teams), types: FPL.byId(b.element_types), typeOf, grid: FPL.fixtureGrid(f), rated: null };
+    }
+    C.season = FPL.season(b, f, Date.now());
+    // A gameweek is being played: its deadline has passed and FPL has not yet made it final.
+    C.playing = !!C.season.current && ['locked', 'live', 'provisional'].includes(C.season.status);
+    return C;
+  }
+
+  // One gameweek for a list of managers: every player's points, and each
+  // manager's score as it stands. A manager whose picks can't be had comes
+  // back as { id, missing } and the screen says so.
+  async function gameweek(gw, ids) {
+    const c = await core(), over = gw < c.season.current.id || !c.playing;
+    const players = FPL.livePlayers(c.b, c.f, await get(`event/${gw}/live/`, over ? 3600 : 60), gw);
+    const rows = await Promise.all(ids.map(async id => {
+      try {
+        const picks = await get(`entry/${id}/event/${gw}/picks/`, over ? 3600 : 120);
+        const m = FPL.managerLive(picks, players, c.typeOf), eh = picks.entry_history || {};
+        if (over && eh.points != null) { m.points = eh.points; m.net = eh.points - m.hits; } // FPL's own final figure
+        return { id, picks, m, total: FPL.liveTotal(picks, m.net) };
+      } catch (e) { return { id, missing: e.code || 'unavailable' }; }
+    }));
+    return { players, rows, over };
+  }
+
+  // ---- People ----------------------------------------------------------------
+  const everyone = () => [S.entry, ...S.tracked];
+  const first = full => String(full || '').trim().split(/\s+/)[0] || 'Manager';
+  function who(id) {
+    if (S.nick[id]) return S.nick[id];
+    const p = id === S.entry ? S.me : S.people[id];
+    if (!p) return 'Manager';
+    // Two people with the same first name get the first letter of their surname too.
+    const mine = first(p.player), same = everyone().filter(x => { const q = x === S.entry ? S.me : S.people[x]; return q && !S.nick[x] && first(q.player) === mine; });
+    return same.length > 1 ? mine + ' ' + (String(p.player).trim().split(/\s+/).pop()[0] || '') : mine;
+  }
+  // One fixed colour each: yours first, then your rivals in the order you ticked them.
+  const colour = id => id === S.entry ? 'var(--m1)' : S.tracked.includes(id) ? `var(--m${S.tracked.indexOf(id) + 2})` : 'var(--faint)';
+
+  // ---- Words and numbers -----------------------------------------------------
+  const zone = () => S.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  function parts(iso) {
+    const out = {};
+    for (const p of new Intl.DateTimeFormat('en-AU', { timeZone: zone(), weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(iso))) out[p.type] = p.value;
+    return { day: `${out.weekday} ${out.day} ${out.month}`, time: `${out.hour}:${out.minute} ${String(out.dayPeriod || '').toLowerCase()}`, weekday: out.weekday };
+  }
+  const num = n => n == null ? '' : Number(n).toLocaleString('en-AU');
+  const arrow = d => d > 0 ? '<i class="up"></i>' : d < 0 ? '<i class="dn"></i>' : '';
+  // A player's availability in a word, or '' when fit.
+  function flag(e) {
+    const c = e.chance_of_playing_next_round;
+    if (c != null && c < 100) return c === 0 ? (e.status === 's' ? 'Banned' : 'Out') : c + '%';
+    return e.status === 'i' ? 'Injured' : e.status === 's' ? 'Banned' : e.status === 'u' || e.status === 'n' ? 'Out' : e.status === 'd' ? 'Doubt' : '';
+  }
+  // A team's next match as a small coloured label. way: also say home or away.
+  function next(c, team, gw, way) {
+    const games = (c.grid[team] || {})[gw] || [];
+    if (!games.length) return `<div class="nxt" style="background:var(--f3);color:var(--f3t)">No game</div>`;
+    const g = games[0];
+    return `<div class="nxt" style="background:var(--f${g.fdr});color:var(--f${g.fdr}t)">${h(c.teams[g.opp].short_name)}${way ? `<small>${g.home ? 'H' : 'A'}</small>` : ''}${games.length > 1 ? ' +' + (games.length - 1) : ''}</div>`;
+  }
+
+  // ---- Pieces every screen uses ----------------------------------------------
+  // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
+  const head = (title, o = {}) => `<div class="hd"><div class="lg">${o.back ? `<a href="${o.back[0]}" data-act="back">‹ ${h(o.back[1])}</a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div><div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
+  const WORDS = {
+    updating: 'FPL is updating the game. That usually takes under an hour after a deadline.',
+    offline: 'No connection. Showing nothing rather than a guess.',
+    notfound: 'FPL has no record of that.',
+    unavailable: 'FPL isn’t answering right now.',
+  };
+  const missing = code => WORDS[code] || WORDS.unavailable;
+  const problem = (e, title) => head(title || 'Armband') + `<div class="pad"><div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${missing(e && e.code)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
+
+  // ---- Which screen ----------------------------------------------------------
+  const screens = {}, acts = {}, typed = {};
+  const ICON = {
+    home: '<path d="M4 11.5 12 4l8 7.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+    team: '<path d="M8.5 4 3 7l2 4.2 2.2-1V20h9.6v-9.8l2.2 1L21 7l-5.5-3a3.6 3.6 0 0 1-7 0z"/>',
+    live: '<path d="M3 12h4l2.5-6.5 4 13L16 12h5"/>',
+    league: '<path d="M5.5 20v-8M12 20V4.5M18.5 20v-11"/>',
+    more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  };
+  const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
+  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', manager: 'league' };
+  const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
+
+  let turn = 0, shown = '';
+  async function draw() {
+    const my = ++turn, r = where(), fresh = location.hash !== shown;
+    if (!S.entry && r.name !== 'setup') { location.replace('#/setup'); return; }
+    const screen = screens[r.name] || screens.home;
+    usedStale = 0;
+    const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = '<div class="wait">Getting the latest from FPL</div>'; }, 300);
+    let html;
+    try { html = await screen(r.arg); } catch (e) { if (!e.code) console.error(e); html = problem(e); }
+    clearTimeout(slow);
+    if (my !== turn) return;
+    const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
+    view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
+    const tab = UNDER[r.name] || r.name;
+    tabs.hidden = r.name === 'setup';
+    tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
+    if (fresh) { scrollTo(0, 0); shown = location.hash; }
+    tick();
+  }
+  // A fresh copy landed behind the screen: draw once more, however many landed together.
+  let pending = 0;
+  function again() { clearTimeout(pending); pending = setTimeout(draw, 150); }
+
+  // Countdowns count down every second; anything marked data-until holds the time it ends.
+  function tick() {
+    for (const el of document.querySelectorAll('[data-until]')) {
+      const left = Number(el.dataset.until) - Date.now();
+      if (left <= 0 && !el.dataset.done) { el.dataset.done = 1; setTimeout(draw, 1500); }
+      el.innerHTML = FPL.countdown(left).map(([n, unit]) => `${unit === 'd' || unit === 'h' ? n : String(n).padStart(2, '0')}<s>${unit}</s>`).join('') || 'Now';
+    }
+  }
+  setInterval(tick, 1000);
+  // While matches are on, ask again every minute; and whenever the app comes back to the front.
+  setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'manager'].includes(where().name)) draw(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) draw(); });
+
+  addEventListener('hashchange', draw);
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = acts[el.dataset.act];
+    if (act && act(el, e) !== true) e.preventDefault();
+  });
+  document.addEventListener('input', e => { const fn = e.target.dataset && typed[e.target.dataset.input]; if (fn) fn(e.target); });
+  document.addEventListener('change', e => { const fn = e.target.dataset && typed[e.target.dataset.input + '!']; if (fn) fn(e.target); });
+  acts.retry = () => { draw(); };
+  // "Back" goes back where you came from when there is somewhere; otherwise it follows its link.
+  acts.back = () => { if (shown && history.length > 1) { history.back(); return false; } return true; };
+  // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
+  acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
+
+  window.App = { S, save, ui, get, pull, core, gameweek, everyone, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); draw(); });
+})();

@@ -1,0 +1,247 @@
+// The five main screens (Home, Team, Live, League, a manager's page) and the
+// set-up steps. Each screen is a function that answers the page as text; app.js
+// calls it, and calls it again when fresher data lands.
+(function () {
+  'use strict';
+  const A = App, { S, ui, get, core, h, head, num, who, colour, parts, arrow, flag, screens, acts } = A;
+  const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
+  const STATE = { locked: 'Locked', live: 'Live', provisional: 'Bonus pending' };
+  const early = title => head(title) + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">The season hasn’t started. This fills in after the first deadline.</p></div></div>`;
+  const lost = code => `<div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${A.missing(code)}</p></div>`;
+  const pips = (lineup, players) => `<span class="pips">${lineup.filter(r => !r.bench).map(r => { const st = (players[r.id] || {}).state; return `<i class="${st === 'on' ? 'l' : st === 'todo' ? 'o' : ''}"></i>`; }).join('')}</span>`;
+
+  // "7 played, 2 playing, 2 to play", leaving out whatever is none.
+  const progress = m => [[m.played - m.on, 'played'], [m.on, 'playing'], [m.left, 'to play']].filter(x => x[0] > 0).map(x => x.join(' ')).join(', ');
+
+  // Fifteen players laid out as a pitch and a bench. under(player, row) is what goes below each name.
+  function pitch(c, lineup, under) {
+    const card = r => {
+      const e = c.el[r.id];
+      if (!e) return '';
+      return `<a class="pl${r.out ? ' off' : ''}" href="#/player/${e.id}">${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<div class="nm"><span>${h(e.web_name)}</span>${r.role ? `<b>(${r.role})</b>` : ''}</div>${under(e, r)}</a>`;
+    };
+    const on = lineup.filter(r => !r.bench), off = lineup.filter(r => r.bench);
+    return `<div class="pitch">${[1, 2, 3, 4].map(t => `<div class="prow">${on.filter(r => r.type === t).map(card).join('')}</div>`).join('')}</div>`
+      + (off.length ? `<div class="bench"><div class="prow">${off.map(card).join('')}</div></div>` : '');
+  }
+  const scored = players => (e, r) => { const p = players[e.id] || { points: 0, state: 'blank' }; return `<div class="pts"${p.state === 'on' ? ' style="color:var(--accent)"' : ''}>${p.state === 'todo' ? '–' : r.bench ? p.points : p.points * r.mult}</div>`; };
+
+  // ---- Home ------------------------------------------------------------------
+  screens.home = async () => {
+    const c = await core(), s = c.season;
+    const [entry, hist] = await Promise.all([get(`entry/${S.entry}/`), get(`entry/${S.entry}/history/`)]);
+    const weeks = hist.current || [], last = weeks[weeks.length - 1], prev = weeks[weeks.length - 2];
+    const lg = S.league && ((entry.leagues || {}).classic || []).find(l => l.id === S.league.id);
+    const done = c.b.events.filter(e => e.finished && e.average_entry_score);
+    const avg = done.length ? Math.round(done.reduce((a, e) => a + e.average_entry_score, 0) / done.length) : null;
+
+    let top = '', squad = [];
+    if (c.playing) {
+      const g = await A.gameweek(s.current.id, [S.entry]), me = g.rows[0];
+      top += me.missing ? lost(me.missing) : `<a class="tile" href="#/live"><div class="cap">Gameweek ${s.current.id}<span${s.status === 'live' ? ' style="color:var(--accent)"' : ''}>${STATE[s.status]}</span></div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${pips(me.m.lineup, g.players)}<br>${progress(me.m)}</span></div></a>`;
+      if (!me.missing) squad = me.picks.picks.map(p => p.element);
+    } else if (s.current) {
+      try { squad = (await get(`entry/${S.entry}/event/${s.current.id}/picks/`, 3600)).picks.map(p => p.element); } catch { /* the news tile is left out */ }
+    }
+    if (s.next && s.deadline) {
+      const at = parts(s.deadline);
+      top += `<a class="tile" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div></a>`;
+    }
+
+    const tiles = last ? `<div class="three"><div class="st"><b>${last.points}</b><span>GW${last.event}</span></div>`
+      + `<div class="st"><b>${FPL.short(last.overall_rank)}${arrow(prev ? prev.overall_rank - last.overall_rank : 0)}</b><span>Overall</span></div>`
+      + `<div class="st"><b>${lg && lg.entry_rank ? FPL.ordinal(lg.entry_rank) + arrow(lg.entry_last_rank ? lg.entry_last_rank - lg.entry_rank : 0) : '–'}</b><span>League</span></div></div>` : '';
+    const chart = weeks.length ? `<div class="tile"><div class="ct">Your points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, ref: avg != null ? ['Average', avg] : null })}</div>` : '';
+
+    const soon = c.f.filter(f => f.kickoff_time && !f.started).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time)).slice(0, 4);
+    const kicks = soon.length ? `<a class="tile" href="#/fixtures"><div class="ct">Next kick-offs</div>${soon.map(f => { const at = parts(f.kickoff_time); return `<div class="lr">${h(c.teams[f.team_h].short_name)} v ${h(c.teams[f.team_a].short_name)}<span>${at.weekday} ${at.time}</span></div>`; }).join('')}</a>` : '';
+
+    const hurt = squad.map(id => c.el[id]).filter(e => e && flag(e));
+    const news = hurt.length ? `<a class="tile" href="#/news"><div class="ct">Your squad</div>${hurt.map(e => `<div class="lr">${h(e.web_name)}<span class="clip">${h(String(e.news || '').split(' - ')[0])}</span><em style="color:var(--warn)">${flag(e)}</em></div>`).join('')}</a>` : '';
+
+    return head(S.me ? S.me.team : 'Armband', { over: S.league ? S.league.name : '' }) + `<div class="pad">${top}${tiles}${chart}${kicks}${news}</div>`;
+  };
+
+  // ---- Team ------------------------------------------------------------------
+  screens.team = async () => {
+    const c = await core(), s = c.season;
+    if (!s.current) return early('Team');
+    const gw = s.current.id, mode = ui.team || (c.playing ? 'pts' : 'next');
+    const hist = await get(`entry/${S.entry}/history/`);
+    const g = await A.gameweek(gw, [S.entry]), me = g.rows[0];
+    if (me.missing) return A.problem({ code: me.missing }, 'Team');
+    const eh = me.picks.entry_history || {};
+    const seg = `<div class="seg"><button data-act="set" data-k="team" data-v="pts" class="${mode === 'pts' ? 'on' : ''}">Gameweek ${gw}</button><button data-act="set" data-k="team" data-v="next" class="${mode === 'next' ? 'on' : ''}">${s.next ? 'Gameweek ' + s.next.id : 'Squad'}</button></div>`;
+
+    let tiles, field, foot;
+    if (mode === 'pts') {
+      tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
+      field = pitch(c, me.m.lineup, scored(g.players));
+      foot = [me.m.hits ? `${me.m.hits} points taken off for extra transfers.` : '', me.m.chip ? `${CHIP[me.m.chip] || me.m.chip} played.` : '', me.m.lineup.some(r => r.in) ? 'Faded shirts did not play; the bench came on for them.' : ''].filter(Boolean).join(' ');
+    } else {
+      const raw = me.picks.picks.slice().sort((a, b) => a.position - b.position).map(p => ({ id: p.element, type: p.element_type || c.typeOf[p.element], role: p.is_captain ? 'C' : p.is_vice_captain ? 'V' : '', bench: p.position > 11 }));
+      const free = FPL.freeTransfers(hist);
+      tiles = `<div class="st s"><b>£${((eh.value - eh.bank) / 10).toFixed(1)}m</b><span>Value</span></div><div class="st s"><b>£${(eh.bank / 10).toFixed(1)}m</b><span>Bank</span></div><div class="st s"><b>${free == null ? '–' : free}</b><span>Transfers</span></div>`;
+      field = pitch(c, raw, e => `<div class="pr">${FPL.money(e.now_cost)}${flag(e) ? ` <b>${flag(e)}</b>` : ''}</div>${s.next ? A.next(c, e.team, s.next.id) : ''}`);
+      foot = `Your squad as it stood at the Gameweek ${gw} deadline. FPL keeps later transfers hidden until the next deadline.`;
+    }
+    const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
+    return head('Team', { over: S.me ? S.me.team : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}<div class="three">${tiles}</div></div>${field}<div class="chips">${chips}</div>${foot ? `<p class="note" style="margin-top:10px">${foot}</p>` : ''}`;
+  };
+
+  // ---- Live ------------------------------------------------------------------
+  screens.live = async () => {
+    const c = await core(), s = c.season;
+    if (!s.current) return early('Live');
+    const gw = s.current.id, g = await A.gameweek(gw, A.everyone());
+    const have = g.rows.filter(r => !r.missing).sort((a, b) => b.total - a.total), gone = g.rows.filter(r => r.missing);
+    const before = have.slice().sort((a, b) => (b.total - b.m.net) - (a.total - a.m.net)).map(r => r.id);
+    const me = have.find(r => r.id === S.entry);
+
+    const games = c.f.filter(f => f.event === gw).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time));
+    const strip = `<div class="ms">${games.map(f => {
+      const over = f.finished_provisional || f.finished, at = f.kickoff_time ? parts(f.kickoff_time) : null;
+      return `<div class="m">${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}<small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></div>`;
+    }).join('')}</div>`;
+
+    const hero = me ? `<div class="tile"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
+
+    const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x && c.el[x.id] ? c.el[x.id] : null; };
+    const table = have.map((r, i) => {
+      const k = cap(r);
+      return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? h(k.web_name) + ' (C)' : ''}${r.m.chip ? ' · ' + (CHIP[r.m.chip] || '') : ''}</div></div>`
+        + `<div class="ptsr"><div class="tot">${num(r.total)}</div><div class="gw${g.over ? ' over' : ''}">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}${r.m.points}</div></div></a>`;
+    }).join('') + gone.map(r => `<div class="row"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
+
+    // The armband: what each manager's captain has brought in, doubled or tripled.
+    const caps = have.map(r => { const k = cap(r), x = r.m.lineup.find(l => l.id === (k && k.id)); const v = k ? (g.players[k.id] || { points: 0 }).points * Math.max(x.mult, 1) : 0; return { name: who(r.id), value: Math.max(v, 0), tip: `${v} ${k ? k.web_name : ''}`, color: colour(r.id), bold: r.id === S.entry }; });
+    const armband = have.length > 1 && caps.some(x => x.value > 0) ? `<div class="tile"><div class="ct">Captains</div>${Charts.bars(caps, { room: 96 })}</div>` : '';
+    const guess = !g.over && have.some(r => r.m.lineup.some(l => (g.players[l.id] || {}).provisional));
+    return head('Live', { over: 'Gameweek ' + gw, tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
+      + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div>${armband}${guess ? '<p class="note">Bonus points are counted as they stand. FPL confirms them after the day’s last match.</p>' : ''}</div>`;
+  };
+
+  // ---- League ----------------------------------------------------------------
+  screens.league = async arg => {
+    const season = arg[0] === 'season', c = await core(), ids = A.everyone();
+    const seg = `<div class="seg"><a href="#/league" class="${season ? '' : 'on'}">Table</a><a href="#/league/season" class="${season ? 'on' : ''}">Season</a></div>`;
+    const top = head(S.league ? S.league.name : 'League', { over: c.season.current ? 'After Gameweek ' + c.season.current.id : '' });
+    if (season) return top + `<div class="pad">${seg}${await seasonCharts(ids)}</div>`;
+
+    const scope = ui.scope || 'tracked', cols = 'grid-template-columns:38px 1fr 44px 66px';
+    const pick = `<div class="seg"><button data-act="set" data-k="scope" data-v="tracked" class="${scope === 'tracked' ? 'on' : ''}">Tracked</button><button data-act="set" data-k="scope" data-v="all" class="${scope === 'all' ? 'on' : ''}">Everyone</button></div>`;
+    let rows, more = '';
+    if (scope === 'all') {
+      const pages = ui.pages || 1, got = [];
+      for (let p = 1; p <= pages; p++) got.push(await get(`leagues-classic/${S.league.id}/standings/${p > 1 ? '?page_standings=' + p : ''}`));
+      rows = got.flatMap(x => x.standings.results).map(r => ({ id: r.entry, rank: r.rank, was: r.last_rank, name: ids.includes(r.entry) ? who(r.entry) : r.player_name, team: r.entry_name, gw: r.event_total, total: r.total }));
+      if (got[got.length - 1].standings.has_next) more = `<button class="btn quiet" data-act="more-league">Show more</button>`;
+    } else {
+      // Each tracked manager's own page says where they stand, however big the league is.
+      const all = await Promise.all(ids.map(id => get(`entry/${id}/`).then(e => { const l = ((e.leagues || {}).classic || []).find(x => x.id === S.league.id) || {}; return { id, rank: l.entry_rank, was: l.entry_last_rank, name: who(id), team: e.name, gw: e.summary_event_points, total: e.summary_overall_points }; }, e => ({ id, name: who(id), lost: e.code || 'unavailable' }))));
+      rows = all.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+    }
+    const ok = rows.filter(r => !r.lost && ids.includes(r.id)).sort((a, b) => b.total - a.total);
+    const gaps = ok.length > 1 ? `<div class="tile"><div class="ct">Points behind</div>${Charts.bars(ok.map((r, i) => i === 0 ? { name: who(r.id), label: 'Leads on ' + num(r.total), color: colour(r.id), bold: r.id === S.entry } : { name: who(r.id), value: ok[0].total - r.total, color: colour(r.id), bold: r.id === S.entry }))}</div>` : '';
+    const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${rows.map(r => r.lost
+      ? `<div class="tr" style="${cols}"><div class="rk">–</div><div><div class="n">${h(r.name)}</div><div class="s">Data missing</div></div></div>`
+      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v">${r.gw ?? ''}</div><div class="v b">${num(r.total)}</div></a>`).join('')}</div>`;
+    const wait = c.playing ? '<p class="note">FPL updates league tables as matches finish. Live has the scores as they stand.</p>' : '';
+    return top + `<div class="pad">${seg}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${wait}</div>`;
+  };
+  acts['more-league'] = () => { ui.pages = (ui.pages || 1) + 1; A.draw(); };
+
+  // The season so far for the managers you track, as four charts.
+  async function seasonCharts(ids) {
+    const hs = (await Promise.all(ids.map(id => get(`entry/${id}/history/`).then(x => ({ id, weeks: x.current || [] }), () => ({ id, weeks: [] }))))).filter(x => x.weeks.length);
+    if (hs.length < 2) return `<div class="tile"><p class="lead" style="padding:0">Track at least one rival in Settings to compare seasons.</p></div>`;
+    const gws = [...new Set(hs.flatMap(x => x.weeks.map(w => w.event)))].sort((a, b) => a - b);
+    const totals = hs.map(x => { const m = {}; for (const w of x.weeks) m[w.event] = w.total_points; return m; });
+    const lead = gws.map(g => Math.max(...totals.map(t => t[g] ?? -Infinity)));
+    const gap = hs.map((x, i) => gws.map((g, k) => totals[i][g] == null ? null : lead[k] - totals[i][g]));
+    const worst = Math.max(10, ...gap.flat().filter(v => v != null)), step = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(st => st * 3 >= worst) || worst, bot = Math.ceil(worst / step) * step;
+    const named = x => ({ name: who(x.id), color: colour(x.id), bold: x.id === S.entry });
+    const lines = Charts.lines(hs.map((x, i) => ({ ...named(x), width: x.id === S.entry ? 3 : 2, values: gap[i] })), { top: 0, bot, ticks: [...Array(bot / step + 1)].map((_, i) => i * step), labels: gws, h: 170, gut: 66 });
+    const place = hs.map((x, i) => gws.map(g => totals[i][g] == null ? null : 1 + totals.filter(t => (t[g] ?? -Infinity) > totals[i][g]).length));
+    const order = hs.map((x, i) => i).sort((a, b) => (totals[b][gws[gws.length - 1]] ?? 0) - (totals[a][gws[gws.length - 1]] ?? 0));
+    const heat = Charts.heat(order.map(i => named(hs[i])), order.map(i => place[i]), gws);
+    const sum = (x, key) => x.weeks.reduce((a, w) => a + (w[key] || 0), 0);
+    const bars = key => Charts.bars(hs.map(x => ({ ...named(x), value: sum(x, key) })).sort((a, b) => b.value - a.value));
+    return `<div class="tile"><div class="ct">Points behind the leader<span>by gameweek</span></div>${lines}</div>`
+      + `<div class="tile"><div class="ct">Place among you<span>by gameweek</span></div>${heat}</div>`
+      + `<div class="tile"><div class="ct">Left on the bench</div>${bars('points_on_bench')}</div>`
+      + `<div class="tile"><div class="ct">Spent on extra transfers</div>${bars('event_transfers_cost')}</div>`;
+  }
+
+  // ---- One manager -----------------------------------------------------------
+  screens.manager = async ([raw]) => {
+    const id = Number(raw), c = await core(), s = c.season;
+    const [entry, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`)]);
+    const weeks = hist.current || [], last = weeks[weeks.length - 1];
+    const name = A.everyone().includes(id) ? who(id) : `${entry.player_first_name} ${entry.player_last_name}`;
+    let body = `<div class="three"><div class="st"><b>${num(entry.summary_overall_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(entry.summary_overall_rank)}</b><span>Overall</span></div><div class="st"><b>${last ? last.points : '–'}</b><span>${last ? 'GW' + last.event : 'Gameweek'}</span></div></div></div>`;
+    if (s.current) {
+      const g = await A.gameweek(s.current.id, [id]), r = g.rows[0];
+      body += r.missing ? `<div class="pad">${lost(r.missing)}</div>` : pitch(c, r.m.lineup, scored(g.players));
+      if (!r.missing) {
+        let moves = [];
+        try { moves = (await get(`entry/${id}/transfers/`)).filter(t => t.event === s.current.id); } catch { /* left out */ }
+        const used = (hist.chips || []).map(x => `<div class="lr">${CHIP[x.name] || x.name}<span>Gameweek ${x.event}</span></div>`).join('');
+        body += `<div class="pad" style="margin-top:10px">`
+          + (moves.length ? `<div class="tile"><div class="ct">Transfers this gameweek${r.m.hits ? `<span>−${r.m.hits} points</span>` : ''}</div>${moves.map(t => `<div class="lr">${h((c.el[t.element_in] || {}).web_name || '')}<span>for ${h((c.el[t.element_out] || {}).web_name || '')}</span></div>`).join('')}</div>` : '')
+          + (weeks.length ? `<div class="tile"><div class="ct">Points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, color: colour(id) === 'var(--faint)' ? 'var(--m1)' : colour(id) })}</div>` : '')
+          + (used ? `<div class="tile"><div class="ct">Chips played</div>${used}</div>` : '') + '</div>';
+      }
+    }
+    return head(name, { back: ['#/league', 'League'], side: `<span>${h(entry.name)}</span>` }) + `<div class="pad" style="margin-bottom:10px">` + body;
+  };
+
+  // ---- Setting up --------------------------------------------------------------
+  // Three steps: your team id, which league, which rivals. Settings sends you
+  // back into the second or third to change them.
+  const setup = () => (ui.setup ||= { entry: S.entry, league: S.league, picked: S.tracked.slice() });
+  screens.setup = async ([step]) => {
+    const st = setup();
+    if (step === 'league' && st.entry) {
+      const e = await get(`entry/${st.entry}/`);
+      const list = ((e.leagues || {}).classic || []).slice().sort((a, b) => (a.league_type === 'x' ? 0 : 1) - (b.league_type === 'x' ? 0 : 1) || (a.rank_count || 0) - (b.rank_count || 0));
+      return head('Your league', { over: e.name, back: S.entry ? ['#/settings', 'Settings'] : ['#/setup', 'Back'] }) + `<div class="pad"><p class="lead">Pick the league you play with your group.</p><div class="tile slim">${list.map(l => `<button class="pick" data-act="setup-league" data-id="${l.id}" data-name="${h(l.name)}"><span>${h(l.name)}<small>${num(l.rank_count)} managers${l.entry_rank ? ', you are ' + FPL.ordinal(l.entry_rank) : ''}</small></span></button>`).join('') || '<p class="lead" style="padding:8px 0">This team isn’t in a classic league yet.</p>'}</div></div>`;
+    }
+    if (step === 'rivals' && st.entry && st.league) {
+      const pages = st.pages || 1, got = [];
+      for (let p = 1; p <= pages; p++) got.push(await get(`leagues-classic/${st.league.id}/standings/${p > 1 ? '?page_standings=' + p : ''}`));
+      st.members = got.flatMap(x => x.standings.results);
+      const rows = st.members.filter(r => r.entry !== st.entry);
+      return head('Who to track', { over: st.league.name, back: ['#/setup/league', 'League'] }) + `<div class="pad"><p class="lead">Tick up to seven rivals. Each gets a colour that stays theirs on every chart.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}<button class="btn" data-act="setup-done">Done</button></div>`;
+    }
+    return head('Armband', S.entry ? { back: ['#/settings', 'Settings'] } : {}) + `<div class="pad"><p class="lead">Enter your FPL team ID, or paste the link to your team.</p><div class="field"><input id="entry" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="Team ID or link" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button><p class="note" style="text-align:left;padding:4px 10px">On the FPL site, open Points. Your ID is the number after “entry/” in the address. Armband only reads what FPL shows publicly and never asks for your password.</p></div>`;
+  };
+  acts['setup-find'] = async () => {
+    const st = setup(), box = document.getElementById('entry');
+    st.typed = box ? box.value : '';
+    const id = FPL.entryId(st.typed);
+    if (!id) { st.err = 'That doesn’t look like a team ID or link.'; return A.draw(); }
+    st.err = ''; st.busy = true; A.draw();
+    try { await A.pull(`entry/${id}/`); st.entry = id; st.busy = false; if (id !== S.entry) { st.league = null; st.picked = []; } location.hash = '#/setup/league'; }
+    catch (e) { st.busy = false; st.err = e.code === 'notfound' ? 'FPL has no team with that ID.' : A.missing(e.code); A.draw(); }
+  };
+  acts['setup-league'] = el => {
+    const st = setup(), id = Number(el.dataset.id);
+    if (!st.league || st.league.id !== id) st.picked = [];
+    st.league = { id, name: el.dataset.name }; st.pages = 1;
+    location.hash = '#/setup/rivals';
+  };
+  acts['setup-tick'] = el => {
+    const st = setup(), id = Number(el.dataset.id), at = st.picked.indexOf(id);
+    if (at >= 0) st.picked.splice(at, 1); else if (st.picked.length < 7) st.picked.push(id); else return;
+    el.classList.toggle('on', at < 0);
+  };
+  acts['setup-more'] = () => { setup().pages = (setup().pages || 1) + 1; A.draw(); };
+  acts['setup-done'] = async () => {
+    const st = setup(), e = await get(`entry/${st.entry}/`);
+    S.entry = st.entry; S.me = { player: `${e.player_first_name} ${e.player_last_name}`, team: e.name }; S.league = st.league; S.tracked = st.picked.slice();
+    for (const r of st.members || []) if (S.tracked.includes(r.entry)) S.people[r.entry] = { player: r.player_name, team: r.entry_name };
+    A.save(); ui.setup = null; ui.pages = 1;
+    location.hash = '#/home';
+  };
+})();
