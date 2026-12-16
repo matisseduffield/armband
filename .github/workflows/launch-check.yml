@@ -29,6 +29,7 @@ jobs:
           cache-read-only: false
       - name: Throwaway signing key
         run: keytool -genkeypair -v -keystore "$RUNNER_TEMP/t.jks" -storepass android -keypass android -alias t -keyalg RSA -validity 1 -dname CN=t
+      # The same Play bundle and release lint that release.yml makes on the tag.
       - name: Build the release
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/t.jks
@@ -38,7 +39,7 @@ jobs:
           VERSION_CODE: "99999"
           VERSION_NAME: "9.9.9"
         # The plugin download now and then fails on a runner with no Gradle cache: one more try, which must skip Gradle's memory of the failed download or it fails again at once.
-        run: ./gradlew :app:assembleRelease || (sleep 30 && ./gradlew --refresh-dependencies :app:assembleRelease)
+        run: ./gradlew :app:assembleRelease :app:bundleRelease :app:lintRelease || (sleep 30 && ./gradlew --refresh-dependencies :app:assembleRelease :app:bundleRelease :app:lintRelease)
       # Only test builds may install their own updates (SelfUpdate.kt). This build is made
       # the way the store's is, so it must not carry the permission.
       - name: No install permission in the store build

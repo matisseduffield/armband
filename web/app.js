@@ -267,12 +267,22 @@
   const head = (title, o = {}) => `<div class="hd">${o.back || o.over || o.side ? `<div class="lg">${o.back ? `<a href="${o.back[0]}" data-act="back">‹ ${h(o.back[1])}</a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
   const WORDS = {
     updating: 'FPL is updating the game. That usually takes under an hour after a deadline.',
-    offline: 'No connection. Showing nothing rather than a guess.',
+    offline: 'No connection right now.',
     notfound: 'FPL has no record of that.',
     unavailable: 'FPL isn’t answering right now.',
   };
   const missing = code => WORDS[code] || WORDS.unavailable;
-  const problem = (e, title) => head(title || 'Fantasy Sidekick') + `<div class="pad"><div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${missing(e && e.code)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
+  // A whole screen that can't be drawn: one picture, a few words, one button.
+  const OOPS = {
+    offline: ['No connection', 'Check your internet and try again.', '<path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path d="M3 3l18 18"/>'],
+    updating: ['FPL is updating', 'Usually back within the hour.', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    notfound: ['Not found', 'FPL has no record of that.', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>'],
+    unavailable: ['FPL isn’t answering', 'Try again in a minute.', '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/>'],
+  };
+  const problem = (e, title) => {
+    const [t, line, pic] = OOPS[e && e.code] || OOPS.unavailable;
+    return head(title || 'Fantasy Sidekick') + `<div class="oops"><svg viewBox="0 0 24 24" aria-hidden="true">${pic}</svg><b>${t}</b><p>${line}</p><button class="btn quiet" data-act="retry">Try again</button></div>`;
+  };
 
   // ---- Which screen ----------------------------------------------------------
   const screens = {}, acts = {}, typed = {};
@@ -341,6 +351,8 @@
   // While matches are on, ask again every minute; and whenever the app comes back to the front.
   setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'manager'].includes(where().name)) draw(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) draw(); });
+  // A screen that couldn't load tries again by itself once the connection is back.
+  addEventListener('online', () => { if (view.querySelector('.oops')) draw(); });
 
   addEventListener('hashchange', () => { walked(); draw(); });
   document.addEventListener('click', e => {
