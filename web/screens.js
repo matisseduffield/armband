@@ -273,7 +273,12 @@
       rows = (await A.group()).map(r => r.lost ? { id: r.id, name: who(r.id), lost: r.lost } : { id: r.id, rank: r.place, was: r.was, name: who(r.id), team: r.team, gw: r.gw, total: r.total, official: r.official, plus: r.plus });
     }
     const ok = rows.filter(r => !r.lost && ids.includes(r.id)).sort((a, b) => b.total - a.total);
-    const gaps = ok.length > 1 ? `<div class="tile"><div class="ct">Points behind</div>${Charts.bars(ok.map((r, i) => i === 0 ? { name: who(r.id), label: 'Leads on ' + num(r.total), color: colour(r.id), bold: r.id === S.entry } : { name: who(r.id), value: ok[0].total - r.total, color: colour(r.id), bold: r.id === S.entry }))}</div>` : '';
+    // Points behind: a stem back from the leader for each one, the gap at its end.
+    const gaps = ok.length > 1 ? `<div class="tile"><div class="ct">Points behind<span>${h(who(ok[0].id))} leads on ${num(ok[0].total)}</span></div>${Charts.lolly(ok.map((r, i) => ({ name: who(r.id), value: -(ok[0].total - r.total), tip: i ? '−' + (ok[0].total - r.total) : 'Top', color: colour(r.id), bold: r.id === S.entry })), { room: 40 })}</div>` : '';
+    // The gameweek among you: the group's average against everyone's, the best, and you against the group.
+    const wk = ok.filter(r => r.gw != null), cur = c.season.current, gAvg = wk.length ? wk.reduce((a, r) => a + r.gw, 0) / wk.length : null, mine = wk.find(r => r.id === S.entry);
+    const fig = (v, w) => `<div><b>${v}</b><span>${w}</span></div>`;
+    const week = scope === 'tracked' && wk.length > 1 && cur ? `<div class="tile"><div class="ct">Gameweek ${cur.id}${c.playing ? '<span>so far</span>' : ''}</div><div class="four gstat">${fig(Math.round(gAvg), 'Group avg')}${fig(cur.average_entry_score || '–', 'Everyone')}${fig(Math.max(...wk.map(r => r.gw)), 'Best')}${mine ? fig(`<i class="${mine.gw >= gAvg ? 'gn' : 'rd'}">${mine.gw >= gAvg ? '+' : '−'}${Math.abs(Math.round(mine.gw - gAvg))}</i>`, 'You vs group') : fig(Math.min(...wk.map(r => r.gw)), 'Lowest')}</div></div>` : '';
     // House rules: under a total, what was added or taken off (adjusted totals) or the adjusted total (both).
     const show = scope === 'tracked' && (S.rules || {}).show, ruled = show && show !== 'official' && rows.some(r => r.plus);
     const under = r => !ruled || !r.plus ? '' : `<small>${show === 'both' ? num(r.official + r.plus) : (r.plus > 0 ? '+' : '−') + Math.abs(r.plus)}</small>`;
@@ -283,7 +288,7 @@
       : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
     const wait = '';
     const house = '';
-    return top + `<div class="pad">${seg}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${house}${wait}</div>`;
+    return top + `<div class="pad">${seg}${week}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${house}${wait}</div>`;
   };
   acts['more-league'] = () => { ui.pages = (ui.pages || 1) + 1; A.draw(); };
 
@@ -301,17 +306,36 @@
     const lines = Charts.lines(hs.map((x, i) => ({ ...named(x), width: x.id === S.entry ? 3 : 2, values: gap[i] })), { top: 0, bot, ticks: [...Array(bot / step + 1)].map((_, i) => i * step), labels: gws, h: 170, gut: 66 });
     const place = hs.map((x, i) => gws.map(g => totals[i][g] == null ? null : 1 + totals.filter(t => (t[g] ?? -Infinity) > totals[i][g]).length));
     const order = hs.map((x, i) => i).sort((a, b) => (totals[b][gws[gws.length - 1]] ?? 0) - (totals[a][gws[gws.length - 1]] ?? 0));
-    const heat = Charts.heat(order.map(i => named(hs[i])), order.map(i => place[i]), gws);
+    const bump = Charts.bump(order.map(i => named(hs[i])), order.map(i => place[i]), gws);
     const sum = (x, key) => x.weeks.reduce((a, w) => a + (w[key] || 0), 0);
-    // Only the managers with something to show: a row of noughts says nothing.
-    const bars = key => { const rows = hs.map(x => ({ ...named(x), value: sum(x, key) })).filter(r => r.value > 0).sort((a, b) => b.value - a.value); return rows.length ? Charts.bars(rows) : ''; };
     // Head to head: your week against each of theirs, won, level or lost, with the margin.
     const duels = hs.some(x => x.id === S.entry) ? FPL.headToHead(Object.fromEntries(hs.map(x => [x.id, x.weeks])), S.entry).sort((a, b) => (b.won - b.lost) - (a.won - a.lost)) : [];
     const h2h = duels.length ? `<div class="tile"><div class="ct">Head to head<span>you against each, by gameweek</span></div>${Charts.results(duels.map(d => ({ name: who(d.id), weeks: d.weeks, tip: `${d.won}–${d.drawn}–${d.lost}` })), gws)}<p class="key"><i style="background:var(--f1)"></i>Won<i style="background:var(--f3)"></i>Level<i style="background:var(--f5)"></i>Lost</p></div>` : '';
+
+    // The group week by week: its range from lowest to highest shaded, its average, everyone's, and you.
+    const c = await core(), evAvg = Object.fromEntries(c.b.events.map(e => [e.id, e.average_entry_score || null]));
+    const ptsAt = (x, g) => { const w = x.weeks.find(v => v.event === g); return w ? w.points - (w.event_transfers_cost || 0) : null; };
+    const grid = gws.map(g => hs.map(x => ptsAt(x, g)).filter(v => v != null));
+    const gAvg = grid.map(v => v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null), lo = grid.map(v => v.length ? Math.min(...v) : null), hi = grid.map(v => v.length ? Math.max(...v) : null);
+    const mineX = hs.find(x => x.id === S.entry), peak = Math.max(...hi.filter(v => v != null), 40), st = [10, 20, 25, 30, 40, 50].find(v => v * 4 >= peak) || 50;
+    const series = [{ name: 'Everyone', values: gws.map(g => evAvg[g]), color: 'var(--faint)', dash: true }, { name: 'Group', values: gAvg, color: 'var(--muted)', width: 2.5 }];
+    if (mineX) series.push({ name: 'You', values: gws.map(g => ptsAt(mineX, g)), color: 'var(--m1)', bold: true, width: 2.5 });
+    const beat = mineX ? gws.filter((g, k) => ptsAt(mineX, g) != null && gAvg[k] != null && ptsAt(mineX, g) > gAvg[k]).length : 0;
+    const groupTile = `<div class="tile"><div class="ct">Group average<span>${mineX ? `you beat it ${beat} of ${gws.length}` : ''}</span></div>${Charts.banded(series, { lo, hi, color: 'var(--m1)' }, { top: st * 4, bot: 0, ticks: [0, st, st * 2, st * 3, st * 4], labels: gws, h: 170, gut: 66 })}</div>`;
+
+    // Form: each one's last eight weeks as a small line, with their average for the season.
+    const recent = hs.map(x => { const v = gws.slice(-8).map(g => ptsAt(x, g)), all = gws.map(g => ptsAt(x, g)).filter(q => q != null); return { x, v, avg: all.reduce((a, b) => a + b, 0) / Math.max(all.length, 1), last: v.filter(q => q != null).slice(-3) }; }).sort((a, b) => b.avg - a.avg);
+    const lowAll = Math.min(...recent.flatMap(r => r.v).filter(v => v != null)), highAll = Math.max(...recent.flatMap(r => r.v).filter(v => v != null));
+    const form = `<div class="tile"><div class="ct">Form<span>last 8 gameweeks</span></div><div class="sm">${recent.map(r => { const l3 = r.last.length ? r.last.reduce((a, b) => a + b, 0) / r.last.length : 0, hot = l3 - r.avg; return `<a href="#/manager/${r.x.id}" class="${r.x.id === S.entry ? 'me' : ''}"><div class="smh"><b style="--c:${colour(r.x.id)}">${h(who(r.x.id))}</b><em class="${hot >= 3 ? 'gn' : hot <= -3 ? 'rd' : ''}">${hot >= 3 ? 'hot' : hot <= -3 ? 'cold' : ''}</em></div>${Charts.mini(r.v, colour(r.x.id) === 'var(--faint)' ? 'var(--m1)' : colour(r.x.id), { avg: r.avg, lo: lowAll, hi: highAll })}<small>${Math.round(r.avg)} a week</small></a>`; }).join('')}</div></div>`;
+
+    // Points left on the bench, as stems; hits as cards, only for those who took any.
+    const benched = hs.map(x => ({ ...named(x), value: sum(x, 'points_on_bench') })).filter(r => r.value > 0).sort((a, b) => b.value - a.value);
+    const hitters = hs.map(x => ({ x, v: sum(x, 'event_transfers_cost'), n: x.weeks.filter(w => w.event_transfers_cost).length })).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
     return `<div class="tile"><div class="ct">Points behind the leader<span>by gameweek</span></div>${lines}</div>`
-      + `<div class="tile"><div class="ct">Place among you<span>by gameweek</span></div>${heat}</div>` + h2h
-      + (bars('points_on_bench') ? `<div class="tile"><div class="ct">Left on the bench</div>${bars('points_on_bench')}</div>` : '')
-      + (bars('event_transfers_cost') ? `<div class="tile"><div class="ct">Spent on hits<span>${hs.filter(x => !sum(x, 'event_transfers_cost')).length ? 'the rest took none' : ''}</span></div>${bars('event_transfers_cost')}</div>` : '');
+      + groupTile
+      + `<div class="tile"><div class="ct">Place among you<span>by gameweek</span></div>${bump}</div>` + form + h2h
+      + (benched.length ? `<div class="tile"><div class="ct">Left on the bench</div>${Charts.lolly(benched, { room: 34 })}</div>` : '')
+      + (hitters.length ? `<div class="tile"><div class="ct">Spent on hits<span>${hs.length - hitters.length ? `${hs.length - hitters.length} took none` : ''}</span></div><div class="hcards">${hitters.map(r => `<div style="--c:${colour(r.x.id)}"><b>−${r.v}</b><span>${h(who(r.x.id))}</span><small>${r.n} ${r.n === 1 ? 'week' : 'weeks'}</small></div>`).join('')}</div></div>` : '');
   }
 
   // ---- One manager -----------------------------------------------------------

@@ -237,6 +237,92 @@
     return svg(H, s, { p: cells.map((c, i) => ({ x: r1((i + .5) * band), t: gwWord(c.label), r: [['', c.tip, c.color, null]] })) });
   }
 
+  // ---- More shapes, so the League screens don't all look alike --------------------------------
+
+  // Lollipops: a thin stem from a base value to a dot, one row each, the value beside the dot.
+  // Stems above the base go right, below go left (from the group's average, say), with dashed
+  // reference lines named at the top. rows: [{ name, value, color, bold, tip }]
+  // o: { base (where stems start, 0 by default), refs: [[name, value, dashed]], room }
+  function lolly(rows, o = {}) {
+    const x0 = names(rows, 62, o), rh = 26, top = o.refs && o.refs.length ? 18 : 2, base = o.base || 0;
+    const vals = [...rows.map(r => r.value), base, ...(o.refs || []).map(r => r[1])], lo = Math.min(...vals), hi = Math.max(...vals);
+    const pad = (hi - lo) * .06 || 1, a = Math.min(lo - pad, base), b = hi + pad, x1 = W - (o.room || 30), sx = v => x0 + 6 + (v - a) / Math.max(b - a, 1) * (x1 - x0 - 6), H = top + rows.length * rh;
+    let s = (o.refs || []).map(([n, v, dash], k) => `<line x1="${sx(v)}" x2="${sx(v)}" y1="${top - 4}" y2="${H}" stroke="var(--muted)" stroke-width="1.2" ${dash ? 'stroke-dasharray="4 3"' : ''} opacity=".75"/>` + T(sx(v), 10 + (k % 2 ? 0 : 0), `${n} ${r1(v)}`, { a: k === 0 && o.refs.length > 1 && v < o.refs[1][1] ? 'end' : k === 1 && v < o.refs[0][1] ? 'end' : 'start', s: 10.5 })).join('');
+    s += rows.map((r, i) => {
+      const y = top + i * rh + rh / 2, x = sx(r.value), b0 = sx(base), right = x >= b0;
+      return T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
+        + `<line x1="${b0}" x2="${x}" y1="${y}" y2="${y}" stroke="${r.color}" stroke-width="${r.bold ? 3 : 2.2}" stroke-linecap="round" opacity=".55"/>`
+        + `<circle cx="${x}" cy="${y}" r="${r.bold ? 6.5 : 5.5}" fill="${r.color}" stroke="var(--card)" stroke-width="2"/>`
+        + T(right ? x + 10 : x - 10, y + 4.5, r.tip != null ? r.tip : r.value, { s: 12.5, w: 750, f: 'var(--ink)', a: right ? 'start' : 'end' });
+    }).join('');
+    return svg(H + 4, s, { p: [] });
+  }
+
+  // A bump chart: each one's place week by week as a line, first at the top, names at the right
+  // where they finish. names: [{ name, color, bold }]; grid[r]: places by week (null when unknown).
+  function bump(names_, grid, labels) {
+    const n = names_.length, rh = 22, x0 = 18, x1 = W - 74, H = n * rh + 18, cols = Math.max(labels.length, 2);
+    const sx = i => x0 + i / (cols - 1) * (x1 - x0), sy = p => 10 + (p - 1) * rh;
+    let s = [...Array(n)].map((_, k) => T(x0 - 8, sy(k + 1) + 4, k + 1, { a: 'end', s: 10.5 })).join('');
+    const order = names_.map((nm, r) => r).sort((a, b) => (names_[a].bold ? 1 : 0) - (names_[b].bold ? 1 : 0));
+    for (const r of order) {
+      const nm = names_[r], pts = grid[r].map((p, i) => p == null ? null : [sx(i), sy(p)]).filter(Boolean);
+      if (!pts.length) continue;
+      const d = pts.map((q, i) => i ? `C${((pts[i - 1][0] + q[0]) / 2).toFixed(1)} ${pts[i - 1][1].toFixed(1)} ${((pts[i - 1][0] + q[0]) / 2).toFixed(1)} ${q[1].toFixed(1)} ${q[0].toFixed(1)} ${q[1].toFixed(1)}` : `M${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');
+      const last = pts[pts.length - 1];
+      s += `<path d="${d}" fill="none" stroke="${nm.color}" stroke-width="${nm.bold ? 3.4 : 2.2}" stroke-linecap="round" opacity="${nm.bold ? 1 : .8}"/><circle cx="${last[0]}" cy="${last[1]}" r="${nm.bold ? 5 : 4}" fill="${nm.color}" stroke="var(--card)" stroke-width="1.5"/>`
+        + T(last[0] + 9, last[1] + 4.5, nm.name, { s: 12.5, w: nm.bold ? 780 : 620, f: 'var(--ink)' });
+    }
+    s += gwTicks(labels).map(i => T(sx(i), H - 2, labels[i], { a: 'middle' })).join('');
+    const p = labels.map((l, i) => ({ x: r1(sx(i)), t: gwWord(l), r: names_.map((nm, r) => grid[r][i] == null ? null : [nm.name, th(grid[r][i]), nm.color, r1(sy(grid[r][i])), grid[r][i]]).filter(Boolean).sort((a, b) => a[4] - b[4]).map(x => x.slice(0, 4)) })).filter(q => q.r.length);
+    return svg(H, s, { p });
+  }
+
+  // A slope chart: where each one stood before and after, joined by a line.
+  // rows: [{ name, color, bold, a (place before), b (place after), tip (shown after the name on the right) }]
+  function slope(rows) {
+    const n = rows.length, rh = 24, H = n * rh + 8, xa = 104, xb = W - 104, sy = p => 12 + (p - 1) * rh;
+    let s = T(xa, 0 + 8, '', {});
+    for (const r of rows.slice().sort((x, y) => (x.bold ? 1 : 0) - (y.bold ? 1 : 0))) {
+      const ya = sy(r.a), yb = sy(r.b), up = r.b < r.a, down = r.b > r.a;
+      s += `<path d="M${xa} ${ya}C${(xa + xb) / 2} ${ya} ${(xa + xb) / 2} ${yb} ${xb} ${yb}" fill="none" stroke="${r.color}" stroke-width="${r.bold ? 3.2 : 2}" opacity="${up || down || r.bold ? 1 : .45}"/>`
+        + `<circle cx="${xa}" cy="${ya}" r="4" fill="${r.color}"/><circle cx="${xb}" cy="${yb}" r="${r.bold ? 5.5 : 4.5}" fill="${r.color}" stroke="var(--card)" stroke-width="1.5"/>`
+        + T(xa - 10, ya + 4.5, `${r.a}  ${r.name}`, { a: 'end', s: 12.5, w: r.bold ? 760 : 600, f: 'var(--muted)' })
+        + T(xb + 10, yb + 4.5, `${r.b}  ${r.name}`, { s: 12.5, w: r.bold ? 780 : 650, f: up ? 'var(--accent)' : down ? 'var(--down)' : 'var(--ink)' });
+    }
+    return svg(H, s);
+  }
+
+  // A ring cut into shares, the biggest first, with a word in the middle.
+  // parts: [{ value, color }]; o: { big, small }
+  function donut(parts, o = {}) {
+    const tot = parts.reduce((a, x) => a + x.value, 0) || 1, R = 44, w = 13, C = 2 * Math.PI * R;
+    let at = 0;
+    const segs = parts.map(x => { const len = x.value / tot * C, gap = parts.length > 1 ? 2.5 : 0, d = `<circle cx="56" cy="56" r="${R}" fill="none" stroke="${x.color}" stroke-width="${w}" stroke-dasharray="${Math.max(len - gap, .5)} ${C}" stroke-dashoffset="${-at}" transform="rotate(-90 56 56)"/>`; at += len; return d; }).join('');
+    return `<svg class="donut" viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="${R}" fill="none" stroke="var(--raised)" stroke-width="${w}"/>${segs}<text x="56" y="${o.small ? 58 : 63}" text-anchor="middle" font-size="22" font-weight="780" fill="var(--ink)">${esc(o.big || '')}</text>${o.small ? `<text x="56" y="76" text-anchor="middle" font-size="11" font-weight="600" fill="var(--muted)">${esc(o.small)}</text>` : ''}</svg>`;
+  }
+
+  // A small line of recent scores for a card: the line, a faint area, the last point marked.
+  function mini(vals, color, o = {}) {
+    const w = o.w || 120, hgt = o.h || 34, ok = vals.filter(v => v != null);
+    if (ok.length < 2) return '';
+    const lo = Math.min(...ok, o.lo ?? Infinity), hi = Math.max(...ok, o.hi ?? -Infinity), sx = i => 3 + i / (vals.length - 1) * (w - 6), sy = v => 3 + (hi - v) / Math.max(hi - lo, 1) * (hgt - 6);
+    const p = vals.map((v, i) => v == null ? null : [sx(i), sy(v)]).filter(Boolean), d = 'M' + p.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L'), g = 'mn' + (grad++), last = p[p.length - 1];
+    const avg = o.avg != null ? `<line x1="0" x2="${w}" y1="${sy(o.avg)}" y2="${sy(o.avg)}" stroke="var(--muted)" stroke-dasharray="3 3" opacity=".6"/>` : '';
+    return `<svg class="mini" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".3"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${avg}<path d="${d}L${last[0]} ${hgt}L${p[0][0]} ${hgt}Z" fill="url(#${g})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  // Lines with a shaded band behind them, from each week's lowest to its highest (the group's range).
+  // band: { lo: [], hi: [], color }; series and o as lines().
+  function banded(series, band, o) {
+    const out = lines(series, o), H = o.h || 130, x0 = o.x0 || 30, x1 = W - (o.gut || 56), y0 = 8, y1 = H - 20, n = Math.max(...series.map(l => l.values.length), 2);
+    const sx = i => x0 + i / (n - 1) * (x1 - x0), sy = v => y0 + (v - o.top) / (o.bot - o.top) * (y1 - y0);
+    const idx = band.lo.map((v, i) => v == null || band.hi[i] == null ? -1 : i).filter(i => i >= 0);
+    if (idx.length < 2) return out;
+    const d = 'M' + idx.map(i => `${sx(i).toFixed(1)} ${sy(band.hi[i]).toFixed(1)}`).join('L') + 'L' + idx.slice().reverse().map(i => `${sx(i).toFixed(1)} ${sy(band.lo[i]).toFixed(1)}`).join('L') + 'Z';
+    return out.replace(/(<svg[^>]*>)/, `$1<path d="${d}" fill="${band.color}" opacity=".16"/>`);
+  }
+
   // A player's last few scores as tiny bars, the latest solid.
   function spark(vals) {
     const m = Math.max(...vals, 10);
@@ -294,5 +380,5 @@
     document.addEventListener('contextmenu', e => { if (chartAt(e.target)) e.preventDefault(); });
   }
 
-  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, esc };
+  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
 })(typeof self !== 'undefined' ? self : this);

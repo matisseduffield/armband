@@ -41,16 +41,21 @@
 
     // 3. Who is owned most.
     const owned = Object.entries(o.owners).map(([id, list]) => ({ id: Number(id), n: list.length, mine: list.includes(S.entry) })).filter(p => p.n > 1).sort((a, b) => b.n - a.n || b.mine - a.mine).slice(0, 12);
-    if (owned.length) out.push(`<div class="tile"><div class="ct">Most owned<span>blue is yours</span></div>${Charts.bars(owned.map(p => ({ name: (c.el[p.id] || {}).web_name || '', value: p.n, tip: p.n === n ? 'Everyone' : `${p.n} of ${n}`, color: p.mine ? 'var(--m1)' : 'var(--muted)', bold: p.mine })), { x0: 104, rh: 24, room: 70, max: n })}</div>`);
+    // A square for each of you, filled in that one's colour when they own him.
+    if (owned.length) out.push(`<div class="tile"><div class="ct">Most owned<span>${ids.map(id => `<i class="wd" style="background:${colour(id)}" title="${h(who(id))}"></i>`).join('')}</span></div>${owned.map(p => { const e = c.el[p.id]; return `<a class="wf" href="#/player/${p.id}">${e ? Kits.shirt(c.teams[e.team].short_name, e.element_type === 1) : ''}<b class="${p.mine ? 'me' : ''}">${h((e || {}).web_name || '')}</b><span>${ids.map(id => `<i style="${o.owners[p.id].includes(id) ? `background:${colour(id)}` : ''}"></i>`).join('')}</span><em>${p.n === n ? 'All' : p.n}</em></a>`; }).join('')}</div>`);
 
     // 4. What only one manager has.
-    out.push(`<div class="tile"><div class="ct">Only they have</div>${have.map(r => `<div class="dif"><b>${h(who(r.id))}</b>${o.only[r.id].length ? `<div class="io">${o.only[r.id].map(p => `<i><b>${name(p)}</b></i>`).join('')}</div>` : '<small>Nobody</small>'}</div>`).join('')}</div>`);
+    out.push(`<div class="tile"><div class="ct">Only they have</div>${have.map(r => `<div class="dif"><b class="dot" style="--c:${colour(r.id)}">${h(who(r.id))}</b>${o.only[r.id].length ? `<div class="io kt">${o.only[r.id].map(p => `<a href="#/player/${p}">${c.el[p] ? Kits.shirt(c.teams[c.el[p].team].short_name, c.el[p].element_type === 1) : ''}<b>${name(p)}</b></a>`).join('')}</div>` : '<small>Nobody</small>'}</div>`).join('')}</div>`);
 
     // 5. The armband.
     const bands = {};
     for (const r of have) if (cap(r)) (bands[cap(r)] ||= []).push(r.id);
     const split = Object.entries(bands).sort((a, b) => b[1].length - a[1].length);
-    if (split.length) out.push(`<div class="tile"><div class="ct">Captains</div>${split.map(([id, list]) => `<a class="mv chip" href="#/player/${id}">${c.el[id] ? A.pl(c, c.el[id], list.map(x => h(who(x))).join(', ')) : `<div><b>${name(id)}</b></div>`}<em class="cnt">${list.length}</em></a>`).join('')}</div>`);
+    // The split as a ring in each club's colour, and who picked whom beside it.
+    // Two captains from one club would share a colour: the second is drawn paler.
+    const seen = {}, tones = Object.fromEntries(split.map(([id]) => { const t = c.el[id] ? Kits.tone(c.teams[c.el[id].team].short_name) : 'var(--muted)', k = seen[t] = (seen[t] || 0) + 1; return [id, k > 1 ? `color-mix(in srgb, ${t} ${k === 2 ? 50 : 30}%, var(--card))` : t]; }));
+    const tone = id => tones[id], top = split[0];
+    if (split.length) out.push(`<div class="tile"><div class="ct">Captains</div><div class="dnut">${Charts.donut(split.map(([id, list]) => ({ value: list.length, color: tone(id) })), { big: `${Math.round(top[1].length / have.length * 100)}%`, small: (c.el[top[0]] || {}).web_name || '' })}<div class="dnl">${split.map(([id, list]) => `<a href="#/player/${id}"><i style="background:${tone(id)}"></i><div><b>${name(id)}</b><small>${list.map(x => h(who(x))).join(', ')}</small></div><em>${list.length}</em></a>`).join('')}</div></div></div>`);
 
     // 6. Chips: played, or still in hand for this half of the season.
     const upTo = s.next ? s.next.id : gw, chips = have.map((r, i) => hists[i] ? FPL.chips(c.b, hists[i], upTo) : null), until = (chips.find(Boolean) || []).map(x => x.until).find(Boolean);

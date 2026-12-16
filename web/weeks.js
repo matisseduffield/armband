@@ -223,24 +223,25 @@
       out.push(`<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${table.map(m =>
         `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was - m.place)}</div><div style="min-width:0"><div class="n">${nm(m.id)}</div><div class="s">${[m.chip ? CHIP[m.chip] || '' : '', m.hits ? `−${m.hits} hit` : ''].filter(Boolean).join(' · ')}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}</div>`);
 
-      // 3. The ladder: how far behind the leader each has been, week by week.
-      const gws = [...new Set(ms.flatMap(m => (rec.totals[m.id] || []).map(x => x[0])))].sort((a, b) => a - b);
-      if (gws.length > 1) {
-        const tot = Object.fromEntries(ms.map(m => [m.id, Object.fromEntries((rec.totals[m.id] || []).map(x => [x[0], x[1]]))]));
-        const top = gws.map(g => Math.max(...ms.map(m => tot[m.id][g] ?? -Infinity))), gap = m => gws.map((g, k) => tot[m.id][g] == null ? null : top[k] - tot[m.id][g]);
-        const worst = Math.max(10, ...ms.flatMap(m => gap(m)).filter(v => v != null)), step = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(st => st * 3 >= worst) || worst, bot = Math.ceil(worst / step) * step;
-        const [a, b] = table;
-        out.push(`<div class="tile"><div class="ct">Points behind the leader<span>${a.total === b.total ? 'level at the top' : `${nm(a.id)} leads by ${a.total - b.total}`}</span></div>${Charts.lines(ms.map(m => ({ ...named(m.id), width: m.id === S.entry ? 3 : 2, values: gap(m) })), { top: 0, bot, ticks: [...Array(bot / step + 1)].map((_, i) => i * step), labels: gws, h: Math.max(170, 40 + n * 15), gut: 70 })}</div>`);
-      }
+      // 3. The table moved: each one's place before this gameweek and after it.
+      if (ms.some(m => m.was)) out.push(`<div class="tile"><div class="ct">Before and after<span>${(() => { const up = ms.filter(m => m.was && m.was > m.place).sort((x, y) => (y.was - y.place) - (x.was - x.place))[0]; return up ? `${nm(up.id)} up ${up.was - up.place}` : 'no change'; })()}</span></div>${Charts.slope(ms.filter(m => m.was).map(m => ({ name: who(m.id), color: colour(m.id), bold: m.id === S.entry, a: m.was, b: m.place })))}</div>`);
 
       // 4. The week's scores, with what transfers cost in red.
-      const avg = Math.round(ms.reduce((t, m) => t + m.net, 0) / n);
-      out.push(`<div class="tile"><div class="ct">Gameweek scores<span>average ${avg}</span></div>${Charts.bars(ms.map(m => ({ ...named(m.id), value: m.gross, tip: m.net, cut: m.hits || 0, tail: m.hits ? `−${m.hits} hit` : '' })), { room: 84 })}</div>`);
+      // Against the group's own average and everyone's: a stem from the group average to each score.
+      const nets = ms.map(m => m.net).sort((x, y) => x - y), avg = nets.reduce((t, v) => t + v, 0) / n, mid = n % 2 ? nets[(n - 1) / 2] : (nets[n / 2 - 1] + nets[n / 2]) / 2, all = ev.average_entry_score;
+      const vs = me.net - avg, fig = (v, word) => `<div><b>${v}</b><span>${word}</span></div>`;
+      out.push(`<div class="tile"><div class="ct">The group this week</div><div class="four gstat">${fig(Math.round(avg), 'Group avg')}${fig(all || '–', 'Everyone')}${fig(Math.round(mid), 'Median')}${fig(`<i class="${vs >= 0 ? 'gn' : 'rd'}">${vs >= 0 ? '+' : '−'}${Math.abs(Math.round(vs))}</i>`, 'You vs group')}</div>`
+        + `${Charts.lolly(ms.slice().sort((x, y) => y.net - x.net).map(m => ({ ...named(m.id), value: m.net, tip: m.hits ? `${m.net} (−${m.hits})` : m.net })), { base: avg, refs: [['Group', avg], ...(all ? [['Everyone', all, true]] : [])], room: 58 })}</div>`);
     }
 
     // 5. Captains: what the armband brought, and in grey the best pick each had.
     const right = ms.filter(m => m.captain && m.best && m.captain.raw >= m.best.raw).length;
-    out.push(`<div class="tile"><div class="ct">Captains<span>${n > 1 ? `${right} of ${n} picked their best` : ''}</span></div>${Charts.pairs(ms.filter(m => m.captain).map(m => { const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2; return { ...named(m.id), value: m.captain.pts, tip: `${m.captain.pts} ${(rec.players[m.captain.id] || {}).n || ''}`, ghost: m.best && m.best.raw > m.captain.raw ? { value: m.best.raw * twice, tip: `${m.best.raw * twice} ${(rec.players[m.best.id] || {}).n || ''}` } : null }; }))}<div class="key"><i style="background:var(--m1)"></i>Captain<i style="background:var(--faint)"></i>Best they had</div></div>`);
+    // A row each: the manager, the captain's shirt and what he brought; the best they had beside it when it was better.
+    const kit = id => { const x = rec.players[id]; return x ? Kits.shirt(x.t, x.y === 1) : ''; };
+    out.push(`<div class="tile"><div class="ct">Captains<span>${n > 1 ? `${right} of ${n} picked their best` : ''}</span></div>${ms.filter(m => m.captain).slice().sort((x, y) => y.captain.pts - x.captain.pts).map(m => {
+      const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2, missed = m.best && m.best.raw > m.captain.raw;
+      return `<div class="capr"><b class="dot" style="--c:${colour(m.id)}">${nm(m.id)}</b><div class="cc">${kit(m.captain.id)}<span>${pn(m.captain.id)}</span><em class="${m.captain.pts >= 16 ? 'hi' : m.captain.pts <= 4 ? 'lo' : ''}">${m.captain.pts}</em></div>${missed ? `<div class="cb2">${kit(m.best.id)}<span>${pn(m.best.id)}</span><em>${m.best.raw * twice}</em></div>` : '<div class="cb2 ok">Best pick</div>'}</div>`;
+    }).join('')}</div>`);
 
     // 6. Where the points came from: a part for each player, faded for the bench.
         out.push(`<div class="tile"><div class="ct">Points by player<span>bench faded</span></div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}</div>`);
