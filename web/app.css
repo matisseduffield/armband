@@ -839,16 +839,12 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .lxk i { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--card); }
 .lxk i.me { width: 20px; height: 20px; margin: -10px 0 0 -10px; box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--c); z-index: 1; }
 .lxm { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: linear-gradient(90deg, color-mix(in srgb, var(--m) 15%, transparent), color-mix(in srgb, var(--m) 70%, transparent)); }
-.lxe { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 650; color: var(--faint); margin-top: 9px; }
-.lxf { display: flex; margin-top: 16px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); }
-.lxf > div { flex: 1; min-width: 0; }
-.lxf > div + div { padding-left: 16px; border-left: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); }
-.lxf b { display: flex; align-items: center; gap: 5px; font-size: 18px; font-weight: 800; letter-spacing: -.2px; white-space: nowrap; min-width: 0; }
-.lxf b.u { color: var(--accent); } .lxf b.d { color: var(--down); }
-.lxf b span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; }
-.lxf b em { font-style: normal; color: var(--muted); font-size: 16px; margin-left: 2px; }
-.lxf b svg.sh { width: 19px; height: 18px; flex: none; }
-.lxf small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 3px; }
+.lxe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+.lxe span { font-size: 12.5px; font-weight: 650; color: var(--muted); background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 99px; padding: 5px 11px; white-space: nowrap; }
+.lxe span b { font-weight: 800; color: var(--ink); }
+.lxe span.u { background: color-mix(in srgb, var(--accent) 14%, transparent); } .lxe span.u b { color: var(--accent); }
+.lxe span.d { background: color-mix(in srgb, var(--down) 14%, transparent); } .lxe span.d b { color: var(--down); }
+.lvx { padding-bottom: 16px; }
 .brows { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .brow { position: relative; overflow: hidden; display: flex; align-items: center; min-height: 60px; padding: 0 14px 0 12px; border-radius: 15px; background: var(--card); color: inherit; text-decoration: none; }
 .brow .bf { position: absolute; left: 4px; top: 4px; bottom: 4px; max-width: calc(100% - 8px); border-radius: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 16%, transparent), color-mix(in srgb, var(--c) 44%, transparent)); transition: width .6s cubic-bezier(.2, .8, .2, 1); }

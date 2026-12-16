@@ -147,17 +147,20 @@
     const net = r => r.m.points - (r.m.hits || 0);
     const week = have.slice().sort((a, b) => net(b) - net(a)), best = week.length ? net(week[0]) : 0;
 
-    // You this week: the points and your place among the week's scores, the group's week as
-    // dots on one line (yours ringed, the average marked), then the gap to the average and your captain.
+    // You this week: the points and your place among the week's scores, and the group's week
+    // as dots on one line (yours ringed, the line filled up to you), then how far you are from
+    // the group's average and FPL's.
     let hero = '';
     if (me) {
-      const place = week.findIndex(r => r.id === S.entry) + 1, avg = week.reduce((a, r) => a + net(r), 0) / week.length, diff = Math.round(net(me) - avg), k = cap(me);
-      const lo = Math.min(...week.map(net)), hi = Math.max(...week.map(net)), at = v => hi === lo ? 50 : (v - lo) / (hi - lo) * 100;
-      const line = week.length > 1 ? `<div class="lxr"><div class="lxk" style="--m:${colour(S.entry)}"><b class="lxm" style="width:${at(net(me))}%"></b>${week.slice().reverse().map(r => `<i class="${r.id === S.entry ? 'me' : ''}" style="left:${at(net(r))}%;--c:${colour(r.id)}"></i>`).join('')}</div><div class="lxe"><span>${lo}</span><span>${hi}</span></div></div>` : '';
+      const place = week.findIndex(r => r.id === S.entry) + 1, avg = Math.round(week.reduce((a, r) => a + net(r), 0) / week.length);
+      const fpl = Number(s.current.average_entry_score) || 0;
+      const vals = week.map(net).concat(fpl ? [fpl] : []), lo = Math.min(...vals), hi = Math.max(...vals), at = v => hi === lo ? 50 : (v - lo) / (hi - lo) * 100;
+      const marks = [['group', avg], fpl ? ['FPL', fpl] : null].filter(Boolean);
+      const line = week.length > 1 ? `<div class="lxr"><div class="lxk" style="--m:${colour(S.entry)}"><b class="lxm" style="width:${at(net(me))}%"></b>${week.slice().reverse().map(r => `<i class="${r.id === S.entry ? 'me' : ''}" style="left:${at(net(r))}%;--c:${colour(r.id)}"></i>`).join('')}</div>`
+        + `<div class="lxe">${marks.map(m => { const d = net(me) - m[1]; return `<span class="${d > 0 ? 'u' : d < 0 ? 'd' : ''}"><b>${d > 0 ? '+' + d : d < 0 ? '−' + -d : '0'}</b> on ${m[0]} average</span>`; }).join('')}</div></div>` : '';
       hero = `<div class="tile glow lvx" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div>`
         + `<div class="lxt"><div class="hero"><b data-n="me">${me.m.points}</b><span>${g.over ? 'points' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits}` : ''}</span></div>${week.length > 1 ? `<div class="lxp"><b>${FPL.ordinal(place)}</b><small>of ${week.length} this week</small></div>` : ''}</div>`
-        + line
-        + `<div class="lxf">${week.length > 1 ? `<div><b class="${diff > 0 ? 'u' : diff < 0 ? 'd' : ''}">${diff > 0 ? '+' + diff : diff < 0 ? '−' + -diff : '0'}</b><small>vs group average</small></div>` : ''}${k ? `<div><b>${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}<span>${h(k.web_name)}</span><em>${capPts(me)}</em></b><small>Captain</small></div>` : ''}</div></div>`;
+        + line + `</div>`;
     }
 
     // The race: each manager a card filled in their colour as far as their points go this week.
