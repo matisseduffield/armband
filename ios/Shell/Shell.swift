@@ -71,15 +71,11 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         pageScripts = [bridge, Shell.feel] + scripts
         #if DEBUG
         pageScripts.insert(Shell.tell, at: 1)
-        // For the simulator run: -seedStorage leaves a kept copy of the storage to put back,
-        // and -oldRestore asks for it the way the shell used to, noting how far it gets.
-        let asked = ProcessInfo.processInfo.arguments
-        if asked.contains("-seedStorage") { try? Data(#"{"probe":"1"}"#.utf8).write(to: Shell.storageFile, options: .atomic) }
-        if asked.contains("-oldRestore") { pageScripts.insert(Shell.oldRestore, at: 0) }
+        // For the simulator run: -seedStorage leaves a kept copy of the storage, which
+        // every start after it puts back.
+        if ProcessInfo.processInfo.arguments.contains("-seedStorage") { try? Data(#"{"probe":"1"}"#.utf8).write(to: Shell.storageFile, options: .atomic) }
         // Which of the scripts a page gets to.
         pageScripts = [Shell.mark("scripts start")] + pageScripts.enumerated().map { $1 + Shell.mark("script \($0) done") }
-        // Whether the app itself is still answering in its first seconds.
-        for second in 1...6 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(second)) { DebugNotes.add("tick \(second)") } }
         #endif
         addScripts(to: content)
 
@@ -168,19 +164,6 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
       addEventListener('DOMContentLoaded', () => say('loaded ' + location.href));
       // What the page has drawn a few seconds in.
       setTimeout(() => { const v = document.getElementById('view'); say('after 4s: ' + location.href + ', drawn ' + (v ? v.innerHTML.length : -1) + ' characters, stored ' + localStorage.length + ', App ' + typeof window.App); }, 4000);
-    })();
-    """#
-
-    /// How the storage used to be put back: the page asked for the copy with prompt().
-    private static let oldRestore = #"""
-    (() => {
-      const say = t => { try { window.webkit.messageHandlers.shell.postMessage(JSON.stringify({ type: 'log', text: t })); } catch (e) {} };
-      try {
-        say('old restore: reading storage');
-        const n = localStorage.length;
-        say('old restore: storage holds ' + n);
-        if (!n) { const s = prompt('shell:storage'); say('old restore: answered ' + (s === null ? 'nothing' : String(s).length + ' characters')); }
-      } catch (e) { say('old restore: ' + e); }
     })();
     """#
 
