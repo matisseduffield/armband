@@ -169,12 +169,21 @@
   // What house rules add to a season total wherever one is shown: nothing unless the table is set to adjusted totals.
   const adj = id => S.rules && S.rules.show === 'adjusted' ? FPL.adjustments(S.rules.ledger)[id] || 0 : 0;
   const first = full => FPL.proper(full).split(' ')[0] || 'Manager';   // MITCHELL arrives from FPL in capitals: shown as Mitchell
+  // Names a glance could mix up: the same, or one letter changed, added or dropped (4 letters or more).
+  function close(a, b) {
+    a = a.toLowerCase(); b = b.toLowerCase();
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    let j = 0; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    return a.length - i - j <= 1 && b.length - i - j <= 1;
+  }
   function who(id) {
     if (S.nick[id]) return S.nick[id];
     const p = id === S.entry ? S.me : S.people[id];
     if (!p) return 'Manager';
-    // Two people with the same first name get the first letter of their surname too.
-    const mine = first(p.player), same = everyone().filter(x => { const q = x === S.entry ? S.me : S.people[x]; return q && !S.nick[x] && first(q.player) === mine; });
+    // Two people with the same first name, or one a letter apart (Zach and Zack), get the first letter of their surname too.
+    const mine = first(p.player), same = everyone().filter(x => { const q = x === S.entry ? S.me : S.people[x]; return q && !S.nick[x] && close(first(q.player), mine); });
     return same.length > 1 ? mine + ' ' + (FPL.proper(p.player).split(' ').pop()[0] || '') : mine;
   }
   // One fixed colour each: yours first, then your rivals in the order you ticked them.
