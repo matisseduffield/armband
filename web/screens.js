@@ -219,29 +219,47 @@
   // back into the second or third to change them.
   const setup = () => (ui.setup ||= { entry: S.entry, league: S.league, picked: S.tracked.slice() });
   const doneWord = n => n === 0 ? 'Carry on without rivals' : n === 1 ? 'Track 1 rival' : `Track ${n} rivals`;
+  // The app's own mark, for the first screen.
+  const MARK = `<svg class="mark" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="21" fill="#0E1012"/><g transform="translate(-24 -24) scale(1.3333) rotate(-8 54 54)"><path fill="#4ADE80" d="M37,38h34a9,9 0 0 1 9,9v14a9,9 0 0 1 -9,9h-34a9,9 0 0 1 -9,-9v-14a9,9 0 0 1 9,-9z"/><path fill="none" stroke="#0E1012" stroke-width="5.2" stroke-linecap="round" d="M59.6,48.4a8,8 0 1 0 0,11.2"/></g></svg>`;
+  // Where set-up has got to: three pips, the ones reached filled in.
+  const steps = n => `<div class="pips3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
   screens.setup = async ([step]) => {
     const st = setup();
     if (step === 'league' && st.entry) {
       const e = await get(`entry/${st.entry}/`);
       const list = ((e.leagues || {}).classic || []).slice().sort((a, b) => (a.league_type === 'x' ? 0 : 1) - (b.league_type === 'x' ? 0 : 1) || (a.rank_count || 0) - (b.rank_count || 0));
-      return head('Your league', { over: e.name, back: S.entry ? ['#/settings', 'Settings'] : ['#/setup', 'Back'] }) + `<div class="pad"><p class="lead">That’s ${h(e.player_first_name)} ${h(e.player_last_name)}’s team. Pick the league you play with your group.</p><div class="tile slim">${list.map(l => `<button class="pick" data-act="setup-league" data-id="${l.id}" data-name="${h(l.name)}"><span>${h(l.name)}<small>${num(l.rank_count)} managers${l.entry_rank ? ', you are ' + FPL.ordinal(l.entry_rank) : ''}</small></span></button>`).join('') || '<p class="lead" style="padding:8px 0">This team isn’t in a classic league yet.</p>'}</div></div>`;
+      return head('Pick your league', { back: S.entry ? ['#/settings', 'Settings'] : ['#/setup', 'Back'], side: steps(2) })
+        + `<div class="pad"><a class="tile found" href="#/setup"><span><b>${h(e.name)}</b><small>${h(e.player_first_name)} ${h(e.player_last_name)}</small></span><em>Not you?</em></a>`
+        + `<div class="tile slim">${list.map(l => `<button class="pick" data-act="setup-league" data-id="${l.id}" data-name="${h(l.name)}"><span>${h(l.name)}<small>${num(l.rank_count)} managers</small></span></button>`).join('') || '<p class="lead" style="padding:8px 0">This team isn’t in a league yet.</p>'}</div></div>`;
     }
     if (step === 'rivals' && st.entry && st.league) {
       const pages = st.pages || 1, got = [];
       for (let p = 1; p <= pages; p++) got.push(await get(`leagues-classic/${st.league.id}/standings/${p > 1 ? '?page_standings=' + p : ''}`));
       st.members = got.flatMap(x => x.standings.results);
       const rows = st.members.filter(r => r.entry !== st.entry);
-      return head('Who to track', { over: st.league.name, back: ['#/setup/league', 'League'] }) + `<div class="pad"><p class="lead">Tick up to seven rivals. Each gets a colour that stays theirs on every chart.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}<button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
+      return head('Pick your rivals', { back: ['#/setup/league', 'League'], side: steps(3) }) + `<div class="pad"><p class="lead">Up to seven. Everyone else is left out.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}<button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
     }
-    return head('Fantasy Sidekick', S.entry ? { back: ['#/settings', 'Settings'] } : {}) + `<div class="pad"><p class="lead">Enter your FPL team ID, or paste the link to your team.</p><div class="field"><input id="entry" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="Team ID or link" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button><p class="note" style="text-align:left;padding:4px 10px">On the FPL site, open Points. Your ID is the number after “entry/” in the address. If someone in your group sent you an invite link, paste that instead and the rest is done for you.<br><br>Sidekick only reads what FPL shows publicly and never asks for your password.</p></div>`;
+    // Where the team ID is: one picture of the address, and the way there in three short steps.
+    if (step === 'find') {
+      return head('Your team ID', { back: ['#/setup', 'Back'] }) + `<div class="pad"><div class="tile addr"><div class="bar"><span>fantasy.premierleague.com/entry/</span><b>1234567</b><span>/event/16</span></div><small>The number after entry/</small></div>`
+        + `<div class="tile slim">${['Sign in on the FPL website', 'Open Points', 'Copy the number from the address'].map((t, i) => `<div class="lr tall"><i class="n">${i + 1}</i>${t}</div>`).join('')}</div>`
+        + `<a class="btn" href="https://fantasy.premierleague.com/" rel="noopener">Open the FPL website</a></div>`;
+    }
+    const link = st.mode === 'link';
+    return `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1><p>${link ? 'Paste the link your group sent you.' : 'Start with your FPL team ID.'}</p>`
+      + `<div class="field"><input id="entry" ${link ? 'inputmode="url"' : 'inputmode="numeric"'} autocomplete="off" autocapitalize="off" placeholder="${link ? 'Invite link' : 'Team ID'}" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}`
+      + `<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button>`
+      + `<div class="alts">${link ? `<button data-act="setup-mode" data-v="id">Use my team ID instead</button>` : `<a href="#/setup/find">Where’s my team ID?</a><button data-act="setup-mode" data-v="link">I have an invite link</button>`}</div>`
+      + `<small>Never asks for your FPL password.</small></div>`;
   };
+  acts['setup-mode'] = el => { const st = setup(); st.mode = el.dataset.v; st.typed = ''; st.err = ''; A.draw(); };
   acts['setup-find'] = async () => {
     const st = setup(), box = document.getElementById('entry');
     st.typed = box ? box.value : '';
     const asked = FPL.inviteFrom(st.typed);
     if (asked) { location.hash = FPL.invite(asked.league, asked.ids); return; }
     const id = FPL.entryId(st.typed);
-    if (!id) { st.err = 'That doesn’t look like a team ID or link.'; return A.draw(); }
+    if (!id) { st.err = st.mode === 'link' ? 'That isn’t an invite link.' : 'That isn’t a team ID.'; return A.draw(); }
     st.err = ''; st.busy = true; A.draw();
     try { await A.pull(`entry/${id}/`); st.entry = id; st.busy = false; if (id !== S.entry && !st.invited) { st.league = null; st.picked = []; } location.hash = st.invited ? '#/setup/rivals' : '#/setup/league'; }
     catch (e) { st.busy = false; st.err = e.code === 'notfound' ? 'FPL has no team with that ID.' : A.missing(e.code); A.draw(); }
@@ -282,7 +300,7 @@
     const mine = asked.rules && S.entry && S.league && S.league.id === asked.league && asked.ids.includes(S.entry);
     const rules = mine ? `<div class="tile"><div class="ct">House rules</div><p class="lead" style="padding:0 0 12px">This link carries your group’s house rules: ${asked.rules.ledger.length === 1 ? 'one entry' : asked.rules.ledger.length + ' entries'}.</p><button class="btn" data-act="join-rules">Use these house rules</button></div>` : '';
     return head(mine ? 'Your group' : 'Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })
-      + `<div class="pad">${rules}<p class="lead">${mine ? 'Or set this phone up again as someone else in the group.' : 'Your group is already picked. Tap your own name to finish.'}</p><div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
+      + `<div class="pad">${rules}${mine ? '<p class="lead">Or set this phone up again as someone else.</p>' : ''}<div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
   };
   acts['join-me'] = el => {
     const j = ui.join, id = Number(el.dataset.id), me = j && j.people.find(m => m.id === id);
