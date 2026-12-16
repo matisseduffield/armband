@@ -238,3 +238,8 @@ a.tile { display: block; text-decoration: none; color: inherit; }
 .lr input.q { text-align: right; color: var(--ink); background: none; border: 0; outline: 0; font-family: inherit; }
 .lr input.q::placeholder { color: var(--faint); }
 .lr input[type=date].q { flex: none; margin-left: auto; color-scheme: light dark; }
+/* A report's screenshot of the official result. */
+.shot img { display: block; width: 100%; border-radius: 14px; margin-bottom: 8px; }
+.shot .ct button { font-size: 13px; font-weight: 650; color: var(--muted); }
+/* Set-up: the button that finishes the rivals list stays in reach however long the league is. */
+#setup-done { position: sticky; bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 14px); box-shadow: 0 0 0 8px var(--bg), 0 -12px 16px 4px var(--bg); }

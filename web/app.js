@@ -53,6 +53,7 @@
   const archive = {
     get: name => kept.get('archive/' + name).then(rec => rec ? rec.data : null),
     put: (name, data) => kept.put('archive/' + name, { at: Date.now(), data }),
+    drop: name => store.then(db => { if (db) try { db.transaction('kept', 'readwrite').objectStore('kept').delete('archive/' + name); } catch { /* closed: it stays */ } mem.delete('archive/' + name); }),
     names: under => store.then(db => db ? new Promise(done => { const r = db.transaction('kept').objectStore('kept').getAllKeys(IDBKeyRange.bound('archive/' + under, 'archive/' + under + '\uffff')); r.onsuccess = () => done(r.result.map(k => String(k).slice(8))); r.onerror = () => done([]); }) : []),
   };
   const fail = code => Object.assign(new Error(code), { code });
@@ -271,6 +272,8 @@
     const act = acts[el.dataset.act];
     if (act && act(el, e) !== true) e.preventDefault();
   });
+  // Enter in a box presses the button that follows it (the set-up's Continue).
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'entry') { e.preventDefault(); e.target.blur(); acts['setup-find'](); } });
   document.addEventListener('input', e => { const fn = e.target.dataset && typed[e.target.dataset.input]; if (fn) fn(e.target); });
   document.addEventListener('change', e => { const fn = e.target.dataset && typed[e.target.dataset.input + '!']; if (fn) fn(e.target); });
   acts.retry = () => { draw(); };

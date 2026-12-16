@@ -5,11 +5,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -87,6 +90,14 @@ class MainActivity : ComponentActivity() {
         send(JSONObject().put("type", "notifications").put("allowed", Reminders.allowed(this)))
     }
 
+    // A picture for the page (the official result screenshot kept with a report):
+    // the phone's own picker, which needs no permission.
+    private var picking: ValueCallback<Array<Uri>>? = null
+    private val pickPicture = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        picking?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+        picking = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -102,6 +113,15 @@ class MainActivity : ComponentActivity() {
             settings.allowContentAccess = false
             // Follow the phone's font size setting, up to the point the pitch still fits.
             settings.textZoom = (resources.configuration.fontScale.coerceIn(0.85f, 1.15f) * 100).toInt()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    picking?.onReceiveValue(null)
+                    picking = callback
+                    val opened = runCatching { pickPicture.launch("image/*") }.isSuccess
+                    if (!opened) picking = null
+                    return opened
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     assets.shouldInterceptRequest(request.url)

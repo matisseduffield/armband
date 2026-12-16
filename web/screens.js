@@ -218,21 +218,22 @@
   // Three steps: your team id, which league, which rivals. Settings sends you
   // back into the second or third to change them.
   const setup = () => (ui.setup ||= { entry: S.entry, league: S.league, picked: S.tracked.slice() });
+  const doneWord = n => n === 0 ? 'Carry on without rivals' : n === 1 ? 'Track 1 rival' : `Track ${n} rivals`;
   screens.setup = async ([step]) => {
     const st = setup();
     if (step === 'league' && st.entry) {
       const e = await get(`entry/${st.entry}/`);
       const list = ((e.leagues || {}).classic || []).slice().sort((a, b) => (a.league_type === 'x' ? 0 : 1) - (b.league_type === 'x' ? 0 : 1) || (a.rank_count || 0) - (b.rank_count || 0));
-      return head('Your league', { over: e.name, back: S.entry ? ['#/settings', 'Settings'] : ['#/setup', 'Back'] }) + `<div class="pad"><p class="lead">Pick the league you play with your group.</p><div class="tile slim">${list.map(l => `<button class="pick" data-act="setup-league" data-id="${l.id}" data-name="${h(l.name)}"><span>${h(l.name)}<small>${num(l.rank_count)} managers${l.entry_rank ? ', you are ' + FPL.ordinal(l.entry_rank) : ''}</small></span></button>`).join('') || '<p class="lead" style="padding:8px 0">This team isn’t in a classic league yet.</p>'}</div></div>`;
+      return head('Your league', { over: e.name, back: S.entry ? ['#/settings', 'Settings'] : ['#/setup', 'Back'] }) + `<div class="pad"><p class="lead">That’s ${h(e.player_first_name)} ${h(e.player_last_name)}’s team. Pick the league you play with your group.</p><div class="tile slim">${list.map(l => `<button class="pick" data-act="setup-league" data-id="${l.id}" data-name="${h(l.name)}"><span>${h(l.name)}<small>${num(l.rank_count)} managers${l.entry_rank ? ', you are ' + FPL.ordinal(l.entry_rank) : ''}</small></span></button>`).join('') || '<p class="lead" style="padding:8px 0">This team isn’t in a classic league yet.</p>'}</div></div>`;
     }
     if (step === 'rivals' && st.entry && st.league) {
       const pages = st.pages || 1, got = [];
       for (let p = 1; p <= pages; p++) got.push(await get(`leagues-classic/${st.league.id}/standings/${p > 1 ? '?page_standings=' + p : ''}`));
       st.members = got.flatMap(x => x.standings.results);
       const rows = st.members.filter(r => r.entry !== st.entry);
-      return head('Who to track', { over: st.league.name, back: ['#/setup/league', 'League'] }) + `<div class="pad"><p class="lead">Tick up to seven rivals. Each gets a colour that stays theirs on every chart.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}<button class="btn" data-act="setup-done">Done</button></div>`;
+      return head('Who to track', { over: st.league.name, back: ['#/setup/league', 'League'] }) + `<div class="pad"><p class="lead">Tick up to seven rivals. Each gets a colour that stays theirs on every chart.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}<button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
     }
-    return head('Fantasy Sidekick', S.entry ? { back: ['#/settings', 'Settings'] } : {}) + `<div class="pad"><p class="lead">Enter your FPL team ID, or paste the link to your team.</p><div class="field"><input id="entry" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="Team ID or link" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button><p class="note" style="text-align:left;padding:4px 10px">On the FPL site, open Points. Your ID is the number after “entry/” in the address. Sidekick only reads what FPL shows publicly and never asks for your password.</p></div>`;
+    return head('Fantasy Sidekick', S.entry ? { back: ['#/settings', 'Settings'] } : {}) + `<div class="pad"><p class="lead">Enter your FPL team ID, or paste the link to your team.</p><div class="field"><input id="entry" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="Team ID or link" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button><p class="note" style="text-align:left;padding:4px 10px">On the FPL site, open Points. Your ID is the number after “entry/” in the address. If someone in your group sent you an invite link, paste that instead and the rest is done for you.<br><br>Sidekick only reads what FPL shows publicly and never asks for your password.</p></div>`;
   };
   acts['setup-find'] = async () => {
     const st = setup(), box = document.getElementById('entry');
@@ -255,6 +256,8 @@
     const st = setup(), id = Number(el.dataset.id), at = st.picked.indexOf(id);
     if (at >= 0) st.picked.splice(at, 1); else if (st.picked.length < 7) st.picked.push(id); else return;
     el.classList.toggle('on', at < 0);
+    const done = document.getElementById('setup-done');
+    if (done) done.textContent = doneWord(st.picked.length);
   };
   acts['setup-more'] = () => { setup().pages = (setup().pages || 1) + 1; A.draw(); };
   acts['setup-done'] = async () => {
