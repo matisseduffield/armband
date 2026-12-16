@@ -18,13 +18,15 @@
     const card = r => {
       const e = c.el[r.id];
       if (!e) return '';
-      return `<a class="pl${r.out ? ' off' : ''}" href="#/player/${e.id}">${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<div class="nm"><span>${h(e.web_name)}</span>${r.role ? `<b>(${r.role})</b>` : ''}</div>${under(e, r)}</a>`;
+      // On the shirt: C or V at the top left; a star at the top right for a player in FPL's Dream Team of the season so far.
+      return `<a class="pl${r.out ? ' off' : ''}${r.fresh ? ' new' : ''}" href="#/player/${e.id}"><div class="kt">${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}${r.role ? `<b class="rl${r.role === 'C' ? ' c' : ''}">${r.role}</b>` : ''}${e.in_dreamteam ? '<i class="star" title="Dream Team"></i>' : ''}</div><div class="nm"><span>${h(e.web_name)}</span></div>${under(e, r)}</a>`;
     };
-    const on = lineup.filter(r => !r.bench), off = lineup.filter(r => r.bench);
+    const on = lineup.filter(r => !r.bench), off = lineup.filter(r => r.bench), star = lineup.some(r => (c.el[r.id] || {}).in_dreamteam);
     return `<div class="pitch">${[1, 2, 3, 4].map(t => `<div class="prow">${on.filter(r => r.type === t).map(card).join('')}</div>`).join('')}</div>`
-      + (off.length ? `<div class="bench"><div class="prow">${off.map(card).join('')}</div></div>` : '');
+      + (off.length ? `<div class="bench"><div class="prow">${off.map(card).join('')}</div></div>` : '')
+      + (star ? '<div class="key"><i class="star"></i>FPL Dream Team so far</div>' : '');
   }
-  const scored = players => (e, r) => { const p = players[e.id] || { points: 0, state: 'blank' }; return `<div class="pts"${p.state === 'on' ? ' style="color:var(--accent)"' : ''}>${p.state === 'todo' ? '–' : r.bench ? p.points : p.points * r.mult}</div>`; };
+  const scored = players => (e, r) => { const p = players[e.id] || { points: 0, state: 'blank' }; const v = r.bench ? p.points : p.points * r.mult; return `<div class="pts${p.state === 'on' ? ' on' : ''}${p.state !== 'todo' && v >= 10 ? ' big' : ''}">${p.state === 'todo' ? '–' : v}</div>`; };
 
   // ---- Home ------------------------------------------------------------------
   screens.home = async () => {
@@ -93,17 +95,28 @@
       field = pitch(c, me.m.lineup, scored(g.players));
       foot = me.m.hits ? `−${me.m.hits} for extra transfers` : '';
     } else {
-      const raw = me.picks.picks.slice().sort((a, b) => a.position - b.position).map(p => ({ id: p.element, type: p.element_type || c.typeOf[p.element], role: p.is_captain ? 'C' : p.is_vice_captain ? 'V' : '', bench: p.position > 11 }));
-      const free = FPL.freeTransfers(hist);
-      tiles = `<div class="st s"><b>£${((eh.value - eh.bank) / 10).toFixed(1)}m</b><span>Value</span></div><div class="st s"><b>£${(eh.bank / 10).toFixed(1)}m</b><span>Bank</span></div><div class="st s"><b>${free == null ? '–' : free}</b><span>Transfers</span></div>`;
+      // Signed in to FPL on this phone: the team as it stands, transfers made and all (native.js).
+      // Otherwise FPL keeps a coming gameweek's transfers private, so this is the squad it last locked.
+      const live = s.next && A.native.team(), now = live && live.team;
+      const picks = now ? now.picks : me.picks.picks;
+      const raw = picks.slice().sort((a, b) => a.position - b.position).map(p => ({ id: p.element, type: p.element_type || c.typeOf[p.element], role: p.is_captain ? 'C' : p.is_vice_captain ? 'V' : '', bench: p.position > 11, fresh: !!now && !me.picks.picks.some(q => q.element === p.element) }));
+      const free = FPL.freeTransfers(hist), tx = now && now.transfers;
+      const value = tx && tx.value != null ? tx.value - (tx.bank || 0) : eh.value - eh.bank, bank = tx && tx.bank != null ? tx.bank : eh.bank;
+      // Transfers left this week: FPL's own count once signed in (none on a wildcard or free hit means unlimited).
+      const left = tx ? (tx.limit == null ? '∞' : Math.max(0, tx.limit - (tx.made || 0))) : free == null ? '–' : free;
+      tiles = `<div class="st s"><b>£${(value / 10).toFixed(1)}m</b><span>Value</span></div><div class="st s"><b>£${(bank / 10).toFixed(1)}m</b><span>Bank</span></div><div class="st s"><b>${left}</b><span>${tx ? 'Free left' : 'Transfers'}</span></div>`;
       field = pitch(c, raw, e => `<div class="pr">${FPL.money(e.now_cost)}${flag(e) ? ` <b>${flag(e)}</b>` : ''}</div>${s.next ? A.next(c, e.team, s.next.id) : ''}`);
-      // FPL keeps a coming gameweek's transfers private until its deadline, for your own team too, so this is the squad it last locked.
-      foot = '';
-      if (s.next) said = `<div class="said">Your Gameweek ${gw} squad. New transfers show after the deadline.</div>`;
+      foot = tx && tx.cost ? `−${tx.cost} for extra transfers` : '';
+      if (s.next && !now) said = A.native.signin
+        ? `<button class="said act" data-act="team-signin">${live && live.expired ? 'Sign in to FPL again to see your transfers' : A.native.kept === S.entry ? 'Getting your transfers from FPL' : 'Sign in to FPL to see your transfers'}</button>`
+        : `<div class="said">Your Gameweek ${gw} squad. New transfers show after the deadline.</div>`;
+      else if (live && live.expired) said = `<button class="said act" data-act="team-signin">Sign in to FPL again to update this</button>`;
     }
     const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
-    return head('Team', { over: S.me ? S.me.team : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three">${tiles}</div></div>${field}<div class="chips">${chips}</div>${foot ? `<p class="note" style="margin-top:10px">${foot}</p>` : ''}`;
+    return head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three">${tiles}</div></div>${field}<div class="chips">${chips}</div>${foot ? `<p class="note" style="margin-top:10px">${foot}</p>` : ''}`;
   };
+
+  acts['team-signin'] = () => A.native.tell({ type: 'signin' });
 
   // ---- Live ------------------------------------------------------------------
   screens.live = async () => {
@@ -134,7 +147,7 @@
     const caps = have.map(r => { const k = cap(r), x = r.m.lineup.find(l => l.id === (k && k.id)); const v = k ? (g.players[k.id] || { points: 0 }).points * Math.max(x.mult, 1) : 0; return { name: who(r.id), value: Math.max(v, 0), tip: `${v} ${k ? k.web_name : ''}`, color: colour(r.id), bold: r.id === S.entry }; });
     const armband = have.length > 1 && caps.some(x => x.value > 0) ? `<div class="tile"><div class="ct">Captains</div>${Charts.bars(caps, { room: 96 })}</div>` : '';
     const guess = !g.over && have.some(r => r.m.lineup.some(l => (g.players[l.id] || {}).provisional));
-    return head('Live', { over: 'Gameweek ' + gw, tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
+    return head('Gameweek ' + gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
       + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div>${armband}${guess ? '<p class="note">Bonus points are provisional.</p>' : ''}</div>`;
   };
 
@@ -333,22 +346,30 @@
     // you are: a link to your team or league, an invite from your group, or the team ID itself.
     // While that box is empty its button pastes; once there is something in it, it carries on.
     const top = `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1>`;
-    if (A.native.signin && st.way !== 'link') {
+    if (A.native.signin) {
       return top + `<p>Sign in to FPL to find your team.</p>${st.err ? `<p class="err">${st.err}</p>` : ''}`
-        + `<button class="btn" data-act="setup-signin">${st.busy ? 'Looking' : 'Sign in to FPL'}</button>`
-        + `<button class="alt" data-act="setup-way" data-v="link">Use a link or invite instead</button><div class="foot"></div></div>`;
+        + `<button class="btn" data-act="setup-signin">${st.busy ? 'Looking' : 'Sign in to FPL'}</button><div class="foot"></div></div>`;
     }
     const paste = canPaste() && !st.typed;
     return top + `<p>Paste your FPL link or a group invite.</p>`
       + `<div class="field"><input id="entry" data-input="setup-entry" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="FPL link or team ID" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}`
       + `<button class="btn" id="setup-go" data-act="setup-find">${st.busy ? 'Looking' : paste ? 'Paste link' : 'Continue'}</button>`
-      + `<a class="alt" href="#/setup/find">Where’s my link?</a><div class="foot">${A.native.signin ? '<button data-act="setup-way" data-v="signin">Sign in to FPL instead</button>' : ''}</div></div>`;
+      + `<a class="alt" href="#/setup/find">Where’s my link?</a><div class="foot"></div></div>`;
   };
   acts['setup-way'] = el => { const st = setup(); st.way = el.dataset.v; st.err = ''; st.typed = ''; A.draw(); };
   acts['setup-signin'] = () => { setup().err = ''; A.native.tell({ type: 'signin' }); };
   // FPL's sign-in screen has closed (the phone app shows it; see native.js).
   A.signedIn = entry => {
-    const st = setup();
+    const st = setup(), at = location.hash.replace(/^#\/?/, '');
+    // Signed in from Team or Settings, to see the team as it stands: nothing to set up.
+    if (S.entry && !/^(setup|join)/.test(at)) return A.draw();
+    // From an invite: the group is known, so you are either in it or join it with its rivals ticked.
+    if (entry > 0 && ui.join && at.startsWith('join')) {
+      const j = ui.join;
+      if (j.people.some(m => m.id === entry)) return acts['join-me']({ dataset: { id: entry } });
+      ui.setup = { entry: null, league: j.league, picked: j.people.slice(0, 7).map(m => m.id), invited: true };
+      return take(String(entry));
+    }
     if (entry > 0) return take(String(entry));
     if (entry === 0) { st.err = 'That FPL account has no team yet.'; A.draw(); }
   };
@@ -437,6 +458,8 @@
     // Already in this group: the link may only be bringing the group's house rules up to date.
     const mine = asked.rules && S.entry && S.league && S.league.id === asked.league && asked.ids.includes(S.entry);
     const rules = mine ? `<div class="tile"><div class="ct">House rules</div><p class="lead" style="padding:0 0 12px">This link carries your group’s house rules: ${asked.rules.ledger.length === 1 ? 'one entry' : asked.rules.ledger.length + ' entries'}.</p><button class="btn" data-act="join-rules">Use these house rules</button></div>` : '';
+    if (A.native.signin && !mine) return `<div class="start">${S.entry ? `<a class="lg" href="#/home" data-act="back">‹ Home</a>` : ''}${MARK}<h1>${h(name)}</h1><p>Sign in to FPL to join your group.</p>`
+      + `<button class="btn" data-act="setup-signin">Sign in to FPL</button><div class="foot"></div></div>`;
     return head(mine ? 'Your group' : 'Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })
       + `<div class="pad">${rules}${mine ? '<p class="lead">Or set this phone up again as someone else.</p>' : ''}<div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
   };

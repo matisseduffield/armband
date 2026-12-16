@@ -221,6 +221,7 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
                     "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                     "notifications": allowed,
                     "signin": true,
+                    "kept": FplSession.entry,
                 ])
             }
         case "share":
@@ -234,8 +235,19 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
             // Set-up without a link: FPL's own site to sign in on. The page hears the team number,
             // 0 for an account with no team yet, or nothing if the screen was closed (SignIn.swift).
             if presentedViewController == nil {
-                present(SignIn { [weak self] entry in self?.send(["type": "signedin", "entry": entry.map { $0 as Any } ?? NSNull()]) }, animated: true)
+                present(SignIn { [weak self] entry, team in
+                    self?.send(["type": "signedin", "entry": entry.map { $0 as Any } ?? NSNull(), "kept": FplSession.entry > 0])
+                    if let team { self?.send(["type": "myteam", "team": team]) }
+                }, animated: true)
             }
+        case "myteam":
+            // The person's own team as it stands, through the kept sign-in (FplSession in SignIn.swift).
+            FplSession.team(in: view) { [weak self] result in
+                self?.send(result.hasPrefix("{") ? ["type": "myteam", "team": result] : ["type": "myteam", "error": result])
+            }
+        case "signout":
+            FplSession.forget()
+            send(["type": "signedout"])
         case "clip":
             // Set-up's Paste button. Only on a tap (iOS asks the person each time); the page's
             // own quiet look at the clipboard is an Android thing and is passed over here.

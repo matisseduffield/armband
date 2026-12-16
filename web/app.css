@@ -78,7 +78,7 @@ body:before { content: ""; position: fixed; z-index: 30; top: 0; left: 0; right:
 .pitch:before { content: ""; position: absolute; left: 50%; top: -46px; width: 150px; height: 92px; margin-left: -75px; border: 2px solid var(--pline); border-radius: 0 0 80px 80px; }
 .prow { display: flex; justify-content: space-evenly; position: relative; z-index: 1; min-height: 96px; }
 .pl { width: 20%; min-width: 0; display: flex; flex-direction: column; align-items: center; text-decoration: none; color: inherit; }
-.pl svg.sh { width: 46px; height: 42px; filter: drop-shadow(0 1.5px 2px rgba(0,0,0,.28)); }
+.pl svg.sh { width: 50px; height: 46px; filter: drop-shadow(0 1.5px 2px rgba(0,0,0,.28)); }
 .pl .nm { margin-top: 1px; background: var(--plate); border-radius: 6px; padding: 1px 6px; font-size: 11.5px; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pl .pr { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 2px; }
 .pl .pr b { color: var(--warn); font-weight: 750; }
@@ -415,3 +415,17 @@ a.grp { text-decoration: none; color: inherit; }
 .tile.slim > .dy:first-child { margin-top: 12px; }
 .fx { min-height: 0; padding: 9px 0; row-gap: 3px; }
 .fx .fn { margin: 0; line-height: 14px; }
+button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 13.5px; font-weight: 700; }
+/* Pitch cards: the shirt carries the armband (C, V) and the Dream Team star; the points sit in a pill. */
+.pl .kt { position: relative; display: inline-block; }
+.pl .rl { position: absolute; left: -7px; top: -2px; width: 18px; height: 18px; border-radius: 50%; background: var(--plate); color: var(--ink); font-size: 10.5px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.pl .rl.c { background: var(--ink); color: var(--bg); }
+.star { display: inline-block; width: 13px; height: 13px; background: var(--accent); clip-path: polygon(50% 0, 62% 35%, 100% 38%, 70% 60%, 80% 98%, 50% 76%, 20% 98%, 30% 60%, 0 38%, 38% 35%); }
+.pl .kt .star { position: absolute; right: -5px; top: -1px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+.pl .pts { margin-top: 3px; min-width: 26px; padding: 1px 7px; border-radius: 999px; background: var(--plate); text-align: center; font-size: 12.5px; }
+.pl .pts.on { color: var(--accent); }
+.pl .pts.big { background: var(--accent); color: #0B1A11; }
+.key { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 14px 0; font-size: 12px; font-weight: 650; color: var(--muted); }
+.bench .pts { background: var(--raised); } .bench .pts.big { background: var(--accent); }
+/* Bought for the coming gameweek (signed-in team): the name plate in green. */
+.pl.new .nm { background: var(--accent); color: #0B1A11; }

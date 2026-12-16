@@ -42,22 +42,26 @@ import org.json.JSONObject
  *    the address of the "my team" request FPL's page makes for whoever is signed
  *    in (/api/my-team/<number>/), FPL's answer to "who am I" (/api/me/) asked by
  *    the page itself, or the Points link in FPL's menu.
- *  - It runs in a WebView profile of its own where the phone's WebView allows it,
- *    so the app's page never shares anything with it, and that profile is deleted
- *    when the screen closes: the sign-in is not kept. On an older WebView the
- *    cookies and FPL's stored data are cleared instead.
+ *  - It runs in a WebView profile of its own, so the app's page never shares anything
+ *    with it. Where the phone's WebView can, the sign-in is kept in that profile
+ *    (FplSession) so Sidekick can show the person's own team as it stands; Sign out
+ *    in Settings deletes it. On an older WebView nothing is kept: the profile is
+ *    deleted, or the cookies and FPL's stored data cleared, when the screen closes.
  *  - The bar at the top always shows which site is on screen.
  */
 class SignInActivity : ComponentActivity() {
     /** Opens the screen; answers the team number, 0 if the account has no team yet, or null if it was closed. */
     class Ask : ActivityResultContract<Unit, Int?>() {
+        /** FPL's answer for the team as it stands, if the sign-in saw it (read once). */
+        var team: String? = null
         override fun createIntent(context: Context, input: Unit) = Intent(context, SignInActivity::class.java)
         override fun parseResult(resultCode: Int, intent: Intent?): Int? =
-            if (resultCode == Activity.RESULT_OK) intent?.getIntExtra(ENTRY, 0) else null
+            if (resultCode == Activity.RESULT_OK) intent?.getIntExtra(ENTRY, 0).also { team = intent?.getStringExtra(TEAM) } else null
     }
 
     companion object {
         const val ENTRY = "entry"
+        const val TEAM = "team"
         private const val FPL = "fantasy.premierleague.com"
         private const val START = "https://$FPL/my-team"
         private const val PROFILE = "fpl-sign-in"
@@ -86,6 +90,10 @@ class SignInActivity : ComponentActivity() {
     private lateinit var site: TextView
     private val later = Handler(Looper.getMainLooper())
     private var ownProfile = false
+    // The sign-in is kept (FplSession), and what FPL's page said about the team while it was open.
+    private var kept = false
+    private var team: String? = null
+    private var noTeam = false
     private var done = false
     // The person has been to another site (FPL's sign-in lives on one) and come back.
     private var wentToSignIn = false
@@ -134,7 +142,8 @@ class SignInActivity : ComponentActivity() {
             runCatching { ProfileStore.getInstance().deleteProfile(PROFILE) }
         }
         web = WebView(this)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+        kept = FplSession.possible() && runCatching { FplSession.prepare(web) { if (it.startsWith("{") && it.length < 200_000) team = it } }.isSuccess
+        if (!kept && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             ownProfile = runCatching {
                 ProfileStore.getInstance().getOrCreateProfile(PROFILE)
                 WebViewCompat.setProfile(web, PROFILE)
@@ -220,7 +229,9 @@ class SignInActivity : ComponentActivity() {
         // 0 is an account with no team: it only counts once the person has actually signed in.
         if (entry == 0 && !wentToSignIn) return
         done = true
-        setResult(Activity.RESULT_OK, Intent().putExtra(ENTRY, entry))
+        if (kept && entry > 0) FplSession.remember(this, entry)
+        noTeam = entry == 0
+        setResult(Activity.RESULT_OK, Intent().putExtra(ENTRY, entry).apply { team?.let { putExtra(TEAM, it) } })
         finish()
     }
 
@@ -231,7 +242,10 @@ class SignInActivity : ComponentActivity() {
         web.stopLoading()
         (web.parent as? LinearLayout)?.removeView(web)
         web.destroy()
-        if (ownProfile) {
+        if (kept) {
+            // Kept for the team as it stands; an account with no team keeps nothing.
+            if (done && noTeam) FplSession.forget(this)
+        } else if (ownProfile) {
             runCatching { ProfileStore.getInstance().deleteProfile(PROFILE) }
         } else {
             // The app's own page keeps nothing in cookies, so clearing them all loses nothing of Sidekick's.

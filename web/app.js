@@ -236,7 +236,7 @@
   }
 
   // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
-  const head = (title, o = {}) => `<div class="hd"><div class="lg">${o.back ? `<a href="${o.back[0]}" data-act="back">‹ ${h(o.back[1])}</a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div><div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
+  const head = (title, o = {}) => `<div class="hd">${o.back || o.over || o.side ? `<div class="lg">${o.back ? `<a href="${o.back[0]}" data-act="back">‹ ${h(o.back[1])}</a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
   const WORDS = {
     updating: 'FPL is updating the game. That usually takes under an hour after a deadline.',
     offline: 'No connection. Showing nothing rather than a guess.',

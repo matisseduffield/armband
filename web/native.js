@@ -10,16 +10,20 @@
   const tell = msg => { if (app) try { app.postMessage(JSON.stringify(msg)); } catch { /* the shell has gone: nothing to tell */ } };
   // allowed: whether the phone lets Sidekick send notifications (null until the shell has said).
   // signin: the shell can show FPL's own site to sign in on, and say which team that is.
-  const N = A.native = { inApp: !!app, allowed: null, version: '', signin: false, tell };
+  // kept: the team this phone's FPL sign-in belongs to (0: not signed in), kept by the shell for team().
+  const N = A.native = { inApp: !!app, allowed: null, version: '', signin: false, kept: 0, tell, team: () => null };
   if (!app) return;
 
   // The shell says how tall the status bar and gesture bar are; the page draws under both.
   const bars = m => { const st = document.documentElement.style; if (m.top != null) st.setProperty('--sat', m.top + 'px'); if (m.bottom != null) st.setProperty('--sab', m.bottom + 'px'); };
   app.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'info') { N.version = m.version || ''; N.allowed = m.notifications; bars(m); if (m.signin && !N.signin) { N.signin = true; if (!S.entry) A.draw(); } }
+    if (m.type === 'info') { N.version = m.version || ''; N.allowed = m.notifications; N.kept = Number(m.kept) || 0; bars(m); if (m.signin && !N.signin) { N.signin = true; A.draw(); } }
     // Back from FPL's sign-in: the team number, 0 for an account with no team, or nothing if it was closed.
-    if (m.type === 'signedin' && A.signedIn) A.signedIn(m.entry);
+    if (m.type === 'signedin') { if (m.kept) { N.kept = m.entry || 0; if (mine) mine.expired = false; } if (A.signedIn) A.signedIn(m.entry); }
+    // The person's own team as it stands, from FPL through the kept sign-in, or why not.
+    if (m.type === 'myteam') heard(m);
+    if (m.type === 'signedout') { N.kept = 0; mine = null; try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } A.draw(); }
     if (m.type === 'bars') bars(m);
     // A link for set-up: shared to the app, pasted on a tap, or noticed on the clipboard (screens.js decides what it is).
     if ((m.type === 'shared' || m.type === 'clip') && A.given) A.given(m.text, m);
@@ -28,6 +32,32 @@
     if (m.type === 'notifications') { const was = N.allowed; N.allowed = m.allowed; if (was !== m.allowed && location.hash.startsWith('#/settings')) A.draw(); remind(); }
   };
   tell({ type: 'hello' });
+
+  // ---- Your team as it stands ------------------------------------------------
+  // FPL shows a coming gameweek's transfers only to the signed-in owner, so the shell
+  // fetches it through the sign-in it keeps. The last answer is kept on this phone,
+  // shown at once, and asked for again when over a minute old; a fresh one redraws Team.
+  const KEY = 'sidekick.myteam';
+  let mine = null, asked = 0;
+  try { mine = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { mine = null; }
+  function heard(m) {
+    asked = 0;
+    if (m.team) {
+      let team; try { team = JSON.parse(m.team); } catch { return; }
+      if (!team || !Array.isArray(team.picks)) return;
+      mine = { entry: N.kept, at: Date.now(), team };
+      try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* shown, not kept */ }
+    } else if (m.error === 'signin') { mine = { entry: N.kept, at: Date.now(), team: mine && mine.team, expired: true }; }
+    else if (mine) mine.failed = Date.now();
+    if (/^#\/team/.test(location.hash)) A.draw();
+  }
+  // { team, at, expired } for the team set up on this phone, or null; asks the shell for a fresh copy when due.
+  N.team = () => {
+    if (!N.kept || N.kept !== S.entry) return null;
+    const have = mine && mine.entry === N.kept ? mine : null;
+    if ((!have || Date.now() - have.at > 60e3) && Date.now() - asked > 40e3 && !(have && have.expired)) { asked = Date.now(); tell({ type: 'myteam' }); }
+    return have;
+  };
 
   // After every screen is drawn: the bars take the theme, and Back is the page's
   // whenever there is a screen to go back to.
