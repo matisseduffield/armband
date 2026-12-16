@@ -122,11 +122,17 @@
     const net = r => r.m.points - (r.m.hits || 0), byId = FPL.byId(L.rows);
     if (!L.res) return `<div class="tile"><div class="ct">Playing the rest of Gameweek ${rec.gw}</div><div class="run"><i style="width:60%"></i></div></div>`;
     const ms = L.res.managers.slice().sort((a, b) => b.mean - a.mean), n = ms.length, me = ms.find(m => m.id === S.entry);
-    let out = `<div class="tile"><div class="ct">Where the week ends<span>average</span></div>${Charts.ridge(ms.map(m => ({ ...named(m.id), dist: m.dist, now: net(byId[m.id]), mean: m.mean, sub: net(byId[m.id]) + ' now' })))}</div>`;
+    // You first: where your week should end, the chance you win it, and the place you most often take.
+    const likely = me.week.indexOf(Math.max(...me.week)) + 1;
+    let out = `<div class="three tints"><div class="st" style="--t:var(--m1)"><b>${Math.round(me.mean)}</b><span>Expected</span></div>`
+      + (n > 1 ? `<div class="st" style="--t:var(--m4)"><b>${pct(me.week[0])}</b><span>Win the week</span></div><div class="st" style="--t:var(--m3)"><b>${FPL.ordinal(likely)}</b><span>Likely place</span></div>` : '') + '</div>';
+    out += `<div class="tile"><div class="ct">Where the week ends<span>average</span></div>${Charts.ridge(ms.map(m => ({ ...named(m.id), dist: m.dist, now: net(byId[m.id]), mean: m.mean, sub: net(byId[m.id]) + ' now' })))}</div>`;
     if (n > 1) {
       const order = ms.slice().sort((a, b) => a.week.reduce((t, p, i) => t + p * i, 0) - b.week.reduce((t, p, i) => t + p * i, 0));
       out += `<div class="tile"><div class="ct">This week’s places<span>chance, %</span></div>${Charts.chances(order.map(m => named(m.id)), order.map(m => m.week), order.map((_, i) => FPL.ordinal(i + 1)))}</div>`;
-      out += `<div class="cap" style="padding:4px 10px 0">Your chance to finish above</div><div class="three">${ms.filter(m => m.id !== S.entry).map(m => `<div class="st s"><b>${pct(me.beats[m.id])}</b><span>${h(who(m.id))}</span></div>`).join('')}</div>`;
+      // You against each rival: one bar, your colour for your share and theirs for the rest.
+      const you = colour(S.entry), vs = ms.filter(m => m.id !== S.entry).sort((a, b) => me.beats[b.id] - me.beats[a.id]);
+      out += `<div class="tile"><div class="ct">Finish above<span>you against each</span></div>${vs.map(m => { const p = me.beats[m.id]; return `<div class="h2r"><b class="clip">${h(who(m.id))}</b><div class="h2b"><i style="width:${(p * 100).toFixed(1)}%;background:${you}"></i><i style="background:${colour(m.id)}"></i></div><em>${pct(p)}</em></div>`; }).join('')}</div>`;
     }
     // Expected against what came, counting the eleven's players whose matches are all over.
     const exp = FPL.byId(rec.res.players), sofar = L.rows.map(r => {
@@ -140,8 +146,9 @@
     }).filter(Boolean).sort((a, b) => (b.to - b.from) - (a.to - a.from));
     if (sofar.length) out += `<div class="tile"><div class="ct">So far against expected<span>finished players</span></div>${Charts.dumbbell(sofar)}</div>`;
     // Still to play: the shirts of each eleven's players yet to kick off, the armband marked.
-    const left = L.rows.map(r => ({ r, todo: r.m.lineup.filter(l => l.mult && (L.g.players[l.id] || {}).state === 'todo') })).filter(x => x.todo.length).sort((a, b) => b.todo.length - a.todo.length);
-    if (left.length) out += `<div class="tile"><div class="ct">Still to play</div>${left.map(({ r, todo }) => `<div class="stp"><i class="mdot" style="background:${colour(r.id)}"></i><b class="clip">${h(who(r.id))}</b><span>${todo.map(l => { const e = c.el[l.id]; return `<i${l.mult > 1 ? ' class="cap"' : ''}>${Kits.shirt(e ? (c.teams[e.team] || {}).short_name : '', e && e.element_type === 1)}</i>`; }).join('')}</span><em>${todo.length}</em></div>`).join('')}</div>`;
+    const toCome = id => { const m = L.res.managers.find(x => x.id === id); return m ? Math.max(0, Math.round(m.mean - net(byId[id]))) : 0; };
+    const left = L.rows.map(r => ({ r, todo: r.m.lineup.filter(l => l.mult && (L.g.players[l.id] || {}).state === 'todo'), more: toCome(r.id) })).filter(x => x.todo.length).sort((a, b) => b.more - a.more || b.todo.length - a.todo.length);
+    if (left.length) out += `<div class="tile"><div class="ct">Still to play<span>points to come</span></div>${left.map(({ r, todo, more }) => `<div class="stp"><i class="mdot" style="background:${colour(r.id)}"></i><b class="clip">${h(who(r.id))}</b><span>${todo.map(l => { const e = c.el[l.id]; return `<i${l.mult > 1 ? ' class="cap"' : ''}>${Kits.shirt(e ? (c.teams[e.team] || {}).short_name : '', e && e.element_type === 1)}</i>`; }).join('')}</span><em>+${more}</em></div>`).join('')}</div>`;
     return out;
   }
 
