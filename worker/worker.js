@@ -33,7 +33,7 @@ const ROUTES = [
 // The pages, read from GitHub: web/ as it stood at one commit, so what a browser
 // gets changes only when this line does. From the first release on this becomes
 // the public sidekick-releases repository, as in the other apps.
-const WEB = 'https://raw.githubusercontent.com/matisseduffield/armband/8c50eb08072f97f6dc808d1aebb53b07dfbfd452/web/';
+const WEB = 'https://raw.githubusercontent.com/matisseduffield/armband/97c1b6e17933c49817a18534061176b4fc55ece7/web/';
 const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', json: 'application/json' };
 // Not for search engines: the app is unofficial and has not been released.
 const HEADERS = { 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' };
