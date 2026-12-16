@@ -19,7 +19,10 @@
       const e = c.el[r.id];
       if (!e) return '';
       // On the shirt: C or V at the top left; a star at the top right for a player in FPL's Dream Team of the season so far.
-      return `<a class="pl${r.out ? ' off' : ''}${r.fresh ? ' new' : ''}" href="#/player/${e.id}"><div class="kt">${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}${r.role ? `<b class="rl${r.role === 'C' ? ' c' : ''}">${r.role}</b>` : ''}${e.in_dreamteam ? '<i class="star" title="Dream Team"></i>' : ''}</div><div class="nm"><span>${h(e.web_name)}</span></div>${under(e, r)}</a>`;
+      // A card: C or V in its top left corner, the Dream Team star in its top right, the shirt,
+      // then a plate in two parts: the name (amber or red when he may not play) over points or the next match.
+      const w = flag(e), doubt = !w ? '' : /^(Out|Injured|Banned)$/.test(w) ? ' out' : ' doubt';
+      return `<a class="pl pc${r.out ? ' off' : ''}${r.fresh ? ' new' : ''}" href="#/player/${e.id}">${r.role ? `<b class="rl${r.role === 'C' ? ' c' : ''}">${r.role}</b>` : ''}${e.in_dreamteam ? '<i class="star" title="Dream Team"></i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<div class="plate"><div class="nm${doubt}"><span>${h(e.web_name)}</span></div>${under(e, r)}</div></a>`;
     };
     const on = lineup.filter(r => !r.bench), off = lineup.filter(r => r.bench), star = lineup.some(r => (c.el[r.id] || {}).in_dreamteam);
     return `<div class="pitch">${[1, 2, 3, 4].map(t => `<div class="prow">${on.filter(r => r.type === t).map(card).join('')}</div>`).join('')}</div>`
@@ -105,7 +108,7 @@
       // Transfers left this week: FPL's own count once signed in (none on a wildcard or free hit means unlimited).
       const left = tx ? (tx.limit == null ? '∞' : Math.max(0, tx.limit - (tx.made || 0))) : free == null ? '–' : free;
       tiles = `<div class="st s"><b>£${(value / 10).toFixed(1)}m</b><span>Value</span></div><div class="st s"><b>£${(bank / 10).toFixed(1)}m</b><span>Bank</span></div><div class="st s"><b>${left}</b><span>${tx ? 'Free left' : 'Transfers'}</span></div>`;
-      field = pitch(c, raw, e => `<div class="pr">${FPL.money(e.now_cost)}${flag(e) ? ` <b>${flag(e)}</b>` : ''}</div>${s.next ? A.next(c, e.team, s.next.id) : ''}`);
+      field = pitch(c, raw, e => s.next ? A.next(c, e.team, s.next.id, true) : `<div class="nxt">${FPL.money(e.now_cost)}</div>`);
       foot = tx && tx.cost ? `−${tx.cost} for extra transfers` : '';
       if (s.next && !now) said = A.native.signin
         ? `<button class="said act" data-act="team-signin">${live && live.expired ? 'Sign in to FPL again to see your transfers' : A.native.kept === S.entry ? 'Getting your transfers from FPL' : 'Sign in to FPL to see your transfers'}</button>`
