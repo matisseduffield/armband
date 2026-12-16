@@ -110,7 +110,7 @@
     const load = t => gws.reduce((a, g) => { const m = games(t, g); return a + (m.length ? Math.min(...m.map(hard)) - (m.length - 1) * .5 : 5); }, 0);
     const teams = c.b.teams.slice().sort((a, b) => easy ? load(a) - load(b) || a.short_name.localeCompare(b.short_name) : a.short_name.localeCompare(b.short_name));
     const cell = m => { const d = hard(m); return `style="background:var(--f${d});color:var(--f${d}t)">${h(c.teams[m.opp].short_name)}<small>${m.home ? 'H' : 'A'}</small>`; };
-    const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:44px repeat(${gws.length},minmax(51px,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
+    const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:max-content repeat(${gws.length},minmax(auto,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
       + teams.map(t => `<div class="t">${h(t.short_name)}</div>` + gws.map(g => { const m = games(t, g); return m.length === 0 ? '<div></div>' : m.length === 1 ? `<div ${cell(m[0])}</div>` : `<div class="dbl">${m.map(x => `<i ${cell(x)}</i>`).join('')}</div>`; }).join('')).join('') + '</div></div>';
     const legend = `<div class="leg">Easy${[1, 2, 3, 4, 5].map(d => `<i style="background:var(--f${d})"></i>`).join('')}Hard</div>`;
     return head('Fixtures', { back }) + `<div class="pad" style="margin-bottom:10px">${views('run')}${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button></div></div>${legend}${grid}`;
