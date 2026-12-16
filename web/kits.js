@@ -22,9 +22,10 @@
   const KEEPERS = [{ b: '#2DBE6C', s: '#2DBE6C', c: K, k: K }, { b: '#F28C28', s: '#F28C28', c: K, k: K }, { b: '#D7E23B', s: '#D7E23B', c: K, k: K }];
   const BODY = 'M17 3 7 7.5Q5 8.5 4.2 10.5L1 19Q.6 20.2 1.8 20.7L8.2 23Q9.3 23.4 9.8 22.3L12 17V39Q12 41 14 41H34Q36 41 36 39V17L38.2 22.3Q38.7 23.4 39.8 23L46.2 20.7Q47.4 20.2 47 19L43.8 10.5Q43 8.5 41 7.5L31 3Q24 9.5 17 3Z';
   let n = 0;
+  // team: a club's short name, or a kit of its own colours { b, st, s, c, k }.
   function shirt(team, keeper) {
-    const code = String(team || '');
-    const k = keeper ? KEEPERS[(code.charCodeAt(0) + code.charCodeAt(code.length - 1)) % KEEPERS.length] : (KIT[code] || PLAIN), id = 'kit' + (n++), bw = 24 / 7;
+    const own = team && typeof team === 'object', code = own ? '' : String(team || '');
+    const k = own ? Object.assign({}, PLAIN, team) : keeper ? KEEPERS[(code.charCodeAt(0) + code.charCodeAt(code.length - 1)) % KEEPERS.length] : (KIT[code] || PLAIN), id = 'kit' + (n++), bw = 24 / 7;
     return `<svg class="sh" viewBox="0 0 48 44" aria-hidden="true"><defs><clipPath id="${id}"><path d="${BODY}"/></clipPath>`
       + `<linearGradient id="${id}g" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".2"/><stop offset=".3" stop-color="#000" stop-opacity="0"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient>`
       + `<linearGradient id="${id}v" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient></defs>`
@@ -40,5 +41,14 @@
     if (WHITE.has(String(team || ''))) return 'var(--kitwhite)';
     return [k.b, k.st, k.s, k.c, k.k].find(x => x && x !== W && x !== K) || (k.b === K ? '#3A3D40' : 'var(--kitwhite)');
   }
-  root.Kits = { shirt, tone };
+  // The kit a manager designed on FPL (the entry's "kit", a JSON string of colours), as a
+  // shirt of Sidekick's own drawing: body, sleeves, and stripes when the design has them.
+  function fpl(raw) {
+    let x; try { x = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { return null; }
+    const hex = v => /^#[0-9a-f]{3,8}$/i.test(String(v || '')) ? v : null;
+    if (!x || !hex(x.kit_shirt_base)) return null;
+    const b = hex(x.kit_shirt_base), s = hex(x.kit_shirt_sleeves) || b, two = hex(x.kit_shirt_secondary);
+    return { b, s, st: /stripe/i.test(x.kit_shirt_type || '') && two ? two : undefined, c: two || s, k: two || s };
+  }
+  root.Kits = { shirt, tone, fpl };
 })(typeof self !== 'undefined' ? self : this);

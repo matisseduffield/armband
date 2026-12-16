@@ -36,7 +36,6 @@
     privacy: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   };
   const ICONS_SVG = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
-  const ICON_TEAM = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 4 3 7l2 4.2 2.2-1V20h9.6v-9.8l2.2 1L21 7l-5.5-3a3.6 3.6 0 0 1-7 0z"/></svg>`;
   const ic = (k, tone) => `<i class="ico" style="--t:var(--${tone})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg></i>`;
   const short = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'm' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : num(n);
   const th = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
@@ -281,7 +280,11 @@
     const signin = A.native.signin ? (A.native.kept === S.entry
       ? `<button class="pf-r" data-act="signout"><span>FPL sign-in</span><b class="${ui.signout ? 'warn' : ''}">${ui.signout ? 'Tap again to sign out' : 'Sign out'}</b></button>`
       : `<button class="pf-r" data-act="team-signin"><span>FPL sign-in</span><b>Sign in</b></button>`) : '';
-    const you = `<div class="tile pf"><a class="pf-t" href="#/setup"><i class="pf-i">${ICON_TEAM}</i><div><b class="clip">${h(S.me ? S.me.team : 'Your team')}</b><small>${S.me ? h(FPL.proper(S.me.player)) : 'Choose your team'}</small></div><span class="pf-b">Change</span></a>`
+    // The picture: the kit you designed on FPL; else your favourite club's; else a plain shirt in blue.
+    let entry = null; try { entry = await get(`entry/${S.entry}/`, 3600); } catch { /* the shirt in your colour */ }
+    const c = await core(), fav = entry && entry.favourite_team && c.teams[entry.favourite_team];
+    const kit = (entry && Kits.fpl(entry.kit)) || (fav ? fav.short_name : null) || { b: '#338ced', s: '#338ced', c: '#fff', k: '#fff' };
+    const you = `<div class="tile pf"><a class="pf-t" href="#/setup"><i class="pf-i" style="--k:${typeof kit === 'string' ? Kits.tone(kit) : (kit.st || kit.b)}">${Kits.shirt(kit)}</i><div><b class="clip">${h(S.me ? S.me.team : 'Your team')}</b><small>${S.me ? h(FPL.proper(S.me.player)) : 'Choose your team'}</small></div><span class="pf-b">Change</span></a>`
       + `<a class="pf-r" href="#/setup/league"><span>League</span><b class="clip">${h(S.league ? S.league.name : 'Choose')}</b></a>${signin}</div>`;
     // Group: the same tiles two by two, each with its colour, name and count.
     const tile = (href, act, k, tone, word, val) => `<${href ? `a href="${href}"` : `button data-act="${act}"`} class="gt" style="--c:var(--${tone})"><i>${ICONS_SVG(k)}</i><b>${word}</b><small>${val}</small></${href ? 'a' : 'button'}>`;

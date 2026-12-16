@@ -880,10 +880,10 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .msd i { width: 6px; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 18%, transparent); transition: width .2s, background .2s; }
 .msd i.on { width: 16px; background: var(--ink); }
 /* Settings: your team on a card, the group as even tiles two by two, plain rows below. */
-.pf { padding: 0; overflow: hidden; background: linear-gradient(150deg, color-mix(in srgb, var(--m1) 20%, var(--card)), var(--card) 70%); }
+.pf { padding: 0; overflow: hidden; background: var(--card); }
 .pf-t { display: flex; align-items: center; gap: 14px; padding: 16px; color: inherit; text-decoration: none; }
-.pf-i { width: 50px; height: 50px; border-radius: 15px; background: color-mix(in srgb, var(--m1) 24%, transparent); color: var(--m1); display: flex; align-items: center; justify-content: center; flex: none; }
-.pf-i svg { width: 28px; height: 28px; }
+.pf-i { width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--k) 38%, transparent), color-mix(in srgb, var(--k) 12%, transparent) 70%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 35%, transparent); color: var(--k); display: flex; align-items: center; justify-content: center; flex: none; }
+.pf-i svg.sh { width: 36px; height: 33px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.25)); }
 .pf-t > div { min-width: 0; flex: 1; }
 .pf-t b { display: block; font-size: 18px; font-weight: 800; letter-spacing: -.2px; }
 .pf-t small { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 2px; }
