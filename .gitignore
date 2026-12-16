@@ -1,0 +1,14 @@
+.claude/
+node_modules/
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+ios/bundle/
+*.keystore
+keystore.properties
+.dev.vars
+# Answers saved from the FPL API while developing; they carry real managers' names
+fixtures-local/
