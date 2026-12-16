@@ -98,7 +98,7 @@
     }));
     const chips = `<div class="tile"><div class="ct">Chips played</div>${used.length ? used.map((x, i) => {
       const w = worth[i];
-      return `<div class="mv chip badge"><i class="cb">${{ bboost: 'BB', freehit: 'FH', wildcard: 'WC', '3xc': 'TC', manager: 'AM' }[x.name] || '•'}</i><div><b>${CHIP[x.name] || h(x.name)}</b><small>Gameweek ${x.event}${w ? ' · ' + h(w.note) : w === undefined ? ' · data missing' : ''}</small></div><em class="${w && w.v > 0 ? 'p' : w && w.v < 0 ? 'n' : ''}">${w ? signed(w.v) : ''}</em></div>`;
+      return `<div class="mv chip"><div><b>${CHIP[x.name] || h(x.name)}</b><small>Gameweek ${x.event}${w ? ' · ' + h(w.note) : w === undefined ? ' · data missing' : ''}</small></div><em class="${w && w.v > 0 ? 'p' : w && w.v < 0 ? 'n' : ''}">${w ? signed(w.v) : ''}</em></div>`;
     }).join('') : `<p class="lead" style="padding:0">None played yet.</p>`}</div>`;
 
     const from1 = await A.start(), grp = others.length > 1 ? FPL.places(others.filter(x => x.weeks.length).map(x => [x.id, x.weeks[x.weeks.length - 1].total_points - A.carried(x.weeks, from1)]))[me] : null;

@@ -624,15 +624,15 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .tile .gstat + .chart { margin-top: 14px; }
 
 /* Form: one small card each, in a grid of two. */
-.sm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sm a { display: block; padding: 10px 11px 9px; border-radius: 14px; background: var(--raised); text-decoration: none; color: var(--ink); min-width: 0; }
-.sm a.me { box-shadow: inset 0 0 0 1.5px var(--m1); }
+.fsm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fsm a { display: block; padding: 10px 11px 9px; border-radius: 14px; background: var(--raised); text-decoration: none; color: var(--ink); min-width: 0; }
+.fsm a.me { box-shadow: inset 0 0 0 1.5px var(--m1); }
 .smh { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .smh b { font-size: 14px; font-weight: 740; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .smh b:before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
 .smh em { font-style: normal; font-size: 11px; font-weight: 780; text-transform: uppercase; letter-spacing: .4px; }
-.sm svg.mini { display: block; width: 100%; height: 34px; margin: 7px 0 4px; }
-.sm small { font-size: 11.5px; font-weight: 650; color: var(--muted); }
+.fsm svg.mini { display: block; width: 100%; height: 34px; margin: 7px 0 4px; }
+.fsm small { font-size: 11.5px; font-weight: 650; color: var(--muted); }
 
 /* Hits as cards. */
 .hcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -754,3 +754,33 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .lst .lr span.nm { color: inherit; font-size: inherit; font-weight: 650; }
 .lst .lr select { max-width: 55%; }
 .cat em i { font-style: normal; font-size: 12px; margin-right: 2px; vertical-align: 2px; }
+
+/* Colour on Home: tiles washed in their own colour. */
+.tile.glow { background: linear-gradient(150deg, color-mix(in srgb, var(--t) 17%, var(--card)), var(--card) 64%); }
+.dl .cap { color: color-mix(in srgb, var(--t) 70%, var(--ink)); }
+.dl .cd s { color: color-mix(in srgb, var(--t) 75%, var(--muted)); }
+.wk { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--t) 14%, var(--raised)); margin-top: 14px; overflow: hidden; }
+.wk i { display: block; height: 100%; border-radius: 3px; background: var(--t); }
+.rep { background: linear-gradient(150deg, color-mix(in srgb, var(--m4) 15%, var(--card)), var(--card) 60%); }
+.rep .lr { gap: 12px; }
+.rep .lr.tall { min-height: 58px; }
+.rep .rt { margin: 0; text-align: left; color: var(--ink); font-size: 16.5px; font-weight: 650; display: flex; flex-direction: column; }
+.rep .rt small { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+.rep .rt small i { width: 8px; height: 8px; border-radius: 50%; }
+.rep .lr:after { content: ""; width: 7px; height: 7px; border-top: 2px solid var(--faint); border-right: 2px solid var(--faint); transform: rotate(45deg); margin-left: auto; margin-right: 4px; }
+.three.tints .st { background: linear-gradient(165deg, color-mix(in srgb, var(--t) 20%, var(--card)), var(--card) 75%); position: relative; overflow: hidden; }
+.three.tints .st span { color: color-mix(in srgb, var(--t) 55%, var(--muted)); }
+/* Three figures in a row: each in its own soft colour, the same order everywhere. */
+.three:not(.in) > .st { background: linear-gradient(165deg, color-mix(in srgb, var(--t, var(--m1)) 18%, var(--card)), var(--card) 75%); }
+.three:not(.in) > .st span { color: color-mix(in srgb, var(--t, var(--m1)) 50%, var(--muted)); }
+.three:not(.in) > .st:nth-child(3n+1) { --t: var(--m1); }
+.three:not(.in) > .st:nth-child(3n+2) { --t: var(--m6); }
+.three:not(.in) > .st:nth-child(3n+3) { --t: var(--m3); }
+.mdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; flex: none; }
+.ringb { position: relative; width: 64px; height: 64px; }
+.ringb > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+.ringb small { font-size: 10px; font-weight: 650; color: var(--muted); }
+.ringb b { font-size: 15px; font-weight: 800; }
+.pr2 .pv { text-align: right; font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+.pr2 .pv span { font-size: 10px; margin-right: 3px; vertical-align: 1px; }
+.pm.gn { color: var(--accent); } .pm.rd { color: var(--down); }

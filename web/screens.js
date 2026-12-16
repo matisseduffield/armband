@@ -45,7 +45,7 @@
     let top = '', squad = [];
     if (c.playing) {
       const g = await A.gameweek(s.current.id, [S.entry]), me = g.rows[0];
-      top += me.missing ? lost(me.missing) : `<a class="tile" href="#/live"><div class="cap">Gameweek ${s.current.id}<span${s.status === 'live' ? ' style="color:var(--accent)"' : ''}>${STATE[s.status]}</span></div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${pips(me.m.lineup, g.players)}<br>${progress(me.m)}</span></div></a>`;
+      top += me.missing ? lost(me.missing) : `<a class="tile glow" style="--t:var(--accent)" href="#/live"><div class="cap">Gameweek ${s.current.id}<span${s.status === 'live' ? ' style="color:var(--accent)"' : ''}>${STATE[s.status]}</span></div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${pips(me.m.lineup, g.players)}<br>${progress(me.m)}</span></div></a>`;
       if (!me.missing) squad = me.picks.picks.map(p => p.element);
       // The forecast, once it has been played (the Forecast screen plays it).
       const fc = await A.archive.get('predict/' + s.current.id), mine = fc && fc.res.managers.find(m => m.id === S.entry);
@@ -55,18 +55,23 @@
     }
     if (s.next && s.deadline) {
       const at = parts(s.deadline);
-      top += `<a class="tile" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div></a>`;
+      // A bar that fills as the time between the last deadline and this one runs out.
+      const end = Date.parse(s.deadline), from = s.current && Date.parse(s.current.deadline_time) < end ? Date.parse(s.current.deadline_time) : end - 7 * 864e5;
+      const gone = Math.min(1, Math.max(0.03, (Date.now() - from) / (end - from)));
+      top += `<a class="tile glow dl" style="--t:var(--accent)" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div><div class="wk"><i style="width:${(gone * 100).toFixed(1)}%"></i></div></a>`;
     }
     // Between gameweeks: the report on the one just gone.
     if (!c.playing && s.current && s.current.finished) {
       const won = grp.filter(r => !r.lost && r.gw != null).sort((a, b) => b.gw - a.gw)[0];
-      top += `<a class="tile slim" href="#/report"><div class="lr tall">Gameweek ${s.current.id} report<span>${won ? (won.id === S.entry ? 'You won the week' : h(who(won.id)) + ' won the week') : 'Ready'}</span></div></a>`;
+      top += `<a class="tile slim rep" href="#/report"><div class="lr tall"><i class="ico" style="--t:var(--m4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M10 16.5h4"/></svg></i><span class="rt">Gameweek ${s.current.id} report${won ? `<small><i style="background:${A.colour(won.id)}"></i>${won.id === S.entry ? 'You' : h(who(won.id))} won with ${won.gw}</small>` : ''}</span></div></a>`;
     }
 
-    const tiles = last ? `<div class="three"><div class="st"><b>${last.points}</b><span>GW${last.event}</span></div>`
-      + `<div class="st"><b>${FPL.short(last.overall_rank)}${arrow(prev ? prev.overall_rank - last.overall_rank : 0)}</b><span>Overall</span></div>`
-      + `<div class="st"><b>${place ? FPL.ordinal(place[0]) + arrow(place[1] ? place[1] - place[0] : 0) : '–'}</b><span>League</span></div></div>` : '';
-    const chart = weeks.length ? `<div class="tile"><div class="ct">Your points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, ref: avg != null ? ['Average', avg] : null })}</div>` : '';
+    // Each number on its own colour: points blue, rank green or red as it moved, place gold at the top.
+    const moved = prev ? prev.overall_rank - last.overall_rank : 0;
+    const tiles = last ? `<div class="three tints"><div class="st" style="--t:var(--m1)"><b>${last.points}</b><span>GW${last.event}</span></div>`
+      + `<div class="st" style="--t:var(--${moved > 0 ? 'accent' : moved < 0 ? 'down' : 'm6'})"><b>${FPL.short(last.overall_rank)}${arrow(moved)}</b><span>Overall</span></div>`
+      + `<div class="st" style="--t:var(--${place && place[0] === 1 ? 'm4' : 'm3'})"><b>${place ? FPL.ordinal(place[0]) + arrow(place[1] ? place[1] - place[0] : 0) : '–'}</b><span>League</span></div></div>` : '';
+    const chart = weeks.length ? `<div class="tile"><div class="ct">Your points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, ref: avg != null ? ['Average', avg] : null, tone: v => avg != null && v >= avg ? 'var(--accent)' : 'var(--m1)' })}</div>` : '';
 
     // The next few matches, a day at a time, each saying how many of your players are in it.
     const soon = c.f.filter(f => f.kickoff_time && !f.started).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time)).slice(0, 5);
@@ -75,7 +80,7 @@
     const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/fixtures">All</a></div>${soon.map(f => { const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return head_ + A.fixture(c, f, { short: true, note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
 
     const hurt = squad.map(id => c.el[id]).filter(e => e && flag(e));
-    const news = hurt.length ? `<a class="tile" href="#/news"><div class="ct">Your squad</div>${hurt.map(e => `<div class="lr">${h(e.web_name)}<span class="clip">${h(String(e.news || '').split(' - ')[0])}</span><em style="color:var(--warn)">${flag(e)}</em></div>`).join('')}</a>` : '';
+    const news = hurt.length ? `<a class="tile glow" style="--t:var(--warn)" href="#/news"><div class="ct">Your squad</div>${hurt.map(e => `<div class="lr">${h(e.web_name)}<span class="clip">${h(String(e.news || '').split(' - ')[0])}</span><em style="color:var(--warn)">${flag(e)}</em></div>`).join('')}</a>` : '';
 
     return head(S.me ? S.me.team : 'Fantasy Sidekick', { over: S.league ? S.league.name : '' }) + `<div class="pad">${top}${tiles}${chart}${kicks}${news}</div>`;
   };
@@ -136,13 +141,13 @@
       return `<a class="m" href="#/match/${f.id}"><span>${Kits.shirt(c.teams[f.team_h].short_name)}${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}${Kits.shirt(c.teams[f.team_a].short_name)}</span><small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
     }).join('')}</div>`;
 
-    const hero = me ? `<div class="tile"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
+    const hero = me ? `<div class="tile glow" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
 
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x && c.el[x.id] ? c.el[x.id] : null; };
     const best = Math.max(...have.map(r => r.m.points - (r.m.hits || 0)));
     const table = have.map((r, i) => {
       const k = cap(r);
-      return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}</span>` : ''}${r.m.chip ? ' · ' + (CHIP[r.m.chip] || '') : ''}</div></div>`
+      return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}</span>` : ''}${r.m.chip ? ' · ' + (CHIP[r.m.chip] || '') : ''}</div></div>`
         + `<div class="ptsr"><div class="tot">${num(r.total)}</div><div class="gw${g.over ? ' over' : ''}${have.length > 1 && r.m.points - (r.m.hits || 0) === best ? ' top' : ''}">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}${r.m.points}</div></div></a>`;
     }).join('') + gone.map(r => `<div class="row"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
 
@@ -278,14 +283,14 @@
     // The gameweek among you: the group's average against everyone's, the best, and you against the group.
     const wk = ok.filter(r => r.gw != null), cur = c.season.current, gAvg = wk.length ? wk.reduce((a, r) => a + r.gw, 0) / wk.length : null, mine = wk.find(r => r.id === S.entry);
     const fig = (v, w) => `<div><b>${v}</b><span>${w}</span></div>`;
-    const week = scope === 'tracked' && wk.length > 1 && cur ? `<div class="tile"><div class="ct">Gameweek ${cur.id}${c.playing ? '<span>so far</span>' : ''}</div><div class="four gstat">${fig(Math.round(gAvg), 'Group avg')}${fig(cur.average_entry_score || '–', 'Everyone')}${fig(Math.max(...wk.map(r => r.gw)), 'Best')}${mine ? fig(`<i class="${mine.gw >= gAvg ? 'gn' : 'rd'}">${mine.gw >= gAvg ? '+' : '−'}${Math.abs(Math.round(mine.gw - gAvg))}</i>`, 'You vs group') : fig(Math.min(...wk.map(r => r.gw)), 'Lowest')}</div></div>` : '';
+    const week = scope === 'tracked' && wk.length > 1 && cur ? `<div class="tile glow" style="--t:var(--m1)"><div class="ct">Gameweek ${cur.id}${c.playing ? '<span>so far</span>' : ''}</div><div class="four gstat">${fig(Math.round(gAvg), 'Group avg')}${fig(cur.average_entry_score || '–', 'Everyone')}${fig(Math.max(...wk.map(r => r.gw)), 'Best')}${mine ? fig(`<i class="${mine.gw >= gAvg ? 'gn' : 'rd'}">${mine.gw >= gAvg ? '+' : '−'}${Math.abs(Math.round(mine.gw - gAvg))}</i>`, 'You vs group') : fig(Math.min(...wk.map(r => r.gw)), 'Lowest')}</div></div>` : '';
     // House rules: under a total, what was added or taken off (adjusted totals) or the adjusted total (both).
     const show = scope === 'tracked' && (S.rules || {}).show, ruled = show && show !== 'official' && rows.some(r => r.plus);
     const under = r => !ruled || !r.plus ? '' : `<small>${show === 'both' ? num(r.official + r.plus) : (r.plus > 0 ? '+' : '−') + Math.abs(r.plus)}</small>`;
     const bestGw = rows.length > 1 ? Math.max(...rows.filter(r => !r.lost && r.gw != null).map(r => r.gw)) : null;
     const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${rows.map(r => r.lost
       ? `<div class="tr" style="${cols}"><div class="rk">–</div><div><div class="n">${h(r.name)}</div><div class="s">Data missing</div></div></div>`
-      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
+      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
     const wait = '';
     const house = '';
     return top + `<div class="pad">${seg}${week}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${house}${wait}</div>`;
@@ -326,7 +331,7 @@
     // Form: each one's last eight weeks as a small line, with their average for the season.
     const recent = hs.map(x => { const v = gws.slice(-8).map(g => ptsAt(x, g)), all = gws.map(g => ptsAt(x, g)).filter(q => q != null); return { x, v, avg: all.reduce((a, b) => a + b, 0) / Math.max(all.length, 1), last: v.filter(q => q != null).slice(-3) }; }).sort((a, b) => b.avg - a.avg);
     const lowAll = Math.min(...recent.flatMap(r => r.v).filter(v => v != null)), highAll = Math.max(...recent.flatMap(r => r.v).filter(v => v != null));
-    const form = `<div class="tile"><div class="ct">Form<span>last 8 gameweeks</span></div><div class="sm">${recent.map(r => { const l3 = r.last.length ? r.last.reduce((a, b) => a + b, 0) / r.last.length : 0, hot = l3 - r.avg; return `<a href="#/manager/${r.x.id}" class="${r.x.id === S.entry ? 'me' : ''}"><div class="smh"><b style="--c:${colour(r.x.id)}">${h(who(r.x.id))}</b><em class="${hot >= 3 ? 'gn' : hot <= -3 ? 'rd' : ''}">${hot >= 3 ? 'hot' : hot <= -3 ? 'cold' : ''}</em></div>${Charts.mini(r.v, colour(r.x.id) === 'var(--faint)' ? 'var(--m1)' : colour(r.x.id), { avg: r.avg, lo: lowAll, hi: highAll })}<small>${Math.round(r.avg)} a week</small></a>`; }).join('')}</div></div>`;
+    const form = `<div class="tile"><div class="ct">Form<span>last 8 gameweeks</span></div><div class="fsm">${recent.map(r => { const l3 = r.last.length ? r.last.reduce((a, b) => a + b, 0) / r.last.length : 0, hot = l3 - r.avg; return `<a href="#/manager/${r.x.id}" class="${r.x.id === S.entry ? 'me' : ''}"><div class="smh"><b style="--c:${colour(r.x.id)}">${h(who(r.x.id))}</b><em class="${hot >= 3 ? 'gn' : hot <= -3 ? 'rd' : ''}">${hot >= 3 ? 'hot' : hot <= -3 ? 'cold' : ''}</em></div>${Charts.mini(r.v, colour(r.x.id) === 'var(--faint)' ? 'var(--m1)' : colour(r.x.id), { avg: r.avg, lo: lowAll, hi: highAll })}<small>${Math.round(r.avg)} a week</small></a>`; }).join('')}</div></div>`;
 
     // Points left on the bench, as stems; hits as cards, only for those who took any.
     const benched = hs.map(x => ({ ...named(x), value: sum(x, 'points_on_bench') })).filter(r => r.value > 0).sort((a, b) => b.value - a.value);

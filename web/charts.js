@@ -51,11 +51,11 @@
     const ticks = nice(Math.max(...vals, o.ref ? o.ref[1] : 0, 1)), max = ticks[ticks.length - 1], y0 = H - 20, sy = v => y0 - v / max * (y0 - 12);
     const labels = o.labels || vals.map((_, i) => i + 1);
     let s = ticks.map(v => `<line x1="${gl}" x2="${pw}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--grid)"/>` + T(gl - 7, sy(v) + 4, v, { a: 'end' })).join('');
-    s += vals.map((v, i) => { const x = gl + i * band + (band - bw) / 2, hi = o.hi === i, top = sy(Math.max(v, 0)); return `<path d="${topRound(x, top, bw, y0 - top)}" fill="${o.color || 'var(--m1)'}" opacity="${o.hi == null || hi ? 1 : .5}"/>${hi && o.label ? T(x + bw / 2, top - 5, v, { a: 'middle', w: 750, f: 'var(--ink)', s: 12 }) : ''}`; }).join('');
+    s += vals.map((v, i) => { const x = gl + i * band + (band - bw) / 2, hi = o.hi === i, top = sy(Math.max(v, 0)); return `<path d="${topRound(x, top, bw, y0 - top)}" fill="${o.tone ? o.tone(v, i) : o.color || 'var(--m1)'}" opacity="${o.hi == null || hi ? 1 : .62}"/>${hi && o.label ? T(x + bw / 2, top - 5, v, { a: 'middle', w: 750, f: 'var(--ink)', s: 12 }) : ''}`; }).join('');
     s += gwTicks(labels).map(i => T(gl + (i + .5) * band, H - 4, labels[i], { a: 'middle' })).join('');
     if (o.ref) s += `<line x1="${gl}" x2="${pw}" y1="${sy(o.ref[1])}" y2="${sy(o.ref[1])}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>` + T(pw + 6, sy(o.ref[1]) - 1, o.ref[0]) + T(pw + 6, sy(o.ref[1]) + 11, o.ref[1], { w: 750, f: 'var(--ink)' });
     const unit = o.unit === undefined ? ' pts' : o.unit;
-    return svg(H, s, { p: vals.map((v, i) => ({ x: r1(gl + (i + .5) * band), t: gwWord(labels[i]), r: [['', (o.tip ? o.tip(v, i) : v + unit), o.color || 'var(--m1)', r1(sy(Math.max(v, 0)))]] })) });
+    return svg(H, s, { p: vals.map((v, i) => ({ x: r1(gl + (i + .5) * band), t: gwWord(labels[i]), r: [['', (o.tip ? o.tip(v, i) : v + unit), o.tone ? o.tone(v, i) : o.color || 'var(--m1)', r1(sy(Math.max(v, 0)))]] })) });
   }
 
   // Lines over gameweeks, each named at its end. series: [{ name, values, color, bold, dash, width }].

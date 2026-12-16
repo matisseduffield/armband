@@ -38,31 +38,34 @@
 
   screens.more = async () => {
     const c = await core(), s = c.season, safe = p => p.catch(() => null);
-    const [me, rows, squad] = await Promise.all([safe(get(`entry/${S.entry}/`)), S.tracked.length ? safe(A.group()) : null, safe(mine(c))]);
+    const [me, rows, squad] = await Promise.all([safe(get(`entry/${S.entry}/`)), S.tracked.length ? safe(A.group()) : null, safe(A.squads().then(x => x[S.entry] ? x[S.entry].picks.map(p => p.element) : mine(c)))]);
     // You: a ring for how far up everyone you are, and your place in the group.
     let you = '';
     if (me) {
       const rank = me.summary_overall_rank, all = c.b.total_players || 0, top = rank && all ? Math.max(0.001, rank / all) : null;
       const pct = top == null ? null : top < 0.01 ? '<1' : String(Math.ceil(top * 100));
       const R = 25, L = 2 * Math.PI * R, fill = top == null ? 0 : Math.max(0.03, 1 - top);
-      const ring = `<svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="rt"/><circle cx="32" cy="32" r="${R}" class="rf" stroke-dasharray="${(L * fill).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="31" text-anchor="middle">${pct == null ? '–' : 'Top'}</text><text x="32" y="44" text-anchor="middle" class="big">${pct == null ? '' : pct + '%'}</text></svg>`;
+      const ring = `<svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="rt"/><circle cx="32" cy="32" r="${R}" class="rf" stroke-dasharray="${(L * fill).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`;
+      const ringBox = `<div class="ringb">${ring}<div><small>${pct == null ? '' : 'Top'}</small><b>${pct == null ? '–' : pct + '%'}</b></div></div>`;
       const mine2 = rows && rows.find(r => r.id === S.entry && !r.lost), of = rows ? rows.filter(r => !r.lost).length : 0;
-      const stats = [[rank ? short(rank) : '–', 'Rank'], [num(me.summary_overall_points), 'Points'], mine2 && mine2.place ? [`${th(mine2.place)}<small>/${of}</small>`, 'In group'] : [num(me.summary_event_points), 'This week']];
-      you = `<a class="youc" href="#/season">${ring}<div class="yn"><b>${h(me.name || (S.me && S.me.team) || '')}</b><span>Your season</span></div><div class="ys">${stats.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div></a>`;
+      const stats = [[rank ? short(rank) : '–', 'Rank'], [num(me.summary_overall_points), 'Points'], mine2 && mine2.place ? [th(mine2.place), `Of ${of} in group`] : [num(me.summary_event_points), 'This week']];
+      you = `<a class="youc" href="#/season">${ringBox}<div class="yn"><b>${h(me.name || (S.me && S.me.team) || '')}</b><span>Your season</span></div><div class="ys">${stats.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div></a>`;
     }
     // Each section with what's in it now.
     const nextGame = c.f.filter(f => !f.started && f.kickoff_time).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time))[0];
     const when = nextGame ? parts(nextGame.kickoff_time) : null;
     const gw = (c.playing && s.current ? s.current : s.next || s.current || {}).id;
     const near = e => Number(e.price_change_percent), live = c.b.elements.filter(e => !e.removed);
-    const up = live.filter(e => near(e) >= 100).length, down = live.filter(e => near(e) <= -100).length, priced = live.some(e => e.price_change_percent != null);
+    // Prices and players as they touch your squad.
+    const ownEls = (squad || []).map(id => c.el[id]).filter(Boolean), priced = live.some(e => e.price_change_percent != null);
+    const up = ownEls.filter(e => near(e) >= 50).length, down = ownEls.filter(e => near(e) <= -50).length;
+    const best = ownEls.slice().sort((a, b) => b.total_points - a.total_points)[0];
     const hurt = squad && squad.length ? squad.map(id => c.el[id]).filter(e => e && flag(e)).length : null;
-    const form = live.filter(e => e.minutes > 0).sort((a, b) => Number(b.form) - Number(a.form))[0];
     const card = (k, title, tone, big, sub, cls = '') => `<a class="cat" href="#/${k}">${ic(k, tone)}<b>${title}</b><em class="${cls}">${big}</em><small>${sub}</small></a>`;
     const cards = [
       card('fixtures', 'Fixtures', 'm1', gw ? 'GW' + gw : 'Season', when ? `${when.weekday} ${when.time}` : 'All played'),
-      card('players', 'Players', 'm6', form ? h(form.web_name) : 'Search', form ? `Form ${form.form}` : 'Every player'),
-      card('prices', 'Prices', 'm3', priced ? `<span class="pu"><i>▲</i>${up}</span> <span class="pd"><i>▼</i>${down}</span>` : '–', priced ? 'Due to change' : 'Not out yet'),
+      card('players', 'Players', 'm6', best ? h(best.web_name) : 'Search', best ? `Your top scorer · ${best.total_points}` : 'Every player'),
+      card('prices', 'Prices', 'm3', !priced || !ownEls.length ? 'Prices' : up || down ? `${up ? `<span class="pu"><i>▲</i>${up}</span> ` : ''}${down ? `<span class="pd"><i>▼</i>${down}</span>` : ''}` : 'None due', ownEls.length ? 'Your squad' : 'Rises and falls'),
       card('news', 'Team news', 'm7', hurt == null ? 'News' : hurt ? `${hurt} flagged` : 'All fit', hurt == null ? 'Injuries and bans' : 'Your squad', hurt ? 'warn' : hurt === 0 ? 'ok' : ''),
     ].join('');
     const invite = S.league && S.tracked.length ? `<button class="lr tall" data-act="invite">${ic('invite', 'm3')}Invite your group<span>${ui.invited || ''}</span></button>` : '';
@@ -219,17 +222,23 @@
   // FPL publishes how near each player is to a price change. Sidekick shows that
   // figure as it is given and makes no forecast of its own.
   screens.prices = async () => {
-    const c = await core(), mode = ui.prices || 'rise', squad = await mine(c);
+    const c = await core(), mode = ui.prices || 'rise', now = await A.squads().catch(() => ({}));
+    const squad = now[S.entry] ? now[S.entry].picks.map(p => p.element) : await mine(c);
     const all = c.b.elements.filter(e => !e.removed), near = e => Number(e.price_change_percent);
-    const top = head('Prices', { back }) + `<div class="pad">${seg('prices', mode, [['rise', 'Rising'], ['fall', 'Falling'], ['done', 'Changed']])}`;
     const who2 = e => A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`, squad.includes(e.id));
+    // Your own players first: how close each is to a rise or a fall, and any change since the deadline.
+    const gap = e => Math.min(100, Math.abs(near(e)) || 0), dir = e => near(e) > 0 ? 'accent' : 'down';
+    const own = squad.map(id => c.el[id]).filter(e => e && (gap(e) >= 10 || e.cost_change_event)).sort((a, b) => !!b.cost_change_event - !!a.cost_change_event || gap(b) - gap(a)).slice(0, 10);
+    const moneyMove = v => `<b class="pm ${v > 0 ? 'gn' : 'rd'}">${v > 0 ? '+' : '−'}£${(Math.abs(v) / 10).toFixed(1)}</b>`;
+    const ownRow = e => `<a class="pr2" href="#/player/${e.id}">${A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`)}<div class="trk">${gap(e) ? `<i style="width:${gap(e)}%;background:var(--${dir(e)})"></i>` : ''}</div><div class="pv">${e.cost_change_event ? moneyMove(e.cost_change_event) : gap(e) ? `<span style="color:var(--${dir(e)})">${near(e) > 0 ? '▲' : '▼'}</span>${Math.round(gap(e))}%` : ''}</div></a>`;
+    const mineTile = squad.length ? `<div class="tile slim glow" style="--t:var(--m3)"><div class="ct" style="margin:10px 0 4px">Your squad</div>${own.map(ownRow).join('') || '<p class="lead" style="padding:4px 0 12px">None due to change.</p>'}</div>` : '';
+    const top = head('Prices', { back }) + `<div class="pad">${mineTile}${seg('prices', mode, [['rise', 'Rising'], ['fall', 'Falling'], ['done', 'Changed']])}`;
     if (mode === 'done') {
       const moved = all.filter(e => e.cost_change_event).sort((a, b) => b.cost_change_event - a.cost_change_event || b.now_cost - a.now_cost);
       return top + `<div class="tile slim">${moved.map(e => `<a class="pr2" style="grid-template-columns:1fr auto" href="#/player/${e.id}">${who2(e)}<div style="font-size:15px;font-weight:700;color:var(--${e.cost_change_event > 0 ? 'accent' : 'down'})">${e.cost_change_event > 0 ? '+' : '−'}£${(Math.abs(e.cost_change_event) / 10).toFixed(1)}</div></a>`).join('') || '<p class="lead" style="padding:10px 0">No price has moved since the last deadline.</p>'}</div></div>`;
     }
     if (!all.some(e => e.price_change_percent != null)) return top + `<div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">FPL isn’t publishing its price figures right now.</p></div></div>`;
     const rows = all.filter(e => mode === 'rise' ? near(e) > 0 : near(e) < 0).sort((a, b) => Math.abs(near(b)) - Math.abs(near(a)) || b.now_cost - a.now_cost).slice(0, 30);
-    const yours = all.filter(e => squad.includes(e.id) && (mode === 'rise' ? near(e) >= 50 : near(e) <= -50)).length;
     const bar = e => { const p = Math.min(100, Math.abs(near(e))); return `<a class="pr2" href="#/player/${e.id}">${who2(e)}<div class="trk"><i style="width:${p}%;background:var(--${mode === 'rise' ? 'accent' : 'down'})"></i></div><div style="text-align:right;font-size:14.5px;font-weight:700">${Math.round(p)}%</div></a>`; };
     return top + `<div class="tile slim">${rows.map(bar).join('') || `<p class="lead" style="padding:10px 0">Nobody is close to a ${mode === 'rise' ? 'rise' : 'fall'}.</p>`}</div></div>`;
   };
