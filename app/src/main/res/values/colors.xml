@@ -1,0 +1,16 @@
+<resources>
+    <!-- Match the page's background (web/app.css) so there is no flash before the page paints. -->
+    <color name="page_bg">#F2F3F0</color>
+    <color name="icon_bg">#10211A</color>
+    <!-- The home screen widgets (Widgets.kt): the app's own card colours. -->
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_ink">#15181A</color>
+    <color name="widget_muted">#626867</color>
+    <color name="widget_live">#12894A</color>
+    <color name="widget_row">#ECEEEA</color>
+    <color name="widget_down">#B8402F</color>
+    <color name="widget_up_bg">#DDF2E5</color>
+    <color name="widget_down_bg">#F6E1DD</color>
+    <color name="widget_line">#E4E6E2</color>
+    <dimen name="widget_radius">24dp</dimen>
+</resources>

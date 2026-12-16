@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon: a football shirt with a captain's armband, tilted a little. Sidekick's own drawing.
+     Written by scripts/icon.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-6">
+        <group android:scaleX="0.066797" android:scaleY="0.066797" android:translateX="19.8000" android:translateY="19.8000">
+            <path android:fillColor="#4ADE80" android:pathData="M600.0 232.0 L837.4 323.9 Q865.4 334.8 854.9 362.9 L818.5 460.3 Q808.0 488.4 780.2 477.0 L700.8 444.1 Q686.0 438.0 686.4 454.0 L693.1 752.0 Q694.0 794.0 652.0 794.0 L372.0 794.0 Q330.0 794.0 330.9 752.0 L337.6 454.0 Q338.0 438.0 323.2 444.1 L243.8 477.0 Q216.0 488.4 205.5 460.3 L169.1 362.9 Q158.6 334.8 186.6 323.9 L424.0 232.0 Q512 258 600 232 Z" />
+            <group>
+                <clip-path android:pathData="M600.0 232.0 L837.4 323.9 Q865.4 334.8 854.9 362.9 L818.5 460.3 Q808.0 488.4 780.2 477.0 L700.8 444.1 Q686.0 438.0 686.4 454.0 L693.1 752.0 Q694.0 794.0 652.0 794.0 L372.0 794.0 Q330.0 794.0 330.9 752.0 L337.6 454.0 Q338.0 438.0 323.2 444.1 L243.8 477.0 Q216.0 488.4 205.5 460.3 L169.1 362.9 Q158.6 334.8 186.6 323.9 L424.0 232.0 Q512 258 600 232 Z" />
+                <path android:fillColor="#2DB964" android:pathData="M512 150 L972 150 L972 910 L512 910 Z" />
+                <path android:fillColor="#16733D" android:pathData="M424 232 Q512 258 600 232 Q512 322 424 232 Z" />
+                <path android:strokeColor="#F1F1F3" android:strokeWidth="54" android:pathData="M217.1 280.3 L294.1 486.4" />
+                <path android:strokeColor="#F1F1F3" android:strokeWidth="30" android:pathData="M424 232 Q512 322 600 232" />
+            </group>
+        </group>
+    </group>
+</vector>

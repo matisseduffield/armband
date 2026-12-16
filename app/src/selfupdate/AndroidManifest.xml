@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into TEST builds only (TEST_BUILD=1, see app/build.gradle.kts): what the
+     test build needs to fetch and install its own newer builds (SelfUpdate.kt).
+     The Google Play build never has these permissions; Play does its updates. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Lets a later update go in without the system's own confirmation, where Android allows it. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <application>
+        <receiver android:name=".SelfUpdate$Status" android:exported="false" />
+        <receiver android:name=".SelfUpdate$Replaced" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

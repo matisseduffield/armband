@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Sidekick</string>
+    <string name="sign_in_close">Close</string>
+    <string name="widget_countdown_name">My week</string>
+    <string name="widget_table_name">Group race</string>
+    <string name="widget_deadline_name">Deadline</string>
+    <string name="widget_deadline">Time left until the next deadline</string>
+    <string name="widget_wide_name">Head to head</string>
+    <string name="widget_countdown">Your points and place this gameweek</string>
+    <string name="widget_table">The race in your group</string>
+    <string name="widget_wide">You against the nearest rival</string>
+</resources>

@@ -1,0 +1,59 @@
+# Draws the Android home screen widgets, light and dark, on an emulator: a debug
+# build's WidgetShotsActivity (app/src/debug) applies them as a launcher would and
+# saves pictures, kept as the run's "android-widgets" artifact. Runs on a pull
+# request that changes the Android app, and by hand.
+name: Android widgets
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/**"
+      - "scripts/widget-layouts.py"
+      - ".github/workflows/widget-shots.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Build
+        # The plugin download now and then fails on a runner with no Gradle cache: one more try, which must skip Gradle's memory of the failed download or it fails again at once.
+        run: ./gradlew :app:assembleDebug || (sleep 30 && ./gradlew --refresh-dependencies :app:assembleDebug)
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Draw the widgets
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell cmd uimode night no && sleep 2 && adb shell am start -W -n com.matisseduffield.sidekick/.WidgetShotsActivity && sleep 6
+            adb shell cmd uimode night yes && sleep 2 && adb shell am start -W -n com.matisseduffield.sidekick/.WidgetShotsActivity && sleep 6
+            mkdir -p shots && adb pull /sdcard/Android/data/com.matisseduffield.sidekick/files/. shots/ && ls shots
+      # Also in the log, for a reader that can't download artifacts: one line a picture.
+      - name: Print the pictures
+        run: for f in shots/widget-*.png; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-widgets
+          path: shots
+          retention-days: 7

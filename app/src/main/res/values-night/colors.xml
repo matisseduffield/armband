@@ -1,0 +1,12 @@
+<resources>
+    <color name="page_bg">#0E1012</color>
+    <color name="widget_bg">#181B1E</color>
+    <color name="widget_ink">#F1F3F2</color>
+    <color name="widget_muted">#979D9C</color>
+    <color name="widget_live">#4ADE80</color>
+    <color name="widget_row">#24282C</color>
+    <color name="widget_down">#F08476</color>
+    <color name="widget_up_bg">#1E3A29</color>
+    <color name="widget_down_bg">#3D2624</color>
+    <color name="widget_line">#24282B</color>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon in one colour, for Android's themed icons: the shirt, with the collar and the armband cut out.
+     Written by scripts/icon.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-6">
+        <group android:scaleX="0.066797" android:scaleY="0.066797" android:translateX="19.8000" android:translateY="19.8000">
+            <clip-path android:pathData="M-400 -400 L1424 -400 L1424 1424 L-400 1424 Z M195.6 288.3 L272.6 494.5 L315.7 478.4 L238.7 272.2 Z M401.6 226.7 L408.1 234.1 L414.7 241.1 L421.3 247.6 L428.0 253.7 L434.7 259.4 L441.5 264.5 L448.3 269.3 L455.2 273.5 L462.1 277.3 L469.1 280.6 L476.1 283.5 L483.2 285.8 L490.4 287.6 L497.5 288.9 L504.8 289.7 L512.0 290.0 L519.2 289.7 L526.5 288.9 L533.6 287.6 L540.8 285.8 L547.9 283.5 L554.9 280.6 L561.9 277.3 L568.8 273.5 L575.7 269.3 L582.5 264.5 L589.3 259.4 L596.0 253.7 L602.7 247.6 L609.3 241.1 L615.9 234.1 L622.4 226.7 L602.7 209.8 L596.7 216.6 L590.7 222.9 L584.8 228.8 L578.9 234.2 L573.0 239.1 L567.2 243.5 L561.4 247.5 L555.7 251.1 L550.1 254.2 L544.5 256.8 L539.0 259.0 L533.5 260.8 L528.1 262.2 L522.7 263.2 L517.3 263.8 L512.0 264.0 L506.7 263.8 L501.3 263.2 L495.9 262.2 L490.5 260.8 L485.0 259.0 L479.5 256.8 L473.9 254.2 L468.3 251.1 L462.6 247.5 L456.8 243.5 L451.0 239.1 L445.1 234.2 L439.2 228.8 L433.3 222.9 L427.3 216.6 L421.3 209.8 Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M600.0 232.0 L837.4 323.9 Q865.4 334.8 854.9 362.9 L818.5 460.3 Q808.0 488.4 780.2 477.0 L700.8 444.1 Q686.0 438.0 686.4 454.0 L693.1 752.0 Q694.0 794.0 652.0 794.0 L372.0 794.0 Q330.0 794.0 330.9 752.0 L337.6 454.0 Q338.0 438.0 323.2 444.1 L243.8 477.0 Q216.0 488.4 205.5 460.3 L169.1 362.9 Q158.6 334.8 186.6 323.9 L424.0 232.0 Q512 258 600 232 Z" />
+        </group>
+    </group>
+</vector>

@@ -1,0 +1,12 @@
+{
+  "name": "Fantasy Sidekick",
+  "short_name": "Sidekick",
+  "description": "A Fantasy Premier League companion. Unofficial.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E1012",
+  "theme_color": "#0E1012",
+  "icons": []
+}

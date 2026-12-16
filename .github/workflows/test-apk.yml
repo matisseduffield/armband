@@ -1,0 +1,98 @@
+# A test build of the Android app, for trying it on a phone before it is on
+# Google Play. Built like the store's (minified) but signed with a test key
+# that exists only in this workflow's cache, never the real one, and published
+# as the "test" pre-release of this repository:
+#   https://github.com/matisseduffield/armband/releases/download/test/Fantasy-Sidekick-test.apk
+# The test key is made once and never again: a build that cannot find it fails
+# rather than make a new one, because a build signed with another key cannot
+# update the one on the phone (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+# Actions caches belong to a branch, and the key lives in the cache of
+# claude/project-thread-nl3mkv, so test builds run on that branch and on pull
+# requests into it (which can read their base branch's cache), never on a
+# push to another branch.
+# Google Play's copy will be signed differently, so a test build has to be
+# removed from the phone before the store's is installed.
+# An installed test build updates itself from here: it reads version.json,
+# published beside the APK, and installs a newer build (SelfUpdate.kt).
+name: Android test build
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-nl3mkv"]
+    paths:
+      - "app/**"
+      - "web/**"
+      - "gradle/**"
+      - ".github/workflows/test-apk.yml"
+  pull_request:
+    branches: ["claude/project-thread-nl3mkv"]
+    paths:
+      - "app/**"
+      - "web/**"
+      - "gradle/**"
+      - ".github/workflows/test-apk.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: test-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      # The same test key each time, so a newer test build installs over an older one.
+      # Restore only: nothing here ever saves a key, so no branch can get a key of its own.
+      - uses: actions/cache/restore@v4
+        with:
+          path: test-key
+          key: test-key-1
+      - name: Test signing key
+        run: |
+          if [ ! -f test-key/t.jks ]; then
+            echo "::error::The test signing key was not found. Not making a new one: phones with a test build could not update. Run this on claude/project-thread-nl3mkv or a pull request into it."
+            exit 1
+          fi
+          fp=$(keytool -exportcert -keystore test-key/t.jks -storepass android -alias t 2>/dev/null | sha256sum | cut -d' ' -f1)
+          echo "Test key certificate SHA-256: $fp"
+          # Builds 0.12 and 0.15 were signed by a key a pull-request branch made by mistake.
+          if [ "$fp" = "cd1e1c3e5600237881479e99632cb8701f181de521c2f441eb185d5d4dd04827" ]; then
+            echo "::error::This is the wrong test key (the one made by mistake for builds 0.12 and 0.15)."
+            exit 1
+          fi
+      - name: Build
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/test-key/t.jks
+          KEYSTORE_PASSWORD: android
+          KEY_ALIAS: t
+          KEY_PASSWORD: android
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 0.${{ github.run_number }}-test
+          # Test builds update themselves (SelfUpdate.kt); the Google Play build is made without this.
+          TEST_BUILD: "1"
+        run: |
+          ./gradlew :app:assembleRelease || (sleep 30 && ./gradlew :app:assembleRelease)
+          cp app/build/outputs/apk/release/app-release.apk Fantasy-Sidekick-test.apk
+          # What an installed test build reads to see whether it is out of date.
+          printf '{"code":%s,"name":"0.%s","sha256":"%s","size":%s}\n' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$(sha256sum Fantasy-Sidekick-test.apk | cut -d' ' -f1)" "$(stat -c %s Fantasy-Sidekick-test.apk)" > version.json
+          cat version.json
+          # The update permission must be in this build, and only here.
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          "$AAPT" dump permissions Fantasy-Sidekick-test.apk | tee perms.txt
+          grep -q REQUEST_INSTALL_PACKAGES perms.txt
+      - name: Publish as the test pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view test >/dev/null 2>&1 || gh release create test --prerelease --target "$GITHUB_SHA" --title "Test build" --notes "A test build of the Android app, signed with a test key. Not the Google Play version."
+          gh release upload test Fantasy-Sidekick-test.apk --clobber
+          gh release upload test version.json --clobber

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0E1012">
+<title>Fantasy Sidekick</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<main id="view"></main>
+<nav id="tabs" hidden></nav>
+<script>
+// A phone whose browser engine is too old to read the app's scripts says so, instead of showing nothing.
+try { new Function('var a; a ??= 1; a?.b'); } catch (e) {
+  document.addEventListener('DOMContentLoaded', function () { document.getElementById('view').innerHTML = '<div class="wait" style="padding:120px 30px;line-height:1.5">This phone\u2019s browser engine is too old for Fantasy Sidekick. Update \u201cAndroid System WebView\u201d in the Play Store, then open Fantasy Sidekick again.</div>'; });
+}
+</script>
+<script src="fpl.js?v=1"></script>
+<script src="predict.js?v=1"></script>
+<script src="report.js?v=1"></script>
+<script src="charts.js?v=1"></script>
+<script src="kits.js?v=1"></script>
+<script src="mark.js?v=1"></script>
+<script src="app.js?v=1"></script>
+<script src="screens.js?v=1"></script>
+<script src="more.js?v=1"></script>
+<script src="weeks.js?v=1"></script>
+<script src="season.js?v=1"></script>
+<script src="squads.js?v=1"></script>
+<script src="native.js?v=1"></script>
+</body>
+</html>
