@@ -909,3 +909,20 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .seg2 { display: flex; margin-left: auto; background: var(--raised); border-radius: 11px; padding: 3px; }
 .seg2 button { font-size: 13px; font-weight: 700; padding: 6px 11px; border-radius: 8px; color: var(--muted); }
 .seg2 button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+
+/* Still to play (live forecast): a manager a row, the shirts of the eleven yet to kick off. */
+.stp { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.stp + .stp { border-top: 1px solid var(--line); }
+.stp > b { font-size: 14px; font-weight: 650; width: 92px; flex: none; }
+.stp > span { display: flex; flex-wrap: wrap; gap: 2px; flex: 1; min-width: 0; }
+.stp > span i { width: 22px; height: 20px; display: flex; position: relative; }
+.stp > span i svg.sh { width: 22px; height: 20px; }
+.stp > span i.cap::after { content: 'C'; position: absolute; right: -4px; top: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); color: var(--card); font-size: 8px; font-weight: 800; line-height: 12px; text-align: center; box-shadow: 0 0 0 1.5px var(--card); }
+.stp > em { font-style: normal; font-weight: 750; font-size: 14px; color: var(--accent); min-width: 32px; text-align: right; }
+/* You against each rival (live forecast): your share in your colour, theirs after it. */
+.h2r { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.h2r > b { font-size: 14px; font-weight: 650; width: 76px; flex: none; }
+.h2b { flex: 1; display: flex; gap: 2px; height: 10px; }
+.h2b i { display: block; height: 100%; border-radius: 5px; min-width: 3px; }
+.h2b i + i { flex: 1; opacity: .35; }
+.h2r > em { font-style: normal; font-weight: 750; font-size: 14px; width: 42px; text-align: right; }

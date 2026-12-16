@@ -134,3 +134,32 @@ test('outcome: the three chances add to one, the stronger side is favoured, equa
   assert.ok(a.h > a.a && a.h > 0.5);
   assert.ok(Math.abs(b.h - b.a) < 1e-9 && b.d > 0.25 && b.d < 0.33);
 });
+
+test('predict: during the gameweek, matches over stand as they are and only what is left is played', () => {
+  const w = world(), types = Object.fromEntries(w.bootstrap.elements.map(e => [e.id, e.element_type]));
+  const mgrs = Predict.squads([{ id: 1, picks: picksFor(w, STRONG, 9) }, { id: 2, picks: picksFor(w, WEAK, 9) }], types);
+  const mod = Predict.model(w.bootstrap, w.fixtures, 5, mgrs.flatMap(m => m.els));
+  // Every match over: each of the followed players got 2 points, so the week is settled.
+  const done = w.fixtures.map(f => f.event === 5 ? { ...f, started: true, finished: true, team_h_score: 1, team_a_score: 1 } : f);
+  const live = Object.fromEntries(mod.players.map(p => [p.id, { points: 2, minutes: 90 }]));
+  const sim = Predict.simulator(mod, mgrs, 3, Predict.now(mod, done, live));
+  sim.step(500);
+  const res = sim.result();
+  for (const m of res.managers) {
+    assert.strictEqual(m.mean, 24, 'ten starters at 2 and the captain twice');
+    assert.strictEqual(m.low, m.high);
+    assert.deepStrictEqual(m.dist.p, [1]);
+  }
+  assert.deepStrictEqual(res.managers.map(m => m.week), [[1, 0], [1, 0]], 'level on points share the higher place');
+  // One match still to come: those scores spread again, and the week's places add up.
+  const half = done.map(f => f.event === 5 && f.team_h === 2 ? { ...f, started: false, finished: false, team_h_score: null, team_a_score: null } : f);
+  const live2 = Object.fromEntries(mod.players.map(p => [p.id, p.team === 2 || p.team === 3 ? { points: 0, minutes: 0 } : { points: 2, minutes: 90 }]));
+  const sim2 = Predict.simulator(mod, mgrs, 3, Predict.now(mod, half, live2));
+  sim2.step(2000);
+  const r2 = sim2.result();
+  for (const m of r2.managers) {
+    assert.ok(m.high > m.low, 'still open');
+    assert.ok(Math.abs(m.week.reduce((a, b) => a + b, 0) - 1) < 0.01);
+    assert.ok(Math.abs(m.dist.p.reduce((a, b) => a + b, 0) - 1) < 0.02);
+  }
+});
