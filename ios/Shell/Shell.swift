@@ -71,6 +71,11 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         pageScripts = [Shell.restore, bridge, Shell.feel] + scripts
         #if DEBUG
         pageScripts.insert(Shell.tell, at: 2)
+        // Which of the scripts a page gets to, and (-noRestore) whether it starts without the first.
+        if ProcessInfo.processInfo.arguments.contains("-noRestore") { pageScripts.removeFirst() }
+        pageScripts = [Shell.mark("scripts start")] + pageScripts.enumerated().map { $1 + Shell.mark("script \($0) done") }
+        // Whether the app itself is still answering in its first seconds.
+        for second in 1...6 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(second)) { DebugNotes.add("tick \(second)") } }
         #endif
         addScripts(to: content)
 
@@ -162,6 +167,12 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     })();
     """#
 
+    private static func mark(_ text: String) -> String {
+        ";(() => { try { window.webkit.messageHandlers.shell.postMessage(JSON.stringify({ type: 'log', text: '\(text)' })); } catch (e) {} })();"
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { DebugNotes.add("started \(webView.url?.absoluteString ?? "")") }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { DebugNotes.add("committed \(webView.url?.absoluteString ?? "")") }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { DebugNotes.add("finished \(webView.url?.absoluteString ?? "")") }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { DebugNotes.add("failed \(error.localizedDescription)") }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { DebugNotes.add("failed to start \(error.localizedDescription)") }
@@ -189,6 +200,13 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        #if DEBUG
+        // A note is kept whatever the web view says its address is at that moment.
+        if let text = message.body as? String, text.hasPrefix("{\"type\":\"log\""),
+           let data = text.data(using: .utf8), let msg = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            return DebugNotes.add("\(msg["text"] as? String ?? "") [\(web.url?.scheme ?? "no address")]")
+        }
+        #endif
         // Only the app's own pages are ever the main frame: anything else opens in Safari.
         guard message.frameInfo.isMainFrame, web.url?.scheme == Shell.scheme,
               let text = message.body as? String, let data = text.data(using: .utf8),
@@ -260,6 +278,9 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     // The pages never ask for typed text this way, so prompt() is how one gets
     // an answer from the app without waiting for a message back.
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        #if DEBUG
+        DebugNotes.add("asked \(prompt), main frame \(frame.isMainFrame), address \(webView.url?.absoluteString ?? "none")")
+        #endif
         guard frame.isMainFrame, webView.url?.scheme == Shell.scheme, prompt.hasPrefix("shell:") else { return completionHandler(nil) }
         let what = String(prompt.dropFirst(6))
         completionHandler(what == "storage" ? Shell.kept() : answer(what))
