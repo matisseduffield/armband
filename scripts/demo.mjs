@@ -34,7 +34,8 @@ const LAST = ['Castle', 'Vance', 'Morrow', 'Lindqvist', 'Abara', 'Pike', 'Soto',
 const made = {};
 function person(id) {
   if (CAST[id]) return CAST[id];
-  if (!made[id]) { const n = Object.keys(made).length; made[id] = [FIRST[n % FIRST.length], LAST[(n * 7) % LAST.length], `${LAST[(n * 7) % LAST.length]} ${['Rovers', 'United', 'Athletic', 'Wanderers', 'Town', 'City'][n % 6]}`]; }
+  // Start past the names the followed managers already have, so nobody appears twice.
+  if (!made[id]) { const n = Object.keys(made).length + 2; made[id] = [FIRST[n % FIRST.length], LAST[(n * 7) % LAST.length], `${LAST[(n * 7) % LAST.length]} ${['Rovers', 'United', 'Athletic', 'Wanderers', 'Town', 'City'][n % 6]}`]; }
   return made[id];
 }
 

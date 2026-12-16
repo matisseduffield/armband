@@ -242,10 +242,12 @@ a.tile { display: block; text-decoration: none; color: inherit; }
 .shot img { display: block; width: 100%; border-radius: 14px; margin-bottom: 8px; }
 .shot .ct button { font-size: 13px; font-weight: 650; color: var(--muted); }
 /* Set-up: the button that finishes the rivals list stays in reach however long the league is. */
-#setup-done { position: sticky; bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 14px); box-shadow: 0 0 0 8px var(--bg), 0 -12px 16px 4px var(--bg); }
+.dock { position: sticky; bottom: 0; padding: 14px 14px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 14px); background: linear-gradient(to top, var(--bg) 72%, transparent); }
+.dock .btn { width: 100%; }
 
 /* Set-up: a first screen with the mark, a name, one box and one button; then three short steps. */
-.start { min-height: calc(100vh - 140px); display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 0 22px; }
+.start { min-height: calc(100vh - var(--sat, env(safe-area-inset-top, 0px)) - var(--sab, env(safe-area-inset-bottom, 0px)) - 62px); margin-bottom: -36px; display: flex; flex-direction: column; gap: 12px; padding: 0 22px; }
+.start:before { content: ""; flex: 1; }
 .start .mark { width: 76px; height: 76px; border-radius: 17px; margin-bottom: 6px; box-shadow: 0 0 0 1px var(--line); }
 .start h1 { font-size: 32px; font-weight: 750; letter-spacing: -.7px; }
 .start > p { font-size: 16.5px; font-weight: 550; color: var(--muted); margin: -6px 0 10px; }
@@ -253,9 +255,10 @@ a.tile { display: block; text-decoration: none; color: inherit; }
 .start .field input { font-size: 19px; }
 .start .btn { height: 56px; border-radius: 18px; }
 .start .err { padding: 0 4px; }
-.start .alts { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
-.start .alts a, .start .alts button { font-size: 15px; font-weight: 650; color: var(--ink); text-decoration: none; padding: 8px 2px; }
-.start > small { font-size: 13px; font-weight: 550; color: var(--faint); margin-top: 18px; }
+.start .alt { align-self: center; font-size: 15px; font-weight: 650; color: var(--muted); text-decoration: none; padding: 10px 12px; }
+.start .foot { flex: 1.25; display: flex; align-items: flex-end; justify-content: center; min-height: 64px; }
+.start .foot button { font-size: 15px; font-weight: 650; color: var(--ink); padding: 10px 14px; }
+.pick .go { margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--faint); border-top: 2px solid var(--faint); transform: rotate(45deg); flex: none; margin-right: 4px; }
 .start .lg { position: absolute; top: calc(var(--sat, env(safe-area-inset-top, 0px)) + 16px); left: 24px; }
 .pips3 { display: flex; gap: 5px; align-items: center; }
 .pips3 i { width: 18px; height: 5px; border-radius: 3px; background: var(--raised); }

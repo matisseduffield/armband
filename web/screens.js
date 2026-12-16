@@ -227,17 +227,23 @@
     const st = setup();
     if (step === 'league' && st.entry) {
       const e = await get(`entry/${st.entry}/`);
-      const list = ((e.leagues || {}).classic || []).slice().sort((a, b) => (a.league_type === 'x' ? 0 : 1) - (b.league_type === 'x' ? 0 : 1) || (a.rank_count || 0) - (b.rank_count || 0));
+      const all = ((e.leagues || {}).classic || []).slice().sort((a, b) => (a.rank_count || 0) - (b.rank_count || 0));
+      // Leagues people made come first. The game's own (Overall, a country, a club) run to millions, so they wait behind a button.
+      const own = all.filter(l => l.league_type === 'x'), rest = all.filter(l => l.league_type !== 'x');
+      const list = st.wide || !own.length ? own.concat(rest) : own;
       return head('Pick your league', { back: S.entry ? ['#/settings', 'Settings'] : ['#/setup', 'Back'], side: steps(2) })
         + `<div class="pad"><a class="tile found" href="#/setup"><span><b>${h(e.name)}</b><small>${h(e.player_first_name)} ${h(e.player_last_name)}</small></span><em>Not you?</em></a>`
-        + `<div class="tile slim">${list.map(l => `<button class="pick" data-act="setup-league" data-id="${l.id}" data-name="${h(l.name)}"><span>${h(l.name)}<small>${num(l.rank_count)} managers</small></span></button>`).join('') || '<p class="lead" style="padding:8px 0">This team isn’t in a league yet.</p>'}</div></div>`;
+        + (list.length ? `<div class="tile slim">${list.map(l => `<button class="pick" data-act="setup-league" data-id="${l.id}" data-name="${h(l.name)}" data-n="${l.rank_count || 0}"><span>${h(l.name)}<small>${num(l.rank_count)} managers</small></span><i class="go"></i></button>`).join('')}</div>` : '<p class="lead">This team isn’t in a league yet.</p>')
+        + (list.length < all.length ? '<button class="btn quiet" data-act="setup-wide">Show public leagues</button>' : '') + `</div>`;
     }
     if (step === 'rivals' && st.entry && st.league) {
       const pages = st.pages || 1, got = [];
       for (let p = 1; p <= pages; p++) got.push(await get(`leagues-classic/${st.league.id}/standings/${p > 1 ? '?page_standings=' + p : ''}`));
       st.members = got.flatMap(x => x.standings.results);
       const rows = st.members.filter(r => r.entry !== st.entry);
-      return head('Pick your rivals', { back: ['#/setup/league', 'League'], side: steps(3) }) + `<div class="pad"><p class="lead">Up to seven. Everyone else is left out.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}<button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
+      // Seven or fewer others: that is the whole group, so it comes ticked.
+      if (st.fresh !== st.league.id) { st.fresh = st.league.id; if (!st.picked.length && rows.length <= 7 && !got[got.length - 1].standings.has_next) st.picked = rows.map(r => r.entry); }
+      return head('Pick your rivals', { back: ['#/setup/league', 'League'], side: steps(3) }) + `<div class="pad"><p class="lead">Up to seven.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}</div><div class="dock"><button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
     }
     // Where the team ID is: one picture of the address, and the way there in three short steps.
     if (step === 'find') {
@@ -249,9 +255,10 @@
     return `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1><p>${link ? 'Paste the link your group sent you.' : 'Start with your FPL team ID.'}</p>`
       + `<div class="field"><input id="entry" ${link ? 'inputmode="url"' : 'inputmode="numeric"'} autocomplete="off" autocapitalize="off" placeholder="${link ? 'Invite link' : 'Team ID'}" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}`
       + `<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button>`
-      + `<div class="alts">${link ? `<button data-act="setup-mode" data-v="id">Use my team ID instead</button>` : `<a href="#/setup/find">Where’s my team ID?</a><button data-act="setup-mode" data-v="link">I have an invite link</button>`}</div>`
-      + `<small>Never asks for your FPL password.</small></div>`;
+      + (link ? '<span class="alt">&nbsp;</span>' : `<a class="alt" href="#/setup/find">Where’s my team ID?</a>`)
+      + `<div class="foot"><button data-act="setup-mode" data-v="${link ? 'id' : 'link'}">${link ? 'Use my team ID instead' : 'I have an invite link'}</button></div></div>`;
   };
+  acts['setup-wide'] = () => { setup().wide = true; A.draw(); };
   acts['setup-mode'] = el => { const st = setup(); st.mode = el.dataset.v; st.typed = ''; st.err = ''; A.draw(); };
   acts['setup-find'] = async () => {
     const st = setup(), box = document.getElementById('entry');
