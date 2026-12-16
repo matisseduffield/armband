@@ -363,3 +363,27 @@ a.grp { text-decoration: none; color: inherit; }
 .fx span { gap: 6px; }
 .fx svg.sh { width: 23px; height: 21px; }
 .sw strong small { display: block; font-size: 11.5px; font-weight: 600; color: var(--faint); margin-top: 1px; white-space: nowrap; }
+/* Match page: a scoreboard, players with their shirts, events either side of a middle word. */
+.sb { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; text-align: center; }
+.sb > div { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.sb svg.sh { width: 52px; height: 48px; filter: drop-shadow(0 1.5px 2px rgba(0,0,0,.28)); }
+.sb b { font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sb strong { font-size: 34px; font-weight: 760; letter-spacing: -.8px; }
+.sb strong.on { color: var(--accent); }
+.sb strong small { display: block; font-size: 12.5px; font-weight: 650; color: var(--muted); letter-spacing: 0; }
+.own { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 10px; min-height: 46px; text-decoration: none; color: inherit; }
+.own svg.sh { width: 26px; height: 24px; }
+.own > div { min-width: 0; }
+.own b { display: block; font-size: 15px; font-weight: 700; }
+.own small { display: block; font-size: 12.5px; font-weight: 550; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.own em { font-style: normal; font-size: 16px; font-weight: 750; }
+.ev2 { display: grid; grid-template-columns: 1fr 92px 1fr; align-items: start; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+.ev2:first-of-type { border-top: 0; }
+.ev2 b { text-align: center; font-size: 12px; font-weight: 650; color: var(--muted); padding-top: 2px; }
+.ev2 div { display: flex; flex-direction: column; gap: 3px; font-size: 14px; font-weight: 650; min-width: 0; }
+.ev2 div:first-child { text-align: right; }
+.ev2 i { font-style: normal; color: var(--muted); font-size: 12.5px; }
+.ct + .ev2, .ct + .sw, .grp + .sw, .sep + .grp { border-top: 0; }
+.m span { display: flex; align-items: center; gap: 5px; }
+.m svg.sh { width: 17px; height: 16px; flex: none; }
+.m small { text-align: center; }

@@ -118,7 +118,7 @@
     const games = c.f.filter(f => f.event === gw).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time));
     const strip = `<div class="ms">${games.map(f => {
       const over = f.finished_provisional || f.finished, at = f.kickoff_time ? parts(f.kickoff_time) : null;
-      return `<a class="m" href="#/match/${f.id}">${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}<small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
+      return `<a class="m" href="#/match/${f.id}"><span>${Kits.shirt(c.teams[f.team_h].short_name)}${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}${Kits.shirt(c.teams[f.team_a].short_name)}</span><small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
     }).join('')}</div>`;
 
     const hero = me ? `<div class="tile"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
@@ -147,8 +147,7 @@
     if (!f || !f.event || !s.current) throw { code: 'notfound' };
     const gw = f.event, home = c.teams[f.team_h], away = c.teams[f.team_a], over = f.finished_provisional || f.finished;
     const at = f.kickoff_time ? parts(f.kickoff_time) : null, name = id => (c.el[id] || { web_name: 'Player ' + id }).web_name;
-    const title = `${home.short_name} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${away.short_name}`;
-    const top = head(title, { back: [gw === s.current.id ? '#/live' : '#/fixtures/' + gw, 'Back'], tag: over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? `${at.weekday} ${at.time}` : 'To be set', live: f.started && !over });
+    const top = head(`${home.short_name} v ${away.short_name}`, { back: [gw === s.current.id ? '#/live' : '#/fixtures/' + gw, 'Back'], tag: 'Gameweek ' + gw });
 
     // Who has whom. Squads are FPL's to show only once a gameweek's deadline has gone.
     const owners = {};
@@ -163,9 +162,11 @@
 
     const held = Object.keys(owners).map(Number).sort((a, b) => ((pts[b] || {}).points ?? -99) - ((pts[a] || {}).points ?? -99) || owners[b].length - owners[a].length);
     const group = `<div class="tile"><div class="ct">Your group${f.started ? '<span>FPL points</span>' : known < gw ? `<span>Gameweek ${known} squads</span>` : ''}</div>${held.length
-      ? held.map(id => `<a class="mv chip" href="#/player/${id}"><div><b>${h(name(id))}</b><small>${said(owners[id])}</small></div><em>${f.started ? (pts[id] ? pts[id].points : 0) : ''}</em></a>`).join('')
+      ? held.map(id => `<a class="own" href="#/player/${id}">${Kits.shirt(c.teams[c.el[id].team].short_name, c.el[id].element_type === 1)}<div><b>${h(name(id))}</b><small>${said(owners[id])}</small></div><em>${f.started ? (pts[id] ? pts[id].points : 0) : ''}</em></a>`).join('')
       : '<p class="lead" style="padding:0">Nobody has a player in this match.</p>'}</div>`;
-    if (!f.started) return top + `<div class="pad">${group}</div>`;
+    // The scoreboard: both shirts, the names, the score or the kick-off.
+    const board = `<div class="tile sb"><div>${Kits.shirt(home.short_name)}<b>${h(home.name)}</b></div><strong class="${f.started && !over ? 'on' : ''}">${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : at ? at.time : 'TBC'}<small>${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.day : ''}</small></strong><div>${Kits.shirt(away.short_name)}<b>${h(away.name)}</b></div></div>`;
+    if (!f.started) return top + `<div class="pad">${board}${group}</div>`;
 
     // Each side, everyone who played: yours in your colour, the group's in grey, the rest faint.
     const tone = id => (owners[id] || []).some(o => o.id === S.entry) ? 'var(--m1)' : owners[id] ? 'var(--muted)' : 'var(--faint)';
@@ -176,8 +177,10 @@
     const race = m.players.filter(p => p.bps > 0).sort((a, b) => b.bps - a.bps).slice(0, 6);
     const bonus = race.length ? `<div class="tile"><div class="ct">Bonus race<span>${m.provisional ? 'as it stands' : 'bonus points system'}</span></div>${Charts.bars(race.map(p => ({ name: name(p.id), value: p.bps, tip: p.bonus ? `${p.bps} · +${p.bonus}` : p.bps, color: tone(p.id), fade: !owners[p.id], bold: !!owners[p.id] })), { x0: 104, rh: 24, room: 70 })}</div>` : '';
 
-    const what = EVENT.map(([k, word]) => { const list = m.events[k] || []; return list.length ? `<div class="ev">${word}<span>${list.map(r => h(name(r.id)) + (r.value > 1 ? ' ' + r.value : '')).join(', ')}</span></div>` : ''; }).join('');
-    return top + `<div class="pad">${group}${side(home)}${side(away)}${key}${bonus}${what ? `<div class="tile"><div class="ct">In the match</div>${what}</div>` : ''}${!m.players.length ? lost('unavailable') : ''}</div>`;
+    // What happened, each side on its own half with the kind of event between them.
+    const by = (list, t) => list.filter(r => (c.el[r.id] || {}).team === t).map(r => `<span>${h(name(r.id))}${r.value > 1 ? ` <i>×${r.value}</i>` : ''}</span>`).join('');
+    const what = EVENT.map(([k, word]) => { const list = m.events[k] || []; return list.length ? `<div class="ev2"><div>${by(list, f.team_h)}</div><b>${word}</b><div>${by(list, f.team_a)}</div></div>` : ''; }).join('');
+    return top + `<div class="pad">${board}${group}${side(home)}${side(away)}${key}${bonus}${what ? `<div class="tile"><div class="ct">In the match</div>${what}</div>` : ''}${!m.players.length ? lost('unavailable') : ''}</div>`;
   };
 
   // ---- League ----------------------------------------------------------------
