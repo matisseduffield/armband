@@ -31,7 +31,7 @@
     for (const f of games) { const day = f.kickoff_time ? parts(f.kickoff_time).day : 'To be set'; if (!days.length || days[days.length - 1][0] !== day) days.push([day, []]); days[days.length - 1][1].push(f); }
     const row = f => A.fixture(c, f);
     return head('Fixtures', { back }) + `<div class="pad">${views('week')}<div class="wk">${link(all[at - 1], '‹')}<b>Gameweek ${gw}</b>${link(all[at + 1], '›')}</div>`
-      + (days.map(([day, list]) => `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') + '</div>';
+      + (days.map(([day, list]) => `<div class="tile slim"><div class="dy">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') + '</div>';
   };
   async function run() {
     const c = await core(), s = c.season, from = (s.next || s.current || { id: 1 }).id, gws = [];
