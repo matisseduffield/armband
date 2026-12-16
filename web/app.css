@@ -31,8 +31,8 @@ button, input { font: inherit; color: inherit; background: none; border: 0; outl
 button { cursor: pointer; }
 svg text { font-family: inherit; font-variant-numeric: tabular-nums; }
 
-#view { max-width: 520px; margin: 0 auto; min-height: 100%; padding: calc(env(safe-area-inset-top, 0px) + 6px) 0 calc(env(safe-area-inset-bottom, 0px) + 92px); }
-#tabs { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bar); border-top: 1px solid var(--line); display: flex; justify-content: center; padding: 9px 10px calc(env(safe-area-inset-bottom, 0px) + 10px); z-index: 5; }
+#view { max-width: 520px; margin: 0 auto; min-height: 100%; padding: calc(var(--sat, env(safe-area-inset-top, 0px)) + 6px) 0 calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 92px); }
+#tabs { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bar); border-top: 1px solid var(--line); display: flex; justify-content: center; padding: 9px 10px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); z-index: 5; }
 #tabs[hidden] { display: none; }
 #tabs a { flex: 1; max-width: 104px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 650; color: var(--faint); text-decoration: none; }
 #tabs a.on { color: var(--ink); }

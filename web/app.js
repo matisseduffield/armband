@@ -177,7 +177,22 @@
   const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', manager: 'league' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
-  let turn = 0, shown = '';
+  // trail: the screens opened one from another, so Back knows whether there is
+  // one to return to. Switching tab starts it again.
+  let turn = 0, shown = '', trail = [];
+  function walked() {
+    const here = location.hash || '#/home';
+    if (trail[trail.length - 2] === here) trail.pop(); else if (trail[trail.length - 1] !== here) trail.push(here);
+  }
+  // Back, from the page's own link or the phone's button. Says whether it went anywhere.
+  function goBack() {
+    const r = where();
+    if (trail.length > 1) { history.back(); return true; }
+    if (r.name === 'home' || (r.name === 'setup' && !S.entry)) return false;
+    trail = []; location.replace('#/' + (r.arg.length || !TABS.some(t => t[0] === r.name) ? UNDER[r.name] || 'home' : 'home'));
+    return true;
+  }
+  window.armbandBack = goBack;
   async function draw() {
     const my = ++turn, r = where(), fresh = location.hash !== shown;
     if (!S.entry && r.name !== 'setup') { location.replace('#/setup'); return; }
@@ -192,9 +207,10 @@
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup';
-    tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
+    tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
     if (fresh) { scrollTo(0, 0); shown = location.hash; }
     tick();
+    if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
   }
   // A fresh copy landed behind the screen: draw once more, however many landed together.
   let pending = 0;
@@ -213,7 +229,7 @@
   setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'manager'].includes(where().name)) draw(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) draw(); });
 
-  addEventListener('hashchange', draw);
+  addEventListener('hashchange', () => { walked(); draw(); });
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
@@ -223,11 +239,13 @@
   document.addEventListener('input', e => { const fn = e.target.dataset && typed[e.target.dataset.input]; if (fn) fn(e.target); });
   document.addEventListener('change', e => { const fn = e.target.dataset && typed[e.target.dataset.input + '!']; if (fn) fn(e.target); });
   acts.retry = () => { draw(); };
-  // "Back" goes back where you came from when there is somewhere; otherwise it follows its link.
-  acts.back = () => { if (shown && history.length > 1) { history.back(); return false; } return true; };
+  // "Back" returns to the screen you came from, or to the one above this when it was opened directly.
+  acts.back = () => { goBack(); };
+  // A tab replaces the screen instead of stacking on it, so Back from a tab leaves the trail short.
+  acts.tab = el => { trail = []; location.replace(el.getAttribute('href')); };
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
   window.App = { S, save, ui, get, pull, core, gameweek, everyone, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
-  window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); draw(); });
+  window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
 })();

@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Armband</string>
+    <string name="widget_countdown_name">Deadline</string>
+    <string name="widget_table_name">League</string>
+    <string name="widget_wide_name">Deadline and league</string>
+    <string name="widget_countdown">Time left until the next deadline</string>
+    <string name="widget_table">Where you stand among your rivals</string>
+    <string name="widget_wide">The next deadline beside your league</string>
+</resources>

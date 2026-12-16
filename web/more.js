@@ -141,10 +141,20 @@
       + `<div class="tile slim"><a class="lr tall" href="#/setup">${h(S.me ? S.me.team : 'Your team')}<span>ID ${S.entry}</span></a><a class="lr tall" href="#/setup/league">${h(S.league ? S.league.name : 'League')}<span>Change</span></a></div>`
       + `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Names on charts</div>${people}<a class="lr tall" href="#/setup/rivals">Who to track<span>${S.tracked.length} of 7</span></a></div>`
       + `<div class="tile slim"><label class="lr tall">Time zone<select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`
+      + (A.native && A.native.inApp ? `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Deadline reminders</div>${[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="pick${(S.remind || {})[k] ? ' on' : ''}" data-act="remind" data-k="${k}"><span>${word}</span><i class="box"></i></button>`).join('')}${A.native.allowed === false && ((S.remind || {}).day || (S.remind || {}).hours) ? '<button class="lr tall" data-act="notify-settings" style="width:100%;color:var(--warn)">Notifications are off for Armband<span>Turn on</span></button>' : ''}</div>` : '')
       + `<div class="seg">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
       + `<p class="note">Armband is unofficial and has no connection to the Premier League or Fantasy Premier League. It reads only what FPL shows publicly, and can’t change your team.</p></div>`;
   };
   typed['nick!'] = el => { const v = el.value.trim(); if (v) S.nick[el.dataset.id] = v; else delete S.nick[el.dataset.id]; A.save(); A.draw(); };
   typed['tz!'] = el => { S.tz = el.value; A.save(); A.draw(); };
+  // Switching a reminder on asks the phone for leave to send notifications, the first time.
+  acts.remind = el => {
+    const want = S.remind = S.remind || {};
+    want[el.dataset.k] = !want[el.dataset.k];
+    A.save();
+    if (want[el.dataset.k]) A.native.tell({ type: 'askNotifications' });
+    A.native.remind(); A.draw();
+  };
+  acts['notify-settings'] = () => A.native.tell({ type: 'openSettings' });
   acts.theme = el => { S.theme = el.dataset.v; A.save(); A.theme(); A.draw(); };
 })();

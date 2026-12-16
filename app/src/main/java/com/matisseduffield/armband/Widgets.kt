@@ -1,0 +1,240 @@
+package com.matisseduffield.armband
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.view.View
+import android.widget.RemoteViews
+import org.json.JSONObject
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * The home screen widgets: the time left until the next deadline, and where you
+ * stand among the managers you track. The page works both out (web/native.js)
+ * and sends them whenever it has fresh figures; they are kept here as sent.
+ *
+ * The page sends every deadline left in the season, so the countdown moves on
+ * to the next gameweek by itself. The league rows are as they stood when the
+ * app was last open.
+ *
+ *   { deadlines: [{ gw, at }], zone, gw, state: "live" | "final" | "",
+ *     rows: [{ name, total, gw, me }] }      rows are in order, first place first
+ */
+object Widgets {
+    private const val PREFS = "widget"
+    private const val KEY = "state"
+    const val TICK = "com.matisseduffield.armband.WIDGET_TICK"
+    private const val ROUTE = "route"
+    private const val DAY = 86_400_000L
+    private const val HOUR = 3_600_000L
+    private const val ROWS = 4
+
+    enum class Kind(val layout: Int, val provider: Class<out AppWidgetProvider>, val countdown: Boolean, val table: Boolean, val route: String) {
+        COUNTDOWN(R.layout.widget_countdown, CountdownWidget::class.java, true, false, "team"),
+        TABLE(R.layout.widget_table, TableWidget::class.java, false, true, "live"),
+        WIDE(R.layout.widget_wide, WideWidget::class.java, true, true, "live"),
+    }
+
+    /** What the page sent: kept, and every widget drawn again if it changed. */
+    fun save(context: Context, msg: JSONObject) {
+        msg.remove("type")
+        val text = msg.toString()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY, null) == text) return
+        prefs.edit().putString(KEY, text).apply()
+        refresh(context)
+    }
+
+    fun refresh(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        for (kind in Kind.entries) {
+            val ids = manager.getAppWidgetIds(ComponentName(context, kind.provider))
+            if (ids.isNotEmpty()) draw(context, manager, ids, kind)
+        }
+    }
+
+    fun draw(context: Context, manager: AppWidgetManager, ids: IntArray, kind: Kind) {
+        val saved = runCatching {
+            JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: "")
+        }.getOrNull()
+        val now = System.currentTimeMillis()
+        manager.updateAppWidget(ids, views(context, saved, now, kind))
+        if (kind.countdown) nextTick(context, saved, now)
+    }
+
+    /** The deadline still ahead at [now], as (gameweek, time), or null when the page has sent none. */
+    private fun deadline(saved: JSONObject?, now: Long): Pair<Int, Long>? {
+        val list = saved?.optJSONArray("deadlines") ?: return null
+        for (i in 0 until list.length()) {
+            val d = list.optJSONObject(i) ?: continue
+            if (d.optLong("at") > now) return d.optInt("gw") to d.optLong("at")
+        }
+        return null
+    }
+
+    /** A widget's face at [now], from what the page last sent ([saved], or null before it has). */
+    fun views(context: Context, saved: JSONObject?, now: Long, kind: Kind): RemoteViews {
+        val views = RemoteViews(context.packageName, kind.layout)
+        val said = mutableListOf<String>()
+        if (kind.countdown) said += countdown(context, views, saved, now)
+        if (kind.table) said += table(context, views, saved, wide = kind == Kind.WIDE)
+        views.setContentDescription(android.R.id.background, said.joinToString(". "))
+        views.setOnClickPendingIntent(android.R.id.background, open(context, kind.route))
+        return views
+    }
+
+    // "3d 11h" while more than a day is left; inside the last day a clock that
+    // runs down by itself to the second, so it is right without being redrawn.
+    private fun countdown(context: Context, views: RemoteViews, saved: JSONObject?, now: Long): String {
+        val next = deadline(saved, now)
+        if (next == null) {
+            views.setTextViewText(R.id.cdTitle, "Next deadline")
+            views.setTextViewText(R.id.cdCount, "–")
+            views.setTextViewText(R.id.cdWhen, if (saved == null) "Open Armband to set up" else "Open Armband")
+            views.setViewVisibility(R.id.cdCount, View.VISIBLE)
+            views.setViewVisibility(R.id.cdClock, View.GONE)
+            return "No deadline yet"
+        }
+        val (gw, at) = next
+        val left = at - now
+        val zone = runCatching { ZoneId.of(saved?.optString("zone").orEmpty()) }.getOrDefault(ZoneId.systemDefault())
+        val whenText = DateTimeFormatter.ofPattern("EEE h:mm", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)) +
+            " " + DateTimeFormatter.ofPattern("a", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)).lowercase(Locale.ENGLISH)
+        views.setTextViewText(R.id.cdTitle, "Gameweek $gw")
+        views.setTextViewText(R.id.cdWhen, whenText)
+        if (left > DAY) {
+            val muted = context.getColor(R.color.widget_muted)
+            val text = SpannableStringBuilder()
+            for ((n, unit) in listOf(left / DAY to "d", left % DAY / HOUR to "h")) {
+                if (text.isNotEmpty()) text.append(" ")
+                text.append(n.toString())
+                val from = text.length
+                text.append(unit)
+                text.setSpan(RelativeSizeSpan(0.58f), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text.setSpan(ForegroundColorSpan(muted), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            views.setTextViewText(R.id.cdCount, text)
+            views.setViewVisibility(R.id.cdCount, View.VISIBLE)
+            views.setViewVisibility(R.id.cdClock, View.GONE)
+        } else {
+            views.setChronometer(R.id.cdClock, SystemClock.elapsedRealtime() + left, null, true)
+            views.setChronometerCountDown(R.id.cdClock, true)
+            views.setViewVisibility(R.id.cdClock, View.VISIBLE)
+            views.setViewVisibility(R.id.cdCount, View.GONE)
+        }
+        return "Gameweek $gw deadline $whenText"
+    }
+
+    private class Row(val place: Int, val name: String, val total: Int, val gw: Int, val me: Boolean)
+
+    // Four rows: everyone when that is all there are, otherwise the four around you.
+    private fun table(context: Context, views: RemoteViews, saved: JSONObject?, wide: Boolean): String {
+        val list = saved?.optJSONArray("rows")
+        val rows = (0 until (list?.length() ?: 0)).mapNotNull { i ->
+            val r = list?.optJSONObject(i) ?: return@mapNotNull null
+            Row(i + 1, r.optString("name"), r.optInt("total"), r.optInt("gw"), r.optBoolean("me"))
+        }
+        val live = saved?.optString("state") == "live"
+        val gw = saved?.optInt("gw") ?: 0
+        views.setTextViewText(R.id.tbTitle, if (gw > 0) "GW$gw" else "League")
+        views.setTextViewText(R.id.tbState, when (saved?.optString("state")) { "live" -> "Live"; "final" -> "Final"; else -> "" })
+        views.setTextColor(R.id.tbState, context.getColor(if (live) R.color.widget_live else R.color.widget_muted))
+        views.setViewVisibility(R.id.tbEmpty, if (rows.isEmpty()) View.VISIBLE else View.GONE)
+
+        val mine = rows.indexOfFirst { it.me }.coerceAtLeast(0)
+        val from = if (rows.size <= ROWS) 0 else (mine - 2).coerceIn(0, rows.size - ROWS)
+        val number = NumberFormat.getIntegerInstance(Locale.ENGLISH)
+        for (slot in 0 until ROWS) {
+            val row = rows.getOrNull(from + slot)
+            views.setViewVisibility(ROW[slot], if (row == null) View.INVISIBLE else View.VISIBLE)
+            if (row == null) continue
+            views.setTextViewText(RANK[slot], row.place.toString())
+            views.setTextViewText(NAME[slot], row.name)
+            views.setTextViewText(TOTAL[slot], number.format(row.total))
+            views.setInt(ROW[slot], "setBackgroundResource", if (row.me) R.drawable.widget_row_me else 0)
+            if (wide) {
+                views.setTextViewText(GW[slot], row.gw.toString())
+                views.setTextColor(GW[slot], context.getColor(if (live) R.color.widget_live else R.color.widget_muted))
+            }
+        }
+        return rows.drop(from).take(ROWS).joinToString(", ") { "${it.place} ${it.name} ${it.total}" }
+    }
+
+    private fun open(context: Context, route: String): PendingIntent {
+        // A different address for each screen, so each has a PendingIntent of its own.
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction(ROUTE).setData(Uri.parse("armband-widget://open/$route")).putExtra(ROUTE, route)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** The screen a widget's tap asked for, or null. */
+    fun routeIn(intent: Intent?): String? {
+        if (intent?.action != ROUTE) return null
+        val route = intent.getStringExtra(ROUTE)
+        intent.action = Intent.ACTION_MAIN
+        intent.removeExtra(ROUTE)
+        return route
+    }
+
+    // The countdown is drawn again when its words change: on the hour while days
+    // are left, when the last day starts (the running clock takes over), and
+    // when the deadline passes (the next gameweek's takes its place).
+    private fun nextTick(context: Context, saved: JSONObject?, now: Long) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        val pending = PendingIntent.getBroadcast(
+            context, 0,
+            Intent(context, CountdownWidget::class.java).setAction(TICK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val at = deadline(saved, now)?.second
+        if (at == null) { alarms.cancel(pending); return }
+        val left = at - now
+        val wait = if (left > DAY) (left - DAY).coerceAtMost(left % HOUR) else left
+        alarms.setWindow(AlarmManager.RTC, now + wait + 1_000, 60_000, pending)
+    }
+
+    private val ROW = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3)
+    private val RANK = intArrayOf(R.id.rank0, R.id.rank1, R.id.rank2, R.id.rank3)
+    private val NAME = intArrayOf(R.id.name0, R.id.name1, R.id.name2, R.id.name3)
+    private val TOTAL = intArrayOf(R.id.total0, R.id.total1, R.id.total2, R.id.total3)
+    private val GW = intArrayOf(R.id.gw0, R.id.gw1, R.id.gw2, R.id.gw3)
+}
+
+/** The small deadline widget, 2 by 2. It also hears the countdown's alarm and a change of time or zone, and redraws all three. */
+class CountdownWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
+        Widgets.draw(context, manager, ids, Widgets.Kind.COUNTDOWN)
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Widgets.TICK || intent.action == Intent.ACTION_TIME_CHANGED ||
+            intent.action == Intent.ACTION_TIMEZONE_CHANGED
+        ) Widgets.refresh(context) else super.onReceive(context, intent)
+    }
+}
+
+/** The small league widget, 2 by 2. */
+class TableWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
+        Widgets.draw(context, manager, ids, Widgets.Kind.TABLE)
+}
+
+/** The wide widget, 4 by 2: the deadline beside the league. */
+class WideWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
+        Widgets.draw(context, manager, ids, Widgets.Kind.WIDE)
+}
