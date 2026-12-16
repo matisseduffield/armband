@@ -18,8 +18,9 @@ enum WidgetShots {
         for (name, state) in cases {
             for dark in [false, true] {
                 save(CountdownFace(state: state, date: date), wide: false, dark: dark, to: docs.appendingPathComponent("widget-\(name)-countdown-\(dark ? "dark" : "light").png"))
-                save(TableFace(state: state, wide: false), wide: false, dark: dark, to: docs.appendingPathComponent("widget-\(name)-table-\(dark ? "dark" : "light").png"))
-                save(WideFace(state: state, date: date), wide: true, dark: dark, to: docs.appendingPathComponent("widget-\(name)-wide-\(dark ? "dark" : "light").png"))
+                save(WeekFace(state: state), wide: false, dark: dark, to: docs.appendingPathComponent("widget-\(name)-week-\(dark ? "dark" : "light").png"))
+                save(RaceFace(state: state), wide: false, dark: dark, to: docs.appendingPathComponent("widget-\(name)-race-\(dark ? "dark" : "light").png"))
+                save(DuelFace(state: state), wide: true, dark: dark, to: docs.appendingPathComponent("widget-\(name)-duel-\(dark ? "dark" : "light").png"))
                 saveLock(LockFace(state: state, date: date, inline: false), dark: dark, to: docs.appendingPathComponent("widget-\(name)-lock-\(dark ? "dark" : "light").png"))
             }
         }

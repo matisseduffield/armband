@@ -1,8 +1,8 @@
 import SwiftUI
 import WidgetKit
 
-/// The home screen widgets' faces: the time to the next deadline, the tracked table,
-/// and both side by side. The widgets (ios/Widget) show them; a debug build of the
+/// The home screen widgets' faces: the time to the next deadline, your week, the
+/// group race, and head to head. The widgets (ios/Widget) show them; a debug build of the
 /// app can also draw them to pictures to look at. The same look as the Android
 /// widgets (app/src/main/res/layout/widget_*.xml).
 struct WidgetColors {
@@ -93,14 +93,17 @@ struct CountdownFace: View {
     }
 }
 
-/// Four managers around you: place, name, total, and on the wide widget this gameweek's points.
-struct TableFace: View {
-    let state: WidgetState?
-    let wide: Bool
-    @Environment(\.colorScheme) private var scheme
+/// A manager's colour from the page's #RRGGBB, or the app's green.
+extension WidgetColors {
+    func person(_ hex: String?) -> Color {
+        guard let hex, hex.hasPrefix("#"), let v = UInt32(hex.dropFirst(), radix: 16) else { return live }
+        return Color(hex: v)
+    }
+    var down: Color { dark ? Color(hex: 0xF08476) : Color(hex: 0xB8402F) }
+    var upWash: Color { dark ? Color(hex: 0x1E3A29) : Color(hex: 0xDDF2E5) }
+    var downWash: Color { dark ? Color(hex: 0x3D2624) : Color(hex: 0xF6E1DD) }
 
-    private var colors: WidgetColors { WidgetColors(dark: scheme == .dark) }
-    private static let number: NumberFormatter = {
+    static let number: NumberFormatter = {
         let f = NumberFormatter()
         f.numberStyle = .decimal
         // 1,012: a comma between the thousands, whatever the phone's region.
@@ -108,29 +111,100 @@ struct TableFace: View {
         f.usesGroupingSeparator = true
         return f
     }()
+    static func total(_ n: Int) -> String { number.string(from: NSNumber(value: n)) ?? "\(n)" }
+}
+
+/// The small heading every face starts with: the shirt, a title, and on the right "● Live" or "Final".
+struct Heading: View {
+    let title: String
+    let state: WidgetState?
+    let colors: WidgetColors
+
+    var body: some View {
+        let live = state?.state == "live"
+        HStack(spacing: 6) {
+            Mark(colors: colors)
+            Text(title).truncationMode(.tail)
+            Spacer(minLength: 4)
+            Text(live ? "● Live" : state?.state == "final" ? "Final" : "").foregroundStyle(live ? colors.live : colors.muted)
+                .layoutPriority(1)
+        }
+        .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
+        .lineLimit(1)
+    }
+}
+
+/// A small pill: "▲ 1" green, "▼ 2" red.
+struct MovePill: View {
+    let by: Int
+    let colors: WidgetColors
+
+    var body: some View {
+        if by != 0 {
+            Text((by > 0 ? "▲ " : "▼ ") + "\(abs(by))")
+                .font(.system(size: 12, weight: .bold)).monospacedDigit()
+                .foregroundStyle(by > 0 ? colors.live : colors.down)
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(by > 0 ? colors.upWash : colors.downWash, in: Capsule())
+        }
+    }
+}
+
+/// My week: this gameweek's points large, your place in the group, and how it moved.
+struct WeekFace: View {
+    let state: WidgetState?
+    @Environment(\.colorScheme) private var scheme
+
+    private var colors: WidgetColors { WidgetColors(dark: scheme == .dark) }
+
+    var body: some View {
+        let gw = state?.gw ?? 0
+        VStack(alignment: .leading, spacing: 0) {
+            Heading(title: gw > 0 ? "GW\(gw)" : "My week", state: state, colors: colors)
+            Spacer(minLength: 2)
+            if let me = state?.me {
+                Text("\(me.gw)").font(.system(size: 52, weight: .heavy)).monospacedDigit().kerning(-1.5)
+                    .foregroundStyle(colors.ink)
+                Text("points").font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
+                Spacer(minLength: 4)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(LiveScore.ordinal(me.place)).font(.system(size: 17, weight: .heavy)).foregroundStyle(colors.ink)
+                    Text("of \(me.of)").font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
+                    Spacer(minLength: 2)
+                    MovePill(by: me.move, colors: colors)
+                }
+            } else {
+                Text("–").font(.system(size: 52, weight: .heavy)).foregroundStyle(colors.ink)
+                Text("Open Sidekick").font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
+                Spacer(minLength: 0)
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Group race: five managers with their colour, the first five or the five around you.
+struct RaceFace: View {
+    let state: WidgetState?
+    @Environment(\.colorScheme) private var scheme
+
+    private var colors: WidgetColors { WidgetColors(dark: scheme == .dark) }
 
     var body: some View {
         let rows = state?.shown ?? []
-        let live = state?.state == "live"
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Mark(colors: colors).padding(.trailing, 6)
-                Text((state?.gw ?? 0) > 0 ? "GW\(state?.gw ?? 0)" : "League")
-                Spacer(minLength: 4)
-                Text(live ? "● Live" : state?.state == "final" ? "Final" : "").foregroundStyle(live ? colors.live : colors.muted)
-            }
-            .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
-            .padding(.horizontal, 6).padding(.bottom, 4)
+            Heading(title: (state?.league).flatMap { $0.isEmpty ? nil : $0 } ?? "Your group", state: nil, colors: colors)
+                .padding(.bottom, 4)
             if rows.isEmpty {
-                // On the wide widget the countdown beside it already says to open the app.
-                Text(wide ? "" : state == nil ? "Open Sidekick to set up" : "Open Sidekick")
+                Text(state == nil ? "Open Sidekick to set up" : "Open Sidekick")
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    .multilineTextAlignment(.center).lineLimit(2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ForEach(0..<4, id: \.self) { i in
-                    if i < rows.count { line(rows[i].place, rows[i].row, live: live) } else { Color.clear.frame(maxHeight: .infinity) }
+                ForEach(0..<5, id: \.self) { i in
+                    if i < rows.count { line(rows[i].place, rows[i].row) } else { Color.clear.frame(maxHeight: .infinity) }
                 }
             }
         }
@@ -138,43 +212,85 @@ struct TableFace: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func line(_ place: Int, _ row: WidgetState.Row, live: Bool) -> some View {
+    private func line(_ place: Int, _ row: WidgetState.Row) -> some View {
         HStack(spacing: 0) {
-            Text("\(place)").font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
-                .frame(width: 18, alignment: .leading)
-            Text(row.name).font(.system(size: 14, weight: .medium)).foregroundStyle(colors.ink)
+            Text("\(place)").font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(colors.muted)
+                .frame(width: 14, alignment: .leading)
+            Circle().fill(colors.person(row.color)).frame(width: 7, height: 7).padding(.trailing, 6)
+            Text(row.name).font(.system(size: 13.5, weight: row.me ? .bold : .medium))
+                .foregroundStyle(row.me ? colors.live : colors.ink)
                 .truncationMode(.tail)
             Spacer(minLength: 4)
-            Text(TableFace.number.string(from: NSNumber(value: row.total)) ?? "\(row.total)")
-                .font(.system(size: 14, weight: .heavy)).monospacedDigit().foregroundStyle(colors.ink)
+            Text(WidgetColors.total(row.total))
+                .font(.system(size: 13.5, weight: .heavy)).monospacedDigit().foregroundStyle(colors.ink)
                 .layoutPriority(1)
-            if wide {
-                Text("\(row.gw)").font(.system(size: 13, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(colors.live)
-                    .frame(width: 34, alignment: .trailing)
-                    .layoutPriority(1)
-            }
         }
-        .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(row.me ? colors.row : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(place), \(row.name), \(row.total) points")
     }
 }
 
-/// The countdown and the table side by side, with a hairline between.
-struct WideFace: View {
+/// Head to head: you against the rival nearest you in the table, this week's points
+/// large, the gap in the table between, and a bar of the week's points.
+struct DuelFace: View {
     let state: WidgetState?
-    let date: Date
     @Environment(\.colorScheme) private var scheme
 
+    private var colors: WidgetColors { WidgetColors(dark: scheme == .dark) }
+
     var body: some View {
-        HStack(spacing: 0) {
-            CountdownFace(state: state, date: date).frame(width: 118)
-            Rectangle().fill(WidgetColors(dark: scheme == .dark).line).frame(width: 1).padding(.horizontal, 10)
-            TableFace(state: state, wide: true)
+        let me = state?.me, rival = me?.rival
+        let gap = (me?.total ?? 0) - (rival?.total ?? 0)
+        let mine = me?.gw ?? 0, theirs = rival?.gw ?? 0
+        let gw = state?.gw ?? 0
+        let live = state?.state == "live"
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                side(name: "You", color: state?.myColor, points: me.map { "\($0.gw)" } ?? "–", leading: true)
+                VStack(spacing: 5) {
+                    if rival != nil {
+                        Text(gap > 0 ? "\(gap) ahead" : gap < 0 ? "\(-gap) behind" : "Level")
+                            .font(.system(size: 13, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(gap > 0 ? colors.live : gap < 0 ? colors.down : colors.muted)
+                            .padding(.horizontal, 10).padding(.vertical, 3)
+                            .background(gap > 0 ? colors.upWash : gap < 0 ? colors.downWash : colors.row, in: Capsule())
+                    } else {
+                        Text("Open Sidekick").font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
+                    }
+                    Text([gw > 0 ? "GW\(gw)" : "", live ? "Live" : state?.state == "final" ? "Final" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(live ? colors.live : colors.muted)
+                }
+                .frame(maxWidth: .infinity)
+                side(name: rival?.name ?? "Rival", color: rival?.color, points: rival.map { "\($0.gw)" } ?? "–", leading: false)
+            }
+            .frame(maxHeight: .infinity)
+            // This week's points, yours from the left in your colour, theirs from the right.
+            GeometryReader { box in
+                let share = mine + theirs == 0 ? 0.5 : Double(mine) / Double(mine + theirs)
+                HStack(spacing: 3) {
+                    Capsule().fill(colors.person(state?.myColor)).frame(width: max(4, (box.size.width - 3) * share))
+                    Capsule().fill(rival == nil ? colors.row : colors.person(rival?.color))
+                }
+            }
+            .frame(height: 6)
         }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func side(name: String, color: String?, points: String, leading: Bool) -> some View {
+        VStack(alignment: leading ? .leading : .trailing, spacing: 0) {
+            HStack(spacing: 5) {
+                if leading { Circle().fill(colors.person(color)).frame(width: 7, height: 7) }
+                Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted).truncationMode(.tail)
+                if !leading { Circle().fill(colors.person(color)).frame(width: 7, height: 7) }
+            }
+            Text(points).font(.system(size: 40, weight: .heavy)).monospacedDigit().kerning(-1)
+                .foregroundStyle(colors.ink)
+        }
+        .frame(width: 100, alignment: leading ? .leading : .trailing)
     }
 }
 

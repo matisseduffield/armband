@@ -1,8 +1,8 @@
 import SwiftUI
 import WidgetKit
 
-/// The home screen widgets: the time left until the next deadline, where you stand
-/// among the managers you track, and a wide one with both (ios/Shared/WidgetViews.swift).
+/// The home screen widgets: the time left until the next deadline, your week, the
+/// group race, and head to head with your nearest rival (ios/Shared/WidgetViews.swift).
 /// The app keeps what the page last worked out (ios/Shared/WidgetState.swift) and asks
 /// for a redraw when it changes. The countdown also draws itself again whenever its
 /// words change.
@@ -10,6 +10,7 @@ import WidgetKit
 struct SidekickWidgets: WidgetBundle {
     var body: some Widget {
         CountdownWidget()
+        WeekWidget()
         TableWidget()
         WideWidget()
         LockWidget()
@@ -130,24 +131,35 @@ struct CountdownWidget: Widget {
     }
 }
 
+struct WeekWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "week", provider: Provider(ticks: false)) { entry in
+            Card(screen: "live") { WeekFace(state: entry.state) }
+        }
+        .configurationDisplayName("My week")
+        .description("Your points this gameweek and your place in the group.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
 struct TableWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "table", provider: Provider(ticks: false)) { entry in
-            Card(screen: "live") { TableFace(state: entry.state, wide: false) }
+            Card(screen: "league") { RaceFace(state: entry.state) }
         }
-        .configurationDisplayName("League")
-        .description("Where you stand among the managers you track.")
+        .configurationDisplayName("Group race")
+        .description("The top of your group, or the places around you.")
         .supportedFamilies([.systemSmall])
     }
 }
 
 struct WideWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "wide", provider: Provider(ticks: true)) { entry in
-            Card(screen: "live") { WideFace(state: entry.state, date: entry.date) }
+        StaticConfiguration(kind: "wide", provider: Provider(ticks: false)) { entry in
+            Card(screen: "live") { DuelFace(state: entry.state) }
         }
-        .configurationDisplayName("Deadline and league")
-        .description("The next deadline beside your league.")
+        .configurationDisplayName("Head to head")
+        .description("You against your nearest rival this gameweek.")
         .supportedFamilies([.systemMedium])
     }
 }
