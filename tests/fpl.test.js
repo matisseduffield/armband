@@ -108,6 +108,19 @@ test('entry id from a number or a team link', () => {
   assert.equal(FPL.entryId('https://fantasy.premierleague.com/entry/123456/event/15'), 123456);
   assert.equal(FPL.entryId('hello'), null);
 });
+test('an invite link carries the league and the group, and reads back from a pasted link', () => {
+  const end = FPL.invite(314, [11, 22, 33]);
+  assert.equal(end, '#/join/314/11.22.33');
+  assert.deepStrictEqual(FPL.inviteFrom('Join us: https://sidekick.teloone.au/' + end + ' see you there'), { league: 314, ids: [11, 22, 33] });
+  assert.deepStrictEqual(FPL.inviteFrom('#/join/314/11.11.22'), { league: 314, ids: [11, 22] }, 'a team named twice counts once');
+  assert.equal(FPL.inviteFrom('#/join/314/1.2.3.4.5.6.7.8.9'), null, 'more than eight teams is not an invite');
+  assert.equal(FPL.inviteFrom('https://fantasy.premierleague.com/entry/123456/event/15'), null);
+  assert.equal(FPL.inviteFrom('#/join/314/'), null);
+});
+test('places within a group: most points first, level totals share a place', () => {
+  assert.deepStrictEqual(FPL.places([['a', 90], ['b', 100], ['c', 90], ['d', 80]]), { b: 1, a: 2, c: 2, d: 4 });
+  assert.deepStrictEqual(FPL.places([]), {});
+});
 test('short numbers and ordinals', () => {
   assert.equal(FPL.short(412345), '412k'); assert.equal(FPL.short(1234567), '1.2m'); assert.equal(FPL.short(987), '987');
   assert.deepStrictEqual([1, 2, 3, 4, 11, 12, 13, 21, 22].map(FPL.ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);

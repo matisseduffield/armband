@@ -139,7 +139,7 @@
     const people = A.everyone().map(id => { const p = id === S.entry ? S.me : S.people[id]; return `<label class="lr tall"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><span>${h(p ? p.player : '')}</span></label>`; }).join('');
     return head('Settings', { back }) + `<div class="pad">`
       + `<div class="tile slim"><a class="lr tall" href="#/setup">${h(S.me ? S.me.team : 'Your team')}<span>ID ${S.entry}</span></a><a class="lr tall" href="#/setup/league">${h(S.league ? S.league.name : 'League')}<span>Change</span></a></div>`
-      + `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Names on charts</div>${people}<a class="lr tall" href="#/setup/rivals">Who to track<span>${S.tracked.length} of 7</span></a></div>`
+      + `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Names on charts</div>${people}<a class="lr tall" href="#/setup/rivals">Who to track<span>${S.tracked.length} of 7</span></a>${S.league && S.tracked.length ? `<button class="lr tall" data-act="invite" style="width:100%">Invite your group<span>${ui.invited || 'Send link'}</span></button>` : ''}</div>`
       + `<div class="tile slim"><label class="lr tall">Time zone<select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`
       + (A.native && A.native.inApp ? `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Deadline reminders</div>${[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="pick${(S.remind || {})[k] ? ' on' : ''}" data-act="remind" data-k="${k}"><span>${word}</span><i class="box"></i></button>`).join('')}${A.native.allowed === false && ((S.remind || {}).day || (S.remind || {}).hours) ? '<button class="lr tall" data-act="notify-settings" style="width:100%;color:var(--warn)">Notifications are off for Sidekick<span>Turn on</span></button>' : ''}</div>` : '')
       + `<div class="seg">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
@@ -154,6 +154,17 @@
     A.save();
     if (want[el.dataset.k]) A.native.tell({ type: 'askNotifications' });
     A.native.remind(); A.draw();
+  };
+  // The link that sets a friend up with this league and this group: the phone's
+  // share sheet in the app; in a browser its own, or the link is copied.
+  acts.invite = async () => {
+    const url = 'https://sidekick.teloone.au/' + FPL.invite(S.league.id, A.everyone());
+    const text = 'Join our group on Fantasy Sidekick: ' + url;
+    if (A.native && A.native.inApp) return A.native.tell({ type: 'share', title: 'Fantasy Sidekick', text });
+    try {
+      if (navigator.share) await navigator.share({ title: 'Fantasy Sidekick', text });
+      else { await navigator.clipboard.writeText(url); ui.invited = 'Link copied'; A.draw(); }
+    } catch { /* they closed the sheet, or the browser won't copy: nothing was sent */ }
   };
   acts['notify-settings'] = () => A.native.tell({ type: 'openSettings' });
   acts.theme = el => { S.theme = el.dataset.v; A.save(); A.theme(); A.draw(); };

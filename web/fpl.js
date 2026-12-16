@@ -307,5 +307,22 @@
     return m ? Number(m[1]) : null;
   }
 
-  return { RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, entryId, byId };
+  // An invite: the league and the group's team IDs as the end of a link,
+  // "#/join/314/11.22.33", and read back from wherever it was pasted. At most
+  // eight teams: a group is one manager and up to seven rivals.
+  const invite = (league, ids) => `#/join/${league}/${ids.join('.')}`;
+  function inviteFrom(text) {
+    const m = String(text || '').match(/#\/join\/(\d{1,9})\/(\d{1,9}(?:\.\d{1,9}){0,7})(?![\d.])/);
+    return m ? { league: Number(m[1]), ids: [...new Set(m[2].split('.').map(Number))] } : null;
+  }
+
+  // Places within a group, from [[id, total]]: most points first, and level
+  // totals share a place (100, 90, 90, 80 is 1st, 2nd, 2nd, 4th).
+  function places(totals) {
+    const out = {}, sorted = totals.slice().sort((a, b) => b[1] - a[1]);
+    sorted.forEach(([id, total], i) => { out[id] = i && sorted[i - 1][1] === total ? out[sorted[i - 1][0]] : i + 1; });
+    return out;
+  }
+
+  return { invite, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, entryId, byId };
 });

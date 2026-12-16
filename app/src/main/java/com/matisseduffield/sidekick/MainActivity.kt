@@ -229,6 +229,14 @@ class MainActivity : ComponentActivity() {
             }
             "notify" -> Reminders.replace(this, msg.optJSONArray("items") ?: JSONArray())
             "widget" -> Widgets.save(this, msg)
+            // The invite link, to whichever app they pick.
+            "share" -> runCatching {
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, msg.optString("title"))
+                    .putExtra(Intent.EXTRA_TEXT, msg.optString("text").take(600))
+                startActivity(Intent.createChooser(send, null))
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 // Sidekick inside its phone app. The Android and iPhone apps are thin shells
 // around this page; here the page tells the shell what it needs done natively:
-// the bar colours, Back, the home screen widgets and the deadline reminders.
+// the bar colours, Back, the home screen widgets, the deadline reminders and
+// the share sheet for an invite.
 // In a browser there is no shell and none of this runs.
 (function () {
   'use strict';

@@ -31,7 +31,10 @@
     const c = await core(), s = c.season;
     const [entry, hist] = await Promise.all([get(`entry/${S.entry}/`), get(`entry/${S.entry}/history/`)]);
     const weeks = hist.current || [], last = weeks[weeks.length - 1], prev = weeks[weeks.length - 2];
+    // Your place among the people you track; with nobody tracked, your place in the league itself.
     const lg = S.league && ((entry.leagues || {}).classic || []).find(l => l.id === S.league.id);
+    const mine = S.tracked.length ? (await A.group()).find(r => r.id === S.entry && !r.lost) : null;
+    const place = mine ? [mine.place, mine.was] : lg && lg.entry_rank ? [lg.entry_rank, lg.entry_last_rank] : null;
     const done = c.b.events.filter(e => e.finished && e.average_entry_score);
     const avg = done.length ? Math.round(done.reduce((a, e) => a + e.average_entry_score, 0) / done.length) : null;
 
@@ -50,7 +53,7 @@
 
     const tiles = last ? `<div class="three"><div class="st"><b>${last.points}</b><span>GW${last.event}</span></div>`
       + `<div class="st"><b>${FPL.short(last.overall_rank)}${arrow(prev ? prev.overall_rank - last.overall_rank : 0)}</b><span>Overall</span></div>`
-      + `<div class="st"><b>${lg && lg.entry_rank ? FPL.ordinal(lg.entry_rank) + arrow(lg.entry_last_rank ? lg.entry_last_rank - lg.entry_rank : 0) : '–'}</b><span>League</span></div></div>` : '';
+      + `<div class="st"><b>${place ? FPL.ordinal(place[0]) + arrow(place[1] ? place[1] - place[0] : 0) : '–'}</b><span>League</span></div></div>` : '';
     const chart = weeks.length ? `<div class="tile"><div class="ct">Your points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, ref: avg != null ? ['Average', avg] : null })}</div>` : '';
 
     const soon = c.f.filter(f => f.kickoff_time && !f.started).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time)).slice(0, 4);
@@ -137,9 +140,8 @@
       rows = got.flatMap(x => x.standings.results).map(r => ({ id: r.entry, rank: r.rank, was: r.last_rank, name: ids.includes(r.entry) ? who(r.entry) : r.player_name, team: r.entry_name, gw: r.event_total, total: r.total }));
       if (got[got.length - 1].standings.has_next) more = `<button class="btn quiet" data-act="more-league">Show more</button>`;
     } else {
-      // Each tracked manager's own page says where they stand, however big the league is.
-      const all = await Promise.all(ids.map(id => get(`entry/${id}/`).then(e => { const l = ((e.leagues || {}).classic || []).find(x => x.id === S.league.id) || {}; return { id, rank: l.entry_rank, was: l.entry_last_rank, name: who(id), team: e.name, gw: e.summary_event_points, total: e.summary_overall_points }; }, e => ({ id, name: who(id), lost: e.code || 'unavailable' }))));
-      rows = all.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+      // Places are counted among the people you track: nobody else in the league comes into it.
+      rows = (await A.group()).map(r => r.lost ? { id: r.id, name: who(r.id), lost: r.lost } : { id: r.id, rank: r.place, was: r.was, name: who(r.id), team: r.team, gw: r.gw, total: r.total });
     }
     const ok = rows.filter(r => !r.lost && ids.includes(r.id)).sort((a, b) => b.total - a.total);
     const gaps = ok.length > 1 ? `<div class="tile"><div class="ct">Points behind</div>${Charts.bars(ok.map((r, i) => i === 0 ? { name: who(r.id), label: 'Leads on ' + num(r.total), color: colour(r.id), bold: r.id === S.entry } : { name: who(r.id), value: ok[0].total - r.total, color: colour(r.id), bold: r.id === S.entry }))}</div>` : '';
@@ -219,10 +221,12 @@
   acts['setup-find'] = async () => {
     const st = setup(), box = document.getElementById('entry');
     st.typed = box ? box.value : '';
+    const asked = FPL.inviteFrom(st.typed);
+    if (asked) { location.hash = FPL.invite(asked.league, asked.ids); return; }
     const id = FPL.entryId(st.typed);
     if (!id) { st.err = 'That doesn’t look like a team ID or link.'; return A.draw(); }
     st.err = ''; st.busy = true; A.draw();
-    try { await A.pull(`entry/${id}/`); st.entry = id; st.busy = false; if (id !== S.entry) { st.league = null; st.picked = []; } location.hash = '#/setup/league'; }
+    try { await A.pull(`entry/${id}/`); st.entry = id; st.busy = false; if (id !== S.entry && !st.invited) { st.league = null; st.picked = []; } location.hash = st.invited ? '#/setup/rivals' : '#/setup/league'; }
     catch (e) { st.busy = false; st.err = e.code === 'notfound' ? 'FPL has no team with that ID.' : A.missing(e.code); A.draw(); }
   };
   acts['setup-league'] = el => {
@@ -239,9 +243,39 @@
   acts['setup-more'] = () => { setup().pages = (setup().pages || 1) + 1; A.draw(); };
   acts['setup-done'] = async () => {
     const st = setup(), e = await get(`entry/${st.entry}/`);
-    S.entry = st.entry; S.me = { player: `${e.player_first_name} ${e.player_last_name}`, team: e.name }; S.league = st.league; S.tracked = st.picked.slice();
+    S.entry = st.entry; S.me = { player: `${e.player_first_name} ${e.player_last_name}`, team: e.name }; S.league = st.league; S.tracked = st.picked.filter(id => id !== st.entry);
     for (const r of st.members || []) if (S.tracked.includes(r.entry)) S.people[r.entry] = { player: r.player_name, team: r.entry_name };
     A.save(); ui.setup = null; ui.pages = 1;
     location.hash = '#/home';
+  };
+  // ---- Joining from an invite ------------------------------------------------------
+  // #/join/<league>/<team>.<team>...: a link one of the group sent (Settings, Invite
+  // your group). It names the league and everyone in the group, so all that is
+  // left to say is which of them you are.
+  screens.join = async ([league, list]) => {
+    const asked = FPL.inviteFrom(`#/join/${league}/${list}`);
+    if (!asked) { location.replace(S.entry ? '#/home' : '#/setup'); return ''; }
+    const found = (await Promise.all(asked.ids.map(id => get(`entry/${id}/`).then(e => ({ id, player: `${e.player_first_name} ${e.player_last_name}`, team: e.name, league: ((e.leagues || {}).classic || []).find(l => l.id === asked.league) }), () => null)))).filter(Boolean);
+    if (!found.length) throw { code: 'unavailable' };
+    const name = (found.find(m => m.league) || { league: { name: 'Your league' } }).league.name;
+    ui.join = { league: { id: asked.league, name }, people: found };
+    return head('Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })
+      + `<div class="pad"><p class="lead">Your group is already picked. Tap your own name to finish.</p><div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
+  };
+  acts['join-me'] = el => {
+    const j = ui.join, id = Number(el.dataset.id), me = j && j.people.find(m => m.id === id);
+    if (!me) return;
+    S.entry = id; S.me = { player: me.player, team: me.team }; S.league = j.league;
+    S.tracked = j.people.filter(m => m.id !== id).slice(0, 7).map(m => m.id);
+    for (const m of j.people) if (m.id !== id) S.people[m.id] = { player: m.player, team: m.team };
+    A.save(); ui.setup = null; ui.join = null; ui.pages = 1;
+    location.hash = '#/home';
+  };
+  // Someone the group didn't list: they give their own team, and the group comes ticked.
+  acts['join-other'] = () => {
+    const j = ui.join;
+    if (!j) return;
+    ui.setup = { entry: null, league: j.league, picked: j.people.slice(0, 7).map(m => m.id), invited: true };
+    location.hash = '#/setup';
   };
 })();

@@ -117,6 +117,22 @@
 
   // ---- People ----------------------------------------------------------------
   const everyone = () => [S.entry, ...S.tracked];
+  // Where you and the rivals you track stand among yourselves: totals, the last
+  // gameweek's points, and each one's place in the group now and a gameweek ago.
+  // Nobody else in the league counts. A manager FPL has no answer for is marked lost.
+  async function group() {
+    const rows = await Promise.all(everyone().map(async id => {
+      try {
+        const [e, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`).catch(() => null)]);
+        const weeks = (hist && hist.current) || [];
+        return { id, team: e.name, gw: e.summary_event_points, total: e.summary_overall_points, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points : null };
+      } catch (e) { return { id, lost: e.code || 'unavailable' }; }
+    }));
+    const ok = rows.filter(r => !r.lost), now = FPL.places(ok.map(r => [r.id, r.total]));
+    const then = ok.every(r => r.before != null) ? FPL.places(ok.map(r => [r.id, r.before])) : {};
+    for (const r of ok) { r.place = now[r.id]; r.was = then[r.id] || null; }
+    return rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+  }
   const first = full => String(full || '').trim().split(/\s+/)[0] || 'Manager';
   function who(id) {
     if (S.nick[id]) return S.nick[id];
@@ -195,7 +211,7 @@
   window.sidekickBack = goBack;
   async function draw() {
     const my = ++turn, r = where(), fresh = location.hash !== shown;
-    if (!S.entry && r.name !== 'setup') { location.replace('#/setup'); return; }
+    if (!S.entry && r.name !== 'setup' && r.name !== 'join') { location.replace('#/setup'); return; }
     const screen = screens[r.name] || screens.home;
     usedStale = 0;
     const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = '<div class="wait">Getting the latest from FPL</div>'; }, 300);
@@ -206,7 +222,7 @@
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     const tab = UNDER[r.name] || r.name;
-    tabs.hidden = r.name === 'setup';
+    tabs.hidden = r.name === 'setup' || r.name === 'join';
     tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
     if (fresh) { scrollTo(0, 0); shown = location.hash; }
     tick();
@@ -246,6 +262,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { S, save, ui, get, pull, core, gameweek, everyone, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { S, save, ui, get, pull, core, gameweek, everyone, group, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
 })();
