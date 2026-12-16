@@ -9,6 +9,8 @@
   // The fifteen in your squad at the last deadline, or none if FPL can't say.
   async function mine(c) {
     if (!c.season.current) return [];
+    // Your squad as it stands: with this week's transfers when you're signed in, as A.squads() has it.
+    try { const now = (await A.squads())[S.entry]; if (now) return now.picks.map(p => p.element); } catch { /* the last deadline's, below */ }
     try { return (await get(`entry/${S.entry}/event/${c.season.current.id}/picks/`, c.playing ? 120 : 3600)).picks.map(p => p.element); } catch { return []; }
   }
 

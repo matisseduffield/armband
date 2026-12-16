@@ -53,9 +53,21 @@
     const got = await Promise.all(ids.map(id => get(`entry/${id}/event/${from}/picks/`, solo ? 3600 : 120).then(picks => ({ id, picks }), e => ({ id, lost: e.code || 'unavailable' }))));
     const me = got.find(x => x.id === S.entry);
     if (me.lost) return { missing: me.lost };
+    // Before the deadline, your squad as it stands: FPL's my-team when you're signed in on this phone
+    // (this week's transfers, captain, bench order and any chip you've played), otherwise the last
+    // deadline's fifteen, or after a Free Hit the squad you go back to.
+    let now = null, squadGw = from;
+    if (solo) {
+      const N = A.native, mt = N && N.team ? N.team() : null;
+      if (mt && mt.team && mt.team.picks) {
+        const chip = (mt.team.chips || []).find(x => x.status_for_entry === 'active');
+        now = { picks: mt.team.picks, active_chip: chip ? chip.name : null, entry_history: { event_transfers_cost: (mt.team.transfers || {}).cost || 0 } }; squadGw = gw;
+      } else if (me.picks.active_chip === 'freehit' && from > 1) {
+        try { now = { ...(await get(`entry/${S.entry}/event/${from - 1}/picks/`, 3600)), active_chip: null, entry_history: {} }; squadGw = from - 1; } catch { /* the Free Hit squad, below */ }
+      }
+    }
     const have = got.filter(x => !x.lost).map(x => solo
-      // Last gameweek's fifteen, with that week's chip and hits left behind.
-      ? { id: x.id, before: (x.picks.entry_history || {}).total_points || 0, picks: { ...x.picks, active_chip: null, entry_history: {} } } : x);
+      ? { id: x.id, before: (x.picks.entry_history || {}).total_points || 0, picks: now || { ...x.picks, active_chip: null, entry_history: {} } } : x);
     const mgrs = Predict.squads(have, c.typeOf), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
     const inputs = (solo ? 'solo:' : '') + Predict.inputs(mod, mgrs, c.b), began = c.f.some(f => f.event === gw && f.started);
     const lost = got.filter(x => x.lost).map(x => x.id);
@@ -65,7 +77,7 @@
     if (rec && (rec.inputs === inputs || (began && !rec.solo))) { made[gw] = rec; return { rec, lost }; }
     if (!mod.matches.length) return { missing: 'nogames' };
     play(gw + ':' + inputs, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
-      made[gw] = { gw, at: Date.now(), inputs, solo: !!solo, late: began, res };
+      made[gw] = { gw, squadGw, at: Date.now(), inputs, solo: !!solo, late: began, res };
       if (!solo) A.archive.put('predict/' + gw, made[gw]);
       if (A.where().name === 'predict') A.draw();
     });
@@ -102,7 +114,7 @@
     const rows = m.els.map((id, i) => ({ id, i, mean: (by[id] || { mean: 0 }).mean })).sort((a, b) => (a.i > 10) - (b.i > 10) || b.mean - a.mean);
     const bars = Charts.bars(rows.map(r => ({ name: nameOf(c, r.id) + (r.id === m.captain ? ' (C)' : ''), value: r.mean, tip: r.mean.toFixed(1), color: 'var(--m1)', fade: r.i > 10, bold: r.id === m.captain })), { x0: 104, rh: 24 });
     return stats(m) + `<div class="st"><b>${nameOf(c, m.captain)}</b><span>Captain</span></div></div>`
-      + `<div class="tile"><div class="ct">Your players<span>Gameweek ${rec.gw - 1} squad, bench faded</span></div>${bars}</div>`
+      + `<div class="tile"><div class="ct">Your players<span>Gameweek ${rec.squadGw || rec.gw - 1} squad, bench faded</span></div>${bars}</div>`
       + foot(rec);
   }
 

@@ -51,7 +51,7 @@
       const fc = await A.archive.get('predict/' + s.current.id), mine = fc && fc.res.managers.find(m => m.id === S.entry);
       top += `<a class="tile slim" href="#/predict"><div class="lr tall">Forecast<span>${mine ? `${Math.round(mine.mean)} expected, likely ${mine.low}–${mine.high}` : 'See how the week is set'}</span></div></a>`;
     } else if (s.current) {
-      try { squad = (await get(`entry/${S.entry}/event/${s.current.id}/picks/`, 3600)).picks.map(p => p.element); } catch { /* the news tile is left out */ }
+      try { const now = (await A.squads())[S.entry]; squad = now ? now.picks.map(p => p.element) : []; } catch { /* the news tile is left out */ }
     }
     if (s.next && s.deadline) {
       const at = parts(s.deadline);
