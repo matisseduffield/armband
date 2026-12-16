@@ -681,3 +681,9 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .capr em { font-style: normal; font-size: 15px; font-weight: 800; }
 .capr .cc em.hi { color: var(--accent); } .capr .cc em.lo { color: var(--down); }
 .hcards span { display: flex; align-items: center; gap: 6px; } .hcards span:before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+/* Fixture rows: each team's name centred in its own half, so names line up straight down the list. */
+.fx > span { display: grid; align-items: center; gap: 6px; min-width: 0; }
+.fx > span:first-child { grid-template-columns: minmax(0, 1fr) auto; justify-content: stretch; }
+.fx > span:nth-child(3) { grid-template-columns: auto minmax(0, 1fr); }
+.fx > span i { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx { grid-template-columns: minmax(0, 1fr) 74px minmax(0, 1fr); }
