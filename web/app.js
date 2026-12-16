@@ -46,7 +46,14 @@
     get: path => store.then(db => db ? new Promise(done => { const r = db.transaction('kept').objectStore('kept').get(path); r.onsuccess = () => done(r.result || null); r.onerror = () => done(null); }) : null),
     put: (path, rec) => store.then(db => { if (db) try { db.transaction('kept', 'readwrite').objectStore('kept').put({ at: rec.at, data: rec.data, stale: rec.stale }, path); } catch { /* full or closed: memory still has it */ } }),
     // Copies not touched for two weeks are dropped when the app starts.
-    tidy: () => store.then(db => { if (!db) return; const old = Date.now() - 14 * 86400e3, walk = db.transaction('kept', 'readwrite').objectStore('kept').openCursor(); walk.onsuccess = () => { const c = walk.result; if (!c) return; if (c.value.at < old) c.delete(); c.continue(); }; }),
+    tidy: () => store.then(db => { if (!db) return; const old = Date.now() - 14 * 86400e3, walk = db.transaction('kept', 'readwrite').objectStore('kept').openCursor(); walk.onsuccess = () => { const c = walk.result; if (!c) return; if (c.value.at < old && !String(c.key).startsWith('archive/')) c.delete(); c.continue(); }; }),
+  };
+  // What the app made itself and keeps for good (predictions, reports): kept beside FPL's
+  // answers under names that start archive/, which the tidy above leaves alone.
+  const archive = {
+    get: name => kept.get('archive/' + name).then(rec => rec ? rec.data : null),
+    put: (name, data) => kept.put('archive/' + name, { at: Date.now(), data }),
+    names: under => store.then(db => db ? new Promise(done => { const r = db.transaction('kept').objectStore('kept').getAllKeys(IDBKeyRange.bound('archive/' + under, 'archive/' + under + '\uffff')); r.onsuccess = () => done(r.result.map(k => String(k).slice(8))); r.onerror = () => done([]); }) : []),
   };
   const fail = code => Object.assign(new Error(code), { code });
 
@@ -190,7 +197,7 @@
     more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   };
   const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
-  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', manager: 'league' };
+  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', manager: 'league', predict: 'league', report: 'league' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
   // trail: the screens opened one from another, so Back knows whether there is
@@ -262,6 +269,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { S, save, ui, get, pull, core, gameweek, everyone, group, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
 })();

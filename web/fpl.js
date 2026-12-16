@@ -26,6 +26,9 @@
     cleanSheet: { 1: 4, 2: 4, 3: 1, 4: 0 },
     savesPerPoint: 3, penaltySave: 5, penaltyMiss: -2,
     concededPerPoint: 2, yellow: -1, red: -3, ownGoal: -2,
+    // Defensive contribution: two points for enough clearances, blocks, interceptions and tackles
+    // (defenders), or those plus recoveries (midfielders and forwards).
+    defensive: { points: 2, need: { 1: 0, 2: 10, 3: 12, 4: 12 } },
     formation: { 1: [1, 1], 2: [3, 5], 3: [2, 5], 4: [1, 3] },
   };
 

@@ -43,6 +43,9 @@
       const g = await A.gameweek(s.current.id, [S.entry]), me = g.rows[0];
       top += me.missing ? lost(me.missing) : `<a class="tile" href="#/live"><div class="cap">Gameweek ${s.current.id}<span${s.status === 'live' ? ' style="color:var(--accent)"' : ''}>${STATE[s.status]}</span></div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${pips(me.m.lineup, g.players)}<br>${progress(me.m)}</span></div></a>`;
       if (!me.missing) squad = me.picks.picks.map(p => p.element);
+      // The forecast, once it has been played (the Forecast screen plays it).
+      const fc = await A.archive.get('predict/' + s.current.id), mine = fc && fc.res.managers.find(m => m.id === S.entry);
+      top += `<a class="tile slim" href="#/predict"><div class="lr tall">Forecast<span>${mine ? `${Math.round(mine.mean)} expected, likely ${mine.low}–${mine.high}` : 'See how the week is set'}</span></div></a>`;
     } else if (s.current) {
       try { squad = (await get(`entry/${S.entry}/event/${s.current.id}/picks/`, 3600)).picks.map(p => p.element); } catch { /* the news tile is left out */ }
     }
@@ -125,10 +128,13 @@
   };
 
   // ---- League ----------------------------------------------------------------
+  // The four things under the League tab. Forecast and Report are in weeks.js.
+  A.leagueTabs = on => `<div class="seg">${[['table', 'Table', '#/league'], ['season', 'Season', '#/league/season'], ['predict', 'Forecast', '#/predict']].map(([k, word, to]) => `<a href="${to}" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
   screens.league = async arg => {
     const season = arg[0] === 'season', c = await core(), ids = A.everyone();
-    const seg = `<div class="seg"><a href="#/league" class="${season ? '' : 'on'}">Table</a><a href="#/league/season" class="${season ? 'on' : ''}">Season</a></div>`;
-    const top = head(S.league ? S.league.name : 'League', { over: c.season.current ? 'After Gameweek ' + c.season.current.id : '' });
+    const seg = A.leagueTabs(season ? 'season' : 'table');
+    // While a gameweek is being played FPL's table still stands as it did after the one before.
+    const top = head(S.league ? S.league.name : 'League', { over: c.season.current ? 'After Gameweek ' + (c.playing && c.season.status !== 'provisional' ? c.season.current.id - 1 : c.season.current.id) : '' });
     if (season) return top + `<div class="pad">${seg}${await seasonCharts(ids)}</div>`;
 
     const scope = ui.scope || 'tracked', cols = 'grid-template-columns:38px 1fr 44px 66px';

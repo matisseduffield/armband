@@ -6,6 +6,8 @@
 //   node scripts/demo.mjs <entry id> <league id>          the saved gameweek as it ended
 //   node scripts/demo.mjs <entry id> <league id> --live   the same gameweek part-way through:
 //                                                         two matches on, two still to kick off
+//   node scripts/demo.mjs <entry id> <league id> --locked the next gameweek just after its deadline:
+//                                                         everyone keeps last week's squad, nothing kicked off
 //
 // <entry id> is the saved manager who becomes "you" (Alex). More ids after the
 // league id name the rivals to track, in order; with none, every other saved
@@ -19,10 +21,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const from = path.join(root, 'fixtures-local'), to = path.join(root, 'demo');
-const live = process.argv.includes('--live');
+const live = process.argv.includes('--live'), locked = process.argv.includes('--locked');
 
 const ids = process.argv.slice(2).filter(a => /^\d+$/.test(a)).map(Number), ME = ids[0], LEAGUE = ids[1];
-if (!ME || !LEAGUE) { console.error('Use: node scripts/demo.mjs <entry id> <league id> [rival ids] [--live]'); process.exit(1); }
+if (!ME || !LEAGUE) { console.error('Use: node scripts/demo.mjs <entry id> <league id> [rival ids] [--live | --locked]'); process.exit(1); }
 // The managers the demo follows: [first name, surname, team]. The first is "you".
 const ROLES = [['Alex', 'Reid', 'Reid It And Weep'], ['Tom', 'Harker', 'Harker’s Heroes'], ['Priya', 'Shah', 'Shah Thing'], ['Jack', 'Dunn', 'Dunn Deal'], ['Sam', 'Okoro', 'Okoro Blimey'], ['Elle', 'Marsh', 'Marsh Madness'], ['Ben', 'Castle', 'Castle Rovers'], ['Mia', 'Vance', 'Vance Versa']];
 const CAST = {};
@@ -53,6 +55,9 @@ if (live) {
   for (const f of games.slice(-2)) { todo.add(f.id); teamsTodo.add(f.team_h); teamsTodo.add(f.team_a); }
 }
 
+// --locked: the gameweek the saved answers ended on, so the one after it can be made current.
+const was = locked ? read('bootstrap_static.json').events.find(e => e.is_current).id : null;
+
 for (const name of names) {
   let data = read(name), m;
   if ((m = name.match(/^entry_(\d+)\.json$/))) {
@@ -80,10 +85,24 @@ for (const name of names) {
       }
     }
   } else if (live && /_picks\.json$/.test(name)) data.automatic_subs = [];
+  else if (locked && name === 'bootstrap_static.json') {
+    for (const e of data.events) Object.assign(e, { is_previous: e.id === was, is_current: e.id === was + 1, is_next: e.id === was + 2 });
+  } else if (locked && name === `event_${was}_live.json`) {
+    // The new gameweek's sheet: everybody on nothing.
+    const blank = JSON.parse(JSON.stringify(data));
+    for (const e of blank.elements) { for (const k in e.stats) e.stats[k] = typeof e.stats[k] === 'number' ? 0 : '0.0'; e.explain = []; }
+    fs.writeFileSync(path.join(to, `event_${was + 1}_live.json`), JSON.stringify(blank));
+  } else if (locked && (m = name.match(/^entry_(\d+)_event_(\d+)_picks\.json$/)) && Number(m[2]) === was) {
+    // The same fifteen again; one of them has paid for an extra transfer.
+    const h = data.entry_history, hit = cast.indexOf(Number(m[1])) === 2 ? 4 : 0;
+    const again = { ...data, active_chip: null, automatic_subs: [], entry_history: { ...h, event: was + 1, points: 0, total_points: h.total_points, event_transfers: hit ? 2 : 0, event_transfers_cost: hit, points_on_bench: 0 } };
+    fs.writeFileSync(path.join(to, `entry_${m[1]}_event_${was + 1}_picks.json`), JSON.stringify(again));
+  }
+  if (locked && /^entry_\d+\.json$/.test(name)) Object.assign(data, { current_event: was + 1, summary_event_points: 0 });
   fs.writeFileSync(path.join(to, name), JSON.stringify(data));
 }
 // What to paste into the browser so the app opens on the demo league.
 const state = { entry: ME, me: { player: CAST[ME].slice(0, 2).join(' '), team: CAST[ME][2] }, league: { id: LEAGUE, name: 'Sunday League' }, tracked: cast.filter(id => id !== ME && CAST[id]).slice(0, 7), people: {}, nick: {}, tz: '', theme: 'system' };
 for (const id of state.tracked) state.people[id] = { player: CAST[id].slice(0, 2).join(' '), team: CAST[id][2] };
 fs.writeFileSync(path.join(to, 'state.json'), JSON.stringify(state));
-console.log(`demo/ made from ${names.length} saved answers${live ? ', part-way through Gameweek ' + gw : ''}.\nTo open the app on it, run this in the browser console and reload:\n  localStorage.setItem('sidekick.v1', ${JSON.stringify(JSON.stringify(state))})`);
+console.log(`demo/ made from ${names.length} saved answers${live ? ', part-way through Gameweek ' + gw : locked ? ', just after the Gameweek ' + (was + 1) + ' deadline' : ''}.\nTo open the app on it, run this in the browser console and reload:\n  localStorage.setItem('sidekick.v1', ${JSON.stringify(JSON.stringify(state))})`);

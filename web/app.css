@@ -198,3 +198,13 @@ a.tile { display: block; text-decoration: none; color: inherit; }
 .pl { flex: 1 1 0; width: auto; max-width: 27%; }
 .pl { padding-bottom: 9px; }
 .bench .pl { padding-bottom: 4px; }
+
+/* Forecast and report */
+.wk { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.wk b { font-size: 16px; font-weight: 720; }
+.wk a, .wk i { width: 40px; height: 34px; display: grid; place-items: center; font-size: 22px; font-weight: 600; color: var(--muted); text-decoration: none; font-style: normal; }
+.run { height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }
+.run i { display: block; height: 100%; border-radius: 4px; background: var(--m1); }
+.key { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 10px; }
+.key i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.key i + i, .key i:not(:first-child) { margin-left: 10px; }

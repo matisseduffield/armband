@@ -74,11 +74,56 @@
     return svg(names.length * rh + 16, s);
   }
 
+  // A likely range each: a soft bar from low to high, a dot at the middle, the middle's value at the end.
+  // rows: [{ name, lo, hi, mid, color, bold, dot (a second, hollow mark: what really happened) }]
+  function ranges(rows, o = {}) {
+    const x0 = o.x0 || 62, x1 = W - 34, rh = 28, lo = Math.min(...rows.map(r => Math.min(r.lo, r.dot ?? r.lo))), hi = Math.max(...rows.map(r => Math.max(r.hi, r.dot ?? r.hi)));
+    const step = [5, 10, 20, 25, 50].find(st => (hi - lo) / st <= 5) || 100, a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, sx = v => x0 + (v - a) / Math.max(b - a, 1) * (x1 - x0), H = rows.length * rh;
+    let s = '';
+    for (let v = a; v <= b; v += step) s += `<line x1="${sx(v)}" x2="${sx(v)}" y1="0" y2="${H}" stroke="var(--grid)"/>` + T(sx(v), H + 14, v, { a: 'middle' });
+    s += rows.map((r, i) => {
+      const y = i * rh + rh / 2;
+      return T(0, y + 4.5, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
+        + `<rect x="${sx(r.lo)}" y="${y - 3}" width="${Math.max(sx(r.hi) - sx(r.lo), 2)}" height="6" rx="3" fill="${r.color}" opacity=".38"/>`
+        + `<circle cx="${sx(r.mid)}" cy="${y}" r="5.5" fill="${r.color}" stroke="var(--card)" stroke-width="2"/>`
+        + (r.dot != null ? `<circle cx="${sx(r.dot)}" cy="${y}" r="4.5" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>` : '')
+        + T(W, y + 4.5, r.tip != null ? r.tip : Math.round(r.mid), { s: 13, w: 700, f: 'var(--ink)', a: 'end' });
+    }).join('');
+    return svg(H + 18, s);
+  }
+
+  // Bars either side of a middle line. rows: [{ name, value (above or below nothing), color, bold }]
+  function diverge(rows, o = {}) {
+    const x0 = o.x0 || 92, room = 34, rh = 26, neg = Math.max(0, ...rows.map(r => -r.value)), pos = Math.max(0, ...rows.map(r => r.value));
+    const sc = (W - x0 - (neg ? room : 0) - (pos ? room : 0)) / Math.max(neg + pos, 0.1), mid = x0 + (neg ? room : 0) + neg * sc, H = rows.length * rh;
+    const fmt = o.fmt || (v => (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1));
+    return svg(H, `<line x1="${mid}" x2="${mid}" y1="2" y2="${H - 2}" stroke="var(--grid)" stroke-width="1.5"/>` + rows.map((r, i) => {
+      const y = i * rh + rh / 2, w = Math.max(Math.abs(r.value) * sc, 2);
+      const bar = r.value >= 0 ? `<path d="${endRound(mid + 1, y - 6, w, 12)}" fill="${r.color}"/>` : `<path d="${endRound(mid - 1, y - 6, w, 12)}" transform="translate(${2 * (mid - 1)} 0) scale(-1 1)" fill="${r.color}"/>`;
+      return T(0, y + 4.5, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' }) + bar
+        + T(r.value >= 0 ? mid + w + 7 : mid - w - 7, y + 4.5, fmt(r.value), { s: 12.5, w: 700, f: 'var(--ink)', a: r.value >= 0 ? 'start' : 'end' });
+    }).join(''));
+  }
+
+  // A chance in each cell: one row per manager, one column per place. grid: rows of shares from 0 to 1.
+  function chances(names, grid, heads) {
+    const x0 = 62, n = Math.max(...grid.map(r => r.length), 1), cw = (W - x0) / n, rh = 27, top = 18;
+    const tone = p => p >= .6 ? 1 : p >= .4 ? 2 : p >= .25 ? 3 : p >= .12 ? 4 : p >= .05 ? 5 : 6;
+    const pct = p => p >= .995 ? '100' : p < .01 ? '<1' : String(Math.round(p * 100));
+    let s = heads.map((w, i) => T(x0 + i * cw + (cw - 2) / 2, 11, w, { a: 'middle' })).join('');
+    s += names.map((nm, r) => T(0, top + r * rh + 17, nm.name, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((p, i) => {
+      const x = x0 + i * cw, y = top + r * rh;
+      if (p < .002) return `<rect x="${x}" y="${y}" width="${cw - 2}" height="${rh - 2}" rx="5" fill="var(--raised)" opacity=".5"/>`;
+      return `<rect x="${x}" y="${y}" width="${cw - 2}" height="${rh - 2}" rx="5" fill="var(--q${tone(p)})"/>` + T(x + (cw - 2) / 2, y + 16.5, pct(p), { a: 'middle', s: cw < 30 ? 10.5 : 12, w: 700, f: `var(--q${tone(p)}t)` });
+    }).join('')).join('');
+    return svg(top + names.length * rh, s);
+  }
+
   // A player's last few scores as tiny bars, the latest solid.
   function spark(vals) {
     const m = Math.max(...vals, 10);
     return `<svg width="52" height="24" viewBox="0 0 52 24">${vals.map((x, i) => { const h = Math.max(2, Math.max(x, 0) / m * 22); return `<path d="${topRound(i * 9, 24 - h, 6, h, 2)}" fill="var(--m1)" opacity="${i === vals.length - 1 ? 1 : .5}"/>`; }).join('')}</svg>`;
   }
 
-  root.Charts = { columns, lines, bars, heat, spark, esc };
+  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, spark, esc };
 })(typeof self !== 'undefined' ? self : this);
