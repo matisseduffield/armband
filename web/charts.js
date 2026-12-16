@@ -195,7 +195,7 @@
     labels.forEach((g, i) => { at[g] = i; });
     const k = v => v > 0 ? 1 : v < 0 ? 5 : 3;
     let s = rows.map((r, j) => T(0, j * rh + 15, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' }) + r.weeks.map(w => at[w.gw] == null ? '' : `<rect x="${(x0 + at[w.gw] * cw).toFixed(1)}" y="${j * rh}" width="${(cw - 2).toFixed(1)}" height="${rh - 3}" rx="4" fill="var(--f${k(w.by)})"/>`
-      + (cw >= 14 ? T(x0 + at[w.gw] * cw + (cw - 2) / 2, j * rh + 14, Math.abs(w.by), { a: 'middle', s: cw < 17 ? 8.5 : 10, w: 700, f: `var(--f${k(w.by)}t)` }) : '')).join('')
+      + (cw >= 22 ? T(x0 + at[w.gw] * cw + (cw - 2) / 2, j * rh + 14, Math.abs(w.by), { a: "middle", s: 10, w: 700, f: `var(--f${k(w.by)}t)` }) : '')).join('')
       + T(W, j * rh + 15, r.tip, { a: 'end', s: 12.5, w: 700, f: 'var(--ink)' })).join('');
     s += gwTicks(labels).map(i => T(x0 + (i + .5) * cw - 1, rows.length * rh + 11, labels[i], { a: 'middle' })).join('');
     return svg(rows.length * rh + 15, s);

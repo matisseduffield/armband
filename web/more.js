@@ -54,11 +54,11 @@
   const SORTS = [['now_cost', 'Price', e => FPL.money(e.now_cost)], ['form', 'Form', e => e.form], ['total_points', 'Points', e => e.total_points], ['selected_by_percent', 'Owned', e => e.selected_by_percent + '%']];
   let seen = null; // what the list was last drawn from, so typing redraws only the list
   function list() {
-    const { c, squad } = seen, q = ui.pq, words = plain(q.q).split(/\s+/).filter(Boolean), cols = 'grid-template-columns:1fr 50px 42px 48px 54px';
+    const { c, squad } = seen, q = ui.pq, words = plain(q.q).split(/\s+/).filter(Boolean), cols = 'grid-template-columns:1fr 46px 38px 40px 52px';
     const rows = c.b.elements.filter(e => !e.removed && (!q.pos || e.element_type === q.pos) && (!q.mine || squad.includes(e.id)) && words.every(w => plain(`${e.web_name} ${e.first_name} ${e.second_name} ${c.teams[e.team].short_name} ${c.teams[e.team].name}`).includes(w)))
       .sort((a, b) => Number(b[q.sort]) - Number(a[q.sort]) || b.total_points - a.total_points);
     return `<div class="th" style="${cols}"><span></span>${SORTS.map(([k, word]) => `<button data-act="psort" data-v="${k}" class="${q.sort === k ? 'on' : ''}">${word}</button>`).join('')}</div>`
-      + (rows.slice(0, q.n).map(e => `<a class="tr" href="#/player/${e.id}" style="${cols}"><div style="min-width:0"><div class="n">${h(e.web_name)}</div><div class="s">${h(c.teams[e.team].short_name)} ${h(c.types[e.element_type].singular_name_short)}${flag(e) ? ` <b style="color:var(--warn)">${flag(e)}</b>` : ''}</div></div>${SORTS.map(([k, , show]) => `<div class="v${q.sort === k ? ' b' : ''}">${show(e)}</div>`).join('')}</a>`).join('') || '<p class="lead" style="padding:10px 0">No players match.</p>')
+      + (rows.slice(0, q.n).map(e => `<a class="tr" href="#/player/${e.id}" style="${cols}">${A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${h(c.types[e.element_type].singular_name_short)}${flag(e) ? ` <b style="color:var(--warn)">${flag(e)}</b>` : ''}`, seen.squad.includes(e.id))}${SORTS.map(([k, , show]) => `<div class="v${q.sort === k ? ' b' : ''}">${show(e)}</div>`).join('')}</a>`).join('') || '<p class="lead" style="padding:10px 0">No players match.</p>')
       + (rows.length > q.n ? `<button class="btn quiet" style="margin:8px 0" data-act="pmore">Show more</button>` : '');
   }
   screens.players = async () => {
@@ -107,7 +107,12 @@
       if (has.some(r => r.id === S.entry)) {
         try { const [moves, hist] = await Promise.all([get(`entry/${S.entry}/transfers/`), get(`entry/${S.entry}/history/`)]); const p = FPL.sellingPrices([id], c.b.elements, moves, hist)[id]; if (p) sell = `Sells for ${FPL.money(p.sell)}`; } catch { /* left out */ }
       }
-      owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : ''}</div>${has.map(r => { const p = r.picks.picks.find(x => x.element === id); return `<div class="lr">${h(who(r.id))}<span>${p.is_captain ? 'Captain' : p.is_vice_captain ? 'Vice-captain' : p.position > 11 && r.m.chip !== 'bboost' ? 'On the bench' : 'Starts'}</span></div>`; }).join('') || '<p class="lead" style="padding:0">None of you has this player.</p>'}</div>`;
+      owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : ''}</div>${(() => {
+        // Grouped by role: who captains him, who starts him, who benches him.
+        const role = r => { const p = r.picks.picks.find(x => x.element === id); return p.is_captain ? 0 : p.is_vice_captain ? 1 : p.position > 11 && r.m.chip !== 'bboost' ? 3 : 2; };
+        const words = ['Captain', 'Vice-captain', 'Starts', 'On the bench'];
+        return words.map((w, k) => { const them = has.filter(r => role(r) === k); return them.length ? `<div class="dif"><b>${w}</b><div class="io">${them.map(r => `<i${r.id === S.entry ? ' class="me"' : ''}><b>${h(who(r.id))}</b></i>`).join('')}</div></div>` : ''; }).join('');
+      })() || '<p class="lead" style="padding:0">None of you has this player.</p>'}</div>`;
     }
     return head(e.web_name, { back: ['#/players', 'Players'], side: `<span>${h(team.name)} · ${h(c.types[e.element_type].singular_name)}</span>` }) + `<div class="pad">${tiles}${doubt}${points}${run}${owners}${price}${stats}</div>`;
   };
@@ -119,7 +124,7 @@
     const c = await core(), mode = ui.prices || 'rise', squad = await mine(c);
     const all = c.b.elements.filter(e => !e.removed), near = e => Number(e.price_change_percent);
     const top = head('Prices', { back }) + `<div class="pad">${seg('prices', mode, [['rise', 'Rising'], ['fall', 'Falling'], ['done', 'Changed']])}`;
-    const who2 = e => `<div style="min-width:0"><div class="n" style="font-size:15px;font-weight:${squad.includes(e.id) ? 750 : 650};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${h(e.web_name)}</div><div style="font-size:12.5px;color:var(--muted);font-weight:550">${h(c.teams[e.team].short_name)} ${FPL.money(e.now_cost)}</div></div>`;
+    const who2 = e => A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`, squad.includes(e.id));
     if (mode === 'done') {
       const moved = all.filter(e => e.cost_change_event).sort((a, b) => b.cost_change_event - a.cost_change_event || b.now_cost - a.now_cost);
       return top + `<div class="tile slim">${moved.map(e => `<a class="pr2" style="grid-template-columns:1fr auto" href="#/player/${e.id}">${who2(e)}<div style="font-size:15px;font-weight:700;color:var(--${e.cost_change_event > 0 ? 'accent' : 'down'})">${e.cost_change_event > 0 ? '+' : '−'}£${(Math.abs(e.cost_change_event) / 10).toFixed(1)}</div></a>`).join('') || '<p class="lead" style="padding:10px 0">No price has moved since the last deadline.</p>'}</div></div>`;
@@ -137,12 +142,16 @@
     const pool = c.b.elements.filter(e => !e.removed && (scope === 'all' || squad.includes(e.id)));
     const hurt = pool.filter(flag).sort((a, b) => Date.parse(b.news_added || 0) - Date.parse(a.news_added || 0));
     const n = ui.newsN || 40, cols = 'grid-template-columns:1fr auto;gap:10px';
-    const row = (e, right, under) => `<a class="tr" href="#/player/${e.id}" style="${cols}"><div style="min-width:0"><div class="n">${h(e.web_name)}</div><div class="s">${h(c.teams[e.team].short_name)}${under ? ' · ' + h(under) : ''}</div></div><div class="v" style="color:var(--warn);font-weight:700">${right}</div></a>`;
+    const row = (e, right, under) => `<a class="tr" href="#/player/${e.id}" style="${cols}">${A.pl(c, e, `${h(c.teams[e.team].short_name)}${under ? ' · ' + h(under) : ''}`)}<div class="v">${right}</div></a>`;
+    // How likely he is to play, as a coloured pill: red when out, amber when in doubt.
+    const odds = e => { const w = flag(e), out = /^(Out|Injured|Banned)$/.test(w); return `<b class="pill ${out ? 'out' : 'doubt'}">${w}</b>`; };
+    // Yellow cards so far, drawn as cards.
+    const cards = e => `<span class="yc">${'<i></i>'.repeat(Math.min(e.yellow_cards, 5))}</span>`;
     // Five bookings before Gameweek 19 is a one-match ban; ten before Gameweek 32 is two; fifteen is three.
     const edge = pool.filter(e => (e.yellow_cards === 4 && gw < 19) || (e.yellow_cards === 9 && gw < 32) || e.yellow_cards === 14).sort((a, b) => b.total_points - a.total_points);
     return head('Team news', { back }) + `<div class="pad">${seg('news', scope, [['mine', 'My squad'], ['all', 'Everyone']])}`
-      + `<div class="tile slim">${hurt.slice(0, n).map(e => row(e, flag(e), String(e.news || '').split(' - ')[0])).join('') || '<p class="lead" style="padding:10px 0">Everyone is fit, as far as FPL knows.</p>'}</div>${hurt.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}`
-      + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, e.yellow_cards, '')).join('')}</div>` : '') + `</div>`;
+      + `<div class="tile slim">${hurt.slice(0, n).map(e => row(e, odds(e), String(e.news || '').split(' - ')[0])).join('') || '<p class="lead" style="padding:10px 0">Everyone is fit, as far as FPL knows.</p>'}</div>${hurt.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}`
+      + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, cards(e), `${e.yellow_cards} yellow cards`)).join('')}</div>` : '') + `</div>`;
   };
   acts['news-more'] = () => { ui.newsN = (ui.newsN || 40) + 40; A.draw(); };
 

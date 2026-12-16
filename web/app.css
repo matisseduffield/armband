@@ -387,3 +387,22 @@ a.grp { text-decoration: none; color: inherit; }
 .m span { display: flex; align-items: center; gap: 5px; }
 .m svg.sh { width: 17px; height: 16px; flex: none; }
 .m small { text-align: center; }
+
+/* A player at the start of a row: shirt, then name over a small line. */
+.pid { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pid svg.sh { width: 25px; height: 23px; flex: none; }
+.pid > div { min-width: 0; }
+.pid .n { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pid .s { font-size: 12.5px; font-weight: 550; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr2 { grid-template-columns: 158px 1fr 40px; }
+.tr .pill { display: inline-block; font-size: 12.5px; font-weight: 750; padding: 4px 9px; border-radius: 999px; }
+.tr .pill.doubt { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.tr .pill.out { background: color-mix(in srgb, var(--down) 18%, transparent); color: var(--down); }
+.yc { display: inline-flex; gap: 3px; }
+.yc i { width: 9px; height: 13px; border-radius: 2px; background: #F5C518; box-shadow: 0 1px 1px rgba(0,0,0,.25); }
+.mv .cnt { justify-self: end; min-width: 28px; text-align: center; background: var(--raised); border-radius: 999px; padding: 4px 9px; font-size: 13.5px; }
+.mv.badge { grid-template-columns: 34px 1fr 52px; }
+.mv .cb { font-style: normal; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); display: grid; place-items: center; font-size: 12.5px; font-weight: 800; letter-spacing: .3px; }
+.mv em.p { color: var(--accent); } .mv em.n { color: var(--down); }
+.mv.badge > div { min-width: 0; }
+.io i.me { background: color-mix(in srgb, var(--m1) 24%, transparent); }

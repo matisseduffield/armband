@@ -50,7 +50,7 @@
     const bands = {};
     for (const r of have) if (cap(r)) (bands[cap(r)] ||= []).push(r.id);
     const split = Object.entries(bands).sort((a, b) => b[1].length - a[1].length);
-    if (split.length) out.push(`<div class="tile"><div class="ct">Captains</div>${split.map(([id, list]) => `<a class="mv chip" href="#/player/${id}"><div><b>${name(id)}</b><small>${list.map(x => h(who(x))).join(', ')}</small></div><em>${list.length}</em></a>`).join('')}</div>`);
+    if (split.length) out.push(`<div class="tile"><div class="ct">Captains</div>${split.map(([id, list]) => `<a class="mv chip" href="#/player/${id}">${c.el[id] ? A.pl(c, c.el[id], list.map(x => h(who(x))).join(', ')) : `<div><b>${name(id)}</b></div>`}<em class="cnt">${list.length}</em></a>`).join('')}</div>`);
 
     // 6. Chips: played, or still in hand for this half of the season.
     const upTo = s.next ? s.next.id : gw, chips = have.map((r, i) => hists[i] ? FPL.chips(c.b, hists[i], upTo) : null), until = (chips.find(Boolean) || []).map(x => x.until).find(Boolean);

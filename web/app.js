@@ -221,6 +221,11 @@
     const g = t.gain;
     return `<div class="sw"><div>${one(t.in, true, t.got)}${one(t.out, false, t.gave)}</div>${g != null || t.when ? `<strong class="${g > 0 ? 'p' : g < 0 ? 'n' : ''}">${g == null ? '' : (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g)}${t.when ? `<small>${h(t.when)}</small>` : ''}</strong>` : ''}</div>`;
   }
+  // A player as the start of a row: his shirt, then his name over a small line (sub is HTML).
+  function pl(c, e, sub, strong) {
+    const team = (c.teams[e.team] || {}).short_name;
+    return `<div class="pid">${Kits.shirt(team, e.element_type === 1)}<div><div class="n"${strong ? ' style="font-weight:780"' : ''}>${h(e.web_name)}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div></div>`;
+  }
   // A match as one row: home shirt and name, the time or score in the middle, away. o.short: team codes.
   function fixture(c, f, o = {}) {
     const th = c.teams[f.team_h] || {}, ta = c.teams[f.team_a] || {}, over = f.finished_provisional || f.finished;
@@ -325,6 +330,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { swap, fixture, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { swap, fixture, pl, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
 })();
