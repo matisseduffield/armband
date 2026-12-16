@@ -302,14 +302,30 @@
         + `<div class="tile slim">${['Sign in on the FPL website', 'Open Points', share ? 'Share the page to Sidekick' : 'Copy the address and come back'].map((t, i) => `<div class="lr tall"><i class="n">${i + 1}</i>${t}</div>`).join('')}</div>`
         + `<a class="btn" href="https://fantasy.premierleague.com/" rel="noopener">Open the FPL website</a></div>`;
     }
-    // The first screen: one line, one box, one button. The box takes anything that says who you are:
-    // a link to your team or your league, an invite from your group, or the team ID itself.
-    // While the box is empty the button pastes; once there is something in it, it carries on.
+    // The first screen: one line, one button, one quiet way round.
+    // In the phone app the button signs in on FPL's own site and the team is found from that.
+    // The other way (and the only one in a browser) is a box that takes anything that says who
+    // you are: a link to your team or league, an invite from your group, or the team ID itself.
+    // While that box is empty its button pastes; once there is something in it, it carries on.
+    const top = `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1>`;
+    if (A.native.signin && st.way !== 'link') {
+      return top + `<p>Sign in to FPL to find your team.</p>${st.err ? `<p class="err">${st.err}</p>` : ''}`
+        + `<button class="btn" data-act="setup-signin">${st.busy ? 'Looking' : 'Sign in to FPL'}</button>`
+        + `<button class="alt" data-act="setup-way" data-v="link">Use a link or invite instead</button><div class="foot"></div></div>`;
+    }
     const paste = canPaste() && !st.typed;
-    return `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1><p>Paste your FPL link or a group invite.</p>`
+    return top + `<p>Paste your FPL link or a group invite.</p>`
       + `<div class="field"><input id="entry" data-input="setup-entry" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="FPL link or team ID" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}`
       + `<button class="btn" id="setup-go" data-act="setup-find">${st.busy ? 'Looking' : paste ? 'Paste link' : 'Continue'}</button>`
-      + `<a class="alt" href="#/setup/find">Where’s my link?</a><div class="foot"></div></div>`;
+      + `<a class="alt" href="#/setup/find">Where’s my link?</a><div class="foot">${A.native.signin ? '<button data-act="setup-way" data-v="signin">Sign in to FPL instead</button>' : ''}</div></div>`;
+  };
+  acts['setup-way'] = el => { const st = setup(); st.way = el.dataset.v; st.err = ''; st.typed = ''; A.draw(); };
+  acts['setup-signin'] = () => { setup().err = ''; A.native.tell({ type: 'signin' }); };
+  // FPL's sign-in screen has closed (the phone app shows it; see native.js).
+  A.signedIn = entry => {
+    const st = setup();
+    if (entry > 0) return take(String(entry));
+    if (entry === 0) { st.err = 'That FPL account has no team yet.'; A.draw(); }
   };
   // Whether a tap can read the clipboard: through the phone app, or a browser that allows it.
   const canPaste = () => A.native.inApp || !!(navigator.clipboard && navigator.clipboard.readText);

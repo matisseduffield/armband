@@ -101,6 +101,12 @@ class MainActivity : ComponentActivity() {
         send(JSONObject().put("type", "notifications").put("allowed", Reminders.allowed(this)))
     }
 
+    // Signing in on FPL's own site to find the team (SignInActivity): the page hears the
+    // team number, 0 for an account with no team yet, or nothing if the screen was closed.
+    private val signIn = registerForActivityResult(SignInActivity.Ask()) { entry ->
+        send(JSONObject().put("type", "signedin").put("entry", entry ?: JSONObject.NULL))
+    }
+
     // A picture for the page (the official result screenshot kept with a report):
     // the phone's own picker, which needs no permission.
     private var picking: ValueCallback<Array<Uri>>? = null
@@ -280,13 +286,15 @@ class MainActivity : ComponentActivity() {
                 send(
                     JSONObject().put("type", "info").put("version", BuildConfig.VERSION_NAME)
                         .put("top", barTop).put("bottom", barBottom)
-                        .put("notifications", Reminders.allowed(this)),
+                        .put("notifications", Reminders.allowed(this))
+                        .put("signin", SignInActivity.possible()),
                 )
                 shared?.let { send(JSONObject().put("type", "shared").put("text", it)) }
                 shared = null
             }
             "back" -> pageBack.isEnabled = msg.optBoolean("enabled")
             "clip" -> clip(msg.optBoolean("quiet"))
+            "signin" -> if (SignInActivity.possible()) runCatching { signIn.launch(Unit) }
             "theme" -> showBars(msg.optString("mode"))
             // System touch feedback; Android skips it if touch feedback is off.
             "haptic" -> web.performHapticFeedback(

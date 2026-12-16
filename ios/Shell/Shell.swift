@@ -220,6 +220,7 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
                     "type": "info",
                     "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                     "notifications": allowed,
+                    "signin": true,
                 ])
             }
         case "share":
@@ -229,6 +230,12 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
             sheet.popoverPresentationController?.sourceView = view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1)
             if presentedViewController == nil { present(sheet, animated: true) }
+        case "signin":
+            // Set-up without a link: FPL's own site to sign in on. The page hears the team number,
+            // 0 for an account with no team yet, or nothing if the screen was closed (SignIn.swift).
+            if presentedViewController == nil {
+                present(SignIn { [weak self] entry in self?.send(["type": "signedin", "entry": entry.map { $0 as Any } ?? NSNull()]) }, animated: true)
+            }
         case "clip":
             // Set-up's Paste button. Only on a tap (iOS asks the person each time); the page's
             // own quiet look at the clipboard is an Android thing and is passed over here.

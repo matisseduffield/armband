@@ -9,14 +9,17 @@
   const A = App, { S, get, core } = A, app = window.sidekickApp;
   const tell = msg => { if (app) try { app.postMessage(JSON.stringify(msg)); } catch { /* the shell has gone: nothing to tell */ } };
   // allowed: whether the phone lets Sidekick send notifications (null until the shell has said).
-  const N = A.native = { inApp: !!app, allowed: null, version: '', tell };
+  // signin: the shell can show FPL's own site to sign in on, and say which team that is.
+  const N = A.native = { inApp: !!app, allowed: null, version: '', signin: false, tell };
   if (!app) return;
 
   // The shell says how tall the status bar and gesture bar are; the page draws under both.
   const bars = m => { const st = document.documentElement.style; if (m.top != null) st.setProperty('--sat', m.top + 'px'); if (m.bottom != null) st.setProperty('--sab', m.bottom + 'px'); };
   app.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'info') { N.version = m.version || ''; N.allowed = m.notifications; bars(m); }
+    if (m.type === 'info') { N.version = m.version || ''; N.allowed = m.notifications; bars(m); if (m.signin && !N.signin) { N.signin = true; if (!S.entry) A.draw(); } }
+    // Back from FPL's sign-in: the team number, 0 for an account with no team, or nothing if it was closed.
+    if (m.type === 'signedin' && A.signedIn) A.signedIn(m.entry);
     if (m.type === 'bars') bars(m);
     // A link for set-up: shared to the app, pasted on a tap, or noticed on the clipboard (screens.js decides what it is).
     if ((m.type === 'shared' || m.type === 'clip') && A.given) A.given(m.text, m);

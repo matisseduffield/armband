@@ -269,6 +269,7 @@ a.tile { display: block; text-decoration: none; color: inherit; }
 .start .field input { font-size: 19px; }
 .start .btn { height: 56px; border-radius: 18px; }
 .start .err { padding: 0 4px; }
+.start button.alt { background: none; }
 .start .alt { align-self: center; font-size: 15px; font-weight: 650; color: var(--muted); text-decoration: none; padding: 10px 12px; }
 .start .foot { flex: 1.25; display: flex; align-items: flex-end; justify-content: center; min-height: 64px; }
 .start .foot button { font-size: 15px; font-weight: 650; color: var(--ink); padding: 10px 14px; }
