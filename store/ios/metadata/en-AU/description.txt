@@ -1,0 +1,14 @@
+A clean companion for your fantasy football season. Enter your team ID, pick your mini-league and tick the rivals you care about. No password, no sign-in, no ads.
+
+Live: your points as the matches are played, with provisional bonus, automatic substitutions and captain points worked out for you and for each rival.
+League: the table for your tracked rivals, with charts of the season so far.
+Team: your squad on the pitch, with each player's next opponent.
+Fixtures: every club's run of games, coloured from easy to hard.
+Players and Prices: the numbers that matter, and who is rising or falling.
+Team news: injuries, suspensions and doubts as the game reports them.
+Deadline reminders: a nudge a day before and two hours before each deadline.
+Home screen widgets: the countdown to the next deadline and your mini-league table.
+
+Fantasy Sidekick only reads what the game shows publicly. It never asks for your password and cannot change your team.
+
+Fantasy Sidekick is an independent app. It is not affiliated with, endorsed by or connected to the Premier League or Fantasy Premier League.
