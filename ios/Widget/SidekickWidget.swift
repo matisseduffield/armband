@@ -13,6 +13,82 @@ struct SidekickWidgets: WidgetBundle {
         TableWidget()
         WideWidget()
         LockWidget()
+        LiveWidget()
+    }
+}
+
+/// Your gameweek on the Lock Screen while matches are on: it asks FPL itself every ten minutes or so
+/// (ios/Shared/LiveScore.swift), and shows the next deadline the rest of the week.
+struct LiveWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "live", provider: LiveProvider()) { entry in
+            LockCard(family: nil, screen: "live") { family in LiveFace(entry: entry, inline: family == .accessoryInline) }
+        }
+        .configurationDisplayName("Live score")
+        .description("Your points and place while matches are on.")
+        .supportedFamilies([.accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct LiveEntry: TimelineEntry {
+    let date: Date
+    let line: LiveLine?
+    let state: WidgetState?
+}
+
+struct LiveProvider: TimelineProvider {
+    func placeholder(in context: Context) -> LiveEntry { LiveEntry(date: Date(), line: .sample, state: .sample()) }
+
+    func getSnapshot(in context: Context, completion: @escaping (LiveEntry) -> Void) {
+        if context.isPreview { return completion(placeholder(in: context)) }
+        Task { completion(await entry(at: Date())) }
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<LiveEntry>) -> Void) {
+        Task {
+            let now = Date(), e = await entry(at: now), kit = LiveKit.load()
+            // While matches are on, ask again in ten minutes; otherwise at the next first kick-off.
+            let next: Date
+            if kit?.window(at: now) != nil { next = now.addingTimeInterval(600) }
+            else if let start = kit?.next(after: now) { next = start }
+            else { next = now.addingTimeInterval(6 * 3600) }
+            completion(Timeline(entries: [e], policy: .after(next)))
+        }
+    }
+
+    private func entry(at date: Date) async -> LiveEntry {
+        var line: LiveLine?
+        if let kit = LiveKit.load() { line = await LiveScore.now(kit, at: date) }
+        return LiveEntry(date: date, line: line, state: WidgetState.load())
+    }
+}
+
+struct LiveFace: View {
+    let entry: LiveEntry
+    let inline: Bool
+
+    var body: some View {
+        if let l = entry.line {
+            if inline {
+                Text("\(l.points) pts · \(LiveScore.ordinal(l.place)) of \(l.of)")
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    Label("GW\(l.gw) · \(l.played) of \(l.starters) played", systemImage: "tshirt.fill")
+                        .font(.system(size: 13, weight: .semibold)).labelStyle(.titleAndIcon)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(l.points)").font(.system(size: 26, weight: .heavy)).monospacedDigit()
+                        Text("pts · \(LiveScore.ordinal(l.place)) of \(l.of)").font(.system(size: 14, weight: .semibold))
+                    }
+                    if !l.rival.isEmpty { Text(l.rival).font(.system(size: 13, weight: .medium)).opacity(0.75) }
+                }
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        } else {
+            // No matches on: the next deadline, as the Deadline widget shows it.
+            LockFace(state: entry.state, date: entry.date, inline: inline)
+        }
     }
 }
 
@@ -31,13 +107,14 @@ struct LockWidget: Widget {
 /// A Lock Screen face: no card of its own; a tap opens the team.
 struct LockCard<Face: View>: View {
     let family: WidgetFamily?
+    var screen = "team"
     @ViewBuilder let face: (WidgetFamily) -> Face
     @Environment(\.widgetFamily) private var shown
 
     var body: some View {
         face(family ?? shown)
             .containerBackground(for: .widget) { Color.clear }
-            .widgetURL(URL(string: "sidekick-widget://open/team"))
+            .widgetURL(URL(string: "sidekick-widget://open/\(screen)"))
     }
 }
 

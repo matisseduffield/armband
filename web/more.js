@@ -26,6 +26,7 @@
     names: '<path d="M4 12.5V5a1 1 0 0 1 1-1h7.5L20 11.5 12.5 19z"/><circle cx="8.5" cy="8.5" r="1.3"/>',
     team: '<path d="M8.5 4 3 7l2 4.2 2.2-1V20h9.6v-9.8l2.2 1L21 7l-5.5-3a3.6 3.6 0 0 1-7 0z"/>',
     rules: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 12.5h5"/>',
+    pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
     remind: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     zone: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
     signin: '<circle cx="8" cy="15" r="3.5"/><path d="m10.5 12.5 8-8M16 7l2.5 2.5"/>',
@@ -286,9 +287,10 @@
       S.tracked.length ? `<a class="lr tall go" href="#/rules">${ic('rules', 'm8')}House rules<span>${kept || ''}</span></a>` : '',
       S.league && S.tracked.length ? `<button class="lr tall" data-act="invite">${ic('invite', 'm3')}Invite your group<span>${ui.invited || ''}</span></button>` : '',
     ]);
-    const reminders = inApp ? sec('Deadline reminders', [
-      ...[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${ic('remind', k === 'day' ? 'm4' : 'm7')}${word}<i class="tog"></i></button>`),
-      A.native.allowed === false && (want.day || want.hours) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">${ic('remind', 'warn')}Notifications are off<span>Turn on</span></button>` : '',
+    const reminders = inApp ? sec('Notifications', [
+      `<button class="lr tall tg${S.live !== false ? ' on' : ''}" data-act="live-score">${ic('pulse', 'accent')}Live score<i class="tog"></i></button>`,
+      ...[['day', 'Deadline, a day before'], ['hours', 'Deadline, two hours before']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${ic('remind', k === 'day' ? 'm4' : 'm7')}${word}<i class="tog"></i></button>`),
+      A.native.allowed === false && (want.day || want.hours || S.live !== false) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">${ic('remind', 'warn')}Notifications are off<span>Turn on</span></button>` : '',
     ]) : '';
     const look = `<div class="sl">Look</div><div class="tile lst themes">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}"><i class="thp ${v}"><u></u><u></u><u></u></i><span>${word}</span></button>`).join('')}</div>`
       + `<div class="tile slim lst"><label class="lr tall">${ic('zone', 'm1')}<span class="nm" style="margin:0;white-space:nowrap">Time zone</span><select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`;
@@ -359,6 +361,13 @@
     A.save();
     if (want[el.dataset.k]) A.native.tell({ type: 'askNotifications' });
     A.native.remind(); A.draw();
+  };
+  // The live score on the lock screen while matches are on (LiveScore.kt, iPhone's Lock Screen widget).
+  acts['live-score'] = () => {
+    S.live = S.live === false;
+    A.save();
+    if (S.live) A.native.tell({ type: 'askNotifications' });
+    A.native.widget(); A.draw();
   };
   // The link that sets a friend up with this league and this group: the phone's
   // share sheet in the app; in a browser its own, or the link is copied.

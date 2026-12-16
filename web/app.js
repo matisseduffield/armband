@@ -379,7 +379,7 @@
 
   // ---- A light tap from the phone, for choices and for a refresh that has landed.
   const buzz = (kind = 'tick') => { if (App.native && App.native.inApp) App.native.tell({ type: 'haptic', kind }); else if (navigator.vibrate) try { navigator.vibrate(kind === 'ok' ? 12 : 6); } catch { /* none */ } };
-  const BUZZ = new Set(['tab', 'set', 'remind', 'setup-tick', 'theme', 'tz']);
+  const BUZZ = new Set(['tab', 'set', 'remind', 'live-score', 'setup-tick', 'theme', 'tz']);
 
   // ---- Pull down at the top of a screen to ask FPL again.
   const ptr = document.createElement('div');

@@ -322,6 +322,7 @@ class MainActivity : ComponentActivity() {
             }
             "notify" -> Reminders.replace(this, msg.optJSONArray("items") ?: JSONArray())
             "widget" -> Widgets.save(this, msg)
+            "livekit" -> LiveScore.keep(this, msg)
             // The invite link, to whichever app they pick.
             "share" -> runCatching {
                 val send = Intent(Intent.ACTION_SEND)

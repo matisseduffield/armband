@@ -67,7 +67,7 @@ object Reminders {
     /** The phone has restarted, or the app has been updated: the alarms are set again. */
     class Boot : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) restore(context)
+            if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) { restore(context); LiveScore.restore(context) }
         }
     }
 

@@ -180,7 +180,7 @@ object Widgets {
         return rows.drop(from).take(ROWS).joinToString(", ") { "${it.place} ${it.name} ${it.total}" }
     }
 
-    private fun open(context: Context, route: String): PendingIntent {
+    fun open(context: Context, route: String): PendingIntent {
         // A different address for each screen, so each has a PendingIntent of its own.
         val intent = Intent(context, MainActivity::class.java)
             .setAction(ROUTE).setData(Uri.parse("sidekick-widget://open/$route")).putExtra(ROUTE, route)

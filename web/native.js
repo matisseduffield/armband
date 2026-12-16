@@ -112,7 +112,30 @@
       const prev = c.b.events.filter(e => Date.parse(e.deadline_time) <= Date.now()).pop();
       const text = JSON.stringify({ type: 'widget', deadlines, from: prev ? Date.parse(prev.deadline_time) : 0, zone: S.tz || '', gw: s.current ? s.current.id : 0, state: !s.current ? '' : s.status === 'live' ? 'live' : c.playing ? '' : 'final', rows, me });
       if (text !== sent) { sent = text; app.postMessage(text); }
+      live(c);
     } catch { /* no fresh figures: the widgets keep what they had */ }
+  }
+
+  // ---- Live score while the app is closed ------------------------------------------
+  // What the phone needs to work out your gameweek by itself while matches are on: who
+  // is in the group, each player's club (picks don't say), and when each gameweek's
+  // matches run. The shell asks FPL (through Sidekick's server) for the picks, the live
+  // points and the matches, and sums them the way fpl.js does (managerLive).
+  let kitSent = '';
+  async function live(c) {
+    try {
+      const ids = A.everyone(), teams = [];
+      for (const e of c.b.elements) teams[e.id] = e.team;
+      const people = await Promise.all(ids.map(async id => ({ id, name: A.who(id), me: id === S.entry, adj: A.adj(id) - await A.carry(id) })));
+      const events = c.b.events.filter(e => !e.finished || Date.parse(e.deadline_time) > Date.now() - 4 * 86400e3).slice(0, 4).map(e => {
+        const ko = c.f.filter(f => f.event === e.id && f.kickoff_time).map(f => Date.parse(f.kickoff_time));
+        return ko.length ? { gw: e.id, from: Math.min(...ko) - 5 * 60e3, until: Math.max(...ko) + 150 * 60e3 } : null;
+      }).filter(Boolean);
+      const kit = JSON.stringify({ type: 'livekit', on: S.live !== false && N.allowed !== false, people, teams: teams.map(t => t || 0).join(','), events });
+      if (kit !== kitSent) { kitSent = kit; app.postMessage(kit); }
+      // The first time the app is open while matches are on, ask once for leave to show the live score.
+      if (S.live !== false && !S.liveAsked && c.playing && N.allowed === false) { S.liveAsked = true; A.save(); tell({ type: 'askNotifications' }); }
+    } catch { /* the kit already kept stays */ }
   }
 
   // ---- Deadline reminders ------------------------------------------------------

@@ -3,7 +3,7 @@
 
     <!-- Reading the public FPL data through Sidekick's own server. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Deadline reminders, only once they are turned on in Settings. -->
+    <!-- Deadline reminders, once turned on in Settings, and the live score while matches are on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- A restart drops the reminders' alarms; they are set again when the phone is back on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -51,6 +51,8 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver android:name=".Reminders$Receiver" android:exported="false" />
+        <!-- The live score while matches are on: wakes every few minutes in that window (LiveScore.kt). -->
+        <receiver android:name=".LiveScore$Receiver" android:exported="false" />
         <receiver android:name=".Reminders$Boot" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
