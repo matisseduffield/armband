@@ -105,6 +105,7 @@
     const c = await core(), s = c.season;
     if (!s.current) return early('Live');
     const gw = s.current.id, g = await A.gameweek(gw, A.everyone());
+    for (const r of g.rows) if (!r.missing && !r.ruled) { r.total += A.adj(r.id); r.ruled = true; } // house rules, when the table shows adjusted totals
     const have = g.rows.filter(r => !r.missing).sort((a, b) => b.total - a.total), gone = g.rows.filter(r => r.missing);
     const before = have.slice().sort((a, b) => (b.total - b.m.net) - (a.total - a.m.net)).map(r => r.id);
     const me = have.find(r => r.id === S.entry);
@@ -152,15 +153,19 @@
       if (got[got.length - 1].standings.has_next) more = `<button class="btn quiet" data-act="more-league">Show more</button>`;
     } else {
       // Places are counted among the people you track: nobody else in the league comes into it.
-      rows = (await A.group()).map(r => r.lost ? { id: r.id, name: who(r.id), lost: r.lost } : { id: r.id, rank: r.place, was: r.was, name: who(r.id), team: r.team, gw: r.gw, total: r.total });
+      rows = (await A.group()).map(r => r.lost ? { id: r.id, name: who(r.id), lost: r.lost } : { id: r.id, rank: r.place, was: r.was, name: who(r.id), team: r.team, gw: r.gw, total: r.total, official: r.official, plus: r.plus });
     }
     const ok = rows.filter(r => !r.lost && ids.includes(r.id)).sort((a, b) => b.total - a.total);
     const gaps = ok.length > 1 ? `<div class="tile"><div class="ct">Points behind</div>${Charts.bars(ok.map((r, i) => i === 0 ? { name: who(r.id), label: 'Leads on ' + num(r.total), color: colour(r.id), bold: r.id === S.entry } : { name: who(r.id), value: ok[0].total - r.total, color: colour(r.id), bold: r.id === S.entry }))}</div>` : '';
+    // House rules: under a total, what was added or taken off (adjusted totals) or the adjusted total (both).
+    const show = scope === 'tracked' && (S.rules || {}).show, ruled = show && show !== 'official' && rows.some(r => r.plus);
+    const under = r => !ruled || !r.plus ? '' : `<small>${show === 'both' ? num(r.official + r.plus) : (r.plus > 0 ? '+' : '−') + Math.abs(r.plus)}</small>`;
     const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${rows.map(r => r.lost
       ? `<div class="tr" style="${cols}"><div class="rk">–</div><div><div class="n">${h(r.name)}</div><div class="s">Data missing</div></div></div>`
-      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v">${r.gw ?? ''}</div><div class="v b">${num(r.total)}</div></a>`).join('')}</div>`;
+      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
     const wait = c.playing ? '<p class="note">FPL updates league tables as matches finish. Live has the scores as they stand.</p>' : '';
-    return top + `<div class="pad">${seg}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${wait}</div>`;
+    const house = ruled ? `<p class="note">${show === 'both' ? 'The small figures are totals with your <a href="#/rules">house rules</a> counted.' : 'Totals count your <a href="#/rules">house rules</a>. The small figures are what they added or took off.'}</p>` : '';
+    return top + `<div class="pad">${seg}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${house}${wait}</div>`;
   };
   acts['more-league'] = () => { ui.pages = (ui.pages || 1) + 1; A.draw(); };
 
@@ -263,15 +268,18 @@
   // #/join/<league>/<team>.<team>...: a link one of the group sent (Settings, Invite
   // your group). It names the league and everyone in the group, so all that is
   // left to say is which of them you are.
-  screens.join = async ([league, list]) => {
-    const asked = FPL.inviteFrom(`#/join/${league}/${list}`);
+  screens.join = async ([league, list, packed]) => {
+    const asked = FPL.inviteFrom(`#/join/${league}/${list}${packed ? '/' + packed : ''}`);
     if (!asked) { location.replace(S.entry ? '#/home' : '#/setup'); return ''; }
     const found = (await Promise.all(asked.ids.map(id => get(`entry/${id}/`).then(e => ({ id, player: `${e.player_first_name} ${e.player_last_name}`, team: e.name, league: ((e.leagues || {}).classic || []).find(l => l.id === asked.league) }), () => null)))).filter(Boolean);
     if (!found.length) throw { code: 'unavailable' };
     const name = (found.find(m => m.league) || { league: { name: 'Your league' } }).league.name;
-    ui.join = { league: { id: asked.league, name }, people: found };
-    return head('Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })
-      + `<div class="pad"><p class="lead">Your group is already picked. Tap your own name to finish.</p><div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
+    ui.join = { league: { id: asked.league, name }, people: found, rules: asked.rules || null };
+    // Already in this group: the link may only be bringing the group's house rules up to date.
+    const mine = asked.rules && S.entry && S.league && S.league.id === asked.league && asked.ids.includes(S.entry);
+    const rules = mine ? `<div class="tile"><div class="ct">House rules</div><p class="lead" style="padding:0 0 12px">This link carries your group’s house rules: ${asked.rules.ledger.length === 1 ? 'one entry' : asked.rules.ledger.length + ' entries'}.</p><button class="btn" data-act="join-rules">Use these house rules</button></div>` : '';
+    return head(mine ? 'Your group' : 'Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })
+      + `<div class="pad">${rules}<p class="lead">${mine ? 'Or set this phone up again as someone else in the group.' : 'Your group is already picked. Tap your own name to finish.'}</p><div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
   };
   acts['join-me'] = el => {
     const j = ui.join, id = Number(el.dataset.id), me = j && j.people.find(m => m.id === id);
@@ -279,8 +287,14 @@
     S.entry = id; S.me = { player: me.player, team: me.team }; S.league = j.league;
     S.tracked = j.people.filter(m => m.id !== id).slice(0, 7).map(m => m.id);
     for (const m of j.people) if (m.id !== id) S.people[m.id] = { player: m.player, team: m.team };
+    if (j.rules) S.rules = j.rules;
     A.save(); ui.setup = null; ui.join = null; ui.pages = 1;
     location.hash = '#/home';
+  };
+  acts['join-rules'] = () => {
+    if (!ui.join || !ui.join.rules) return;
+    S.rules = ui.join.rules; A.save(); ui.join = null;
+    location.hash = '#/rules';
   };
   // Someone the group didn't list: they give their own team, and the group comes ticked.
   acts['join-other'] = () => {

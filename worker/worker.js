@@ -93,11 +93,11 @@ export async function page(pathname, fetcher = fetch) {
 }
 
 // An invite link, /join/<league>/<team>.<team>..., opens the pages on their
-// join screen. It is a path of its own so that, once the phone apps claim it,
+// join screen. A third part, letters and digits, is the group's house rules. It is a path of its own so that, once the phone apps claim it,
 // only invites open the app and every other link stays in the browser.
 export function joining(pathname) {
-  const m = pathname.match(/^\/join\/(\d{1,9})\/(\d{1,9}(?:\.\d{1,9}){0,7})\/?$/);
-  return m ? `/#/join/${m[1]}/${m[2]}` : null;
+  const m = pathname.match(/^\/join\/(\d{1,9})\/(\d{1,9}(?:\.\d{1,9}){0,7})(\/[A-Za-z0-9_-]{8,8000})?\/?$/);
+  return m ? `/#/join/${m[1]}/${m[2]}${m[3] || ''}` : null;
 }
 
 export default {

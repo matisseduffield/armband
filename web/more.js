@@ -12,7 +12,7 @@
     try { return (await get(`entry/${S.entry}/event/${c.season.current.id}/picks/`, c.playing ? 120 : 3600)).picks.map(p => p.element); } catch { return []; }
   }
 
-  screens.more = async () => head('More') + `<div class="pad"><div class="tile slim">${[['fixtures', 'Fixtures'], ['players', 'Players'], ['prices', 'Prices'], ['news', 'Team news']].map(([k, word]) => `<a class="lr tall" href="#/${k}">${word}</a>`).join('')}</div><div class="tile slim"><a class="lr tall" href="#/settings">Settings</a></div></div>`;
+  screens.more = async () => head('More') + `<div class="pad"><div class="tile slim">${[['fixtures', 'Fixtures'], ['players', 'Players'], ['prices', 'Prices'], ['news', 'Team news']].map(([k, word]) => `<a class="lr tall" href="#/${k}">${word}</a>`).join('')}</div><div class="tile slim"><a class="lr tall" href="#/season">Your season</a></div><div class="tile slim"><a class="lr tall" href="#/settings">Settings</a></div></div>`;
 
   // ---- Fixtures --------------------------------------------------------------
   // Every team's next eight gameweeks, coloured from easy to hard. The colours
@@ -140,11 +140,55 @@
     return head('Settings', { back }) + `<div class="pad">`
       + `<div class="tile slim"><a class="lr tall" href="#/setup">${h(S.me ? S.me.team : 'Your team')}<span>ID ${S.entry}</span></a><a class="lr tall" href="#/setup/league">${h(S.league ? S.league.name : 'League')}<span>Change</span></a></div>`
       + `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Names on charts</div>${people}<a class="lr tall" href="#/setup/rivals">Who to track<span>${S.tracked.length} of 7</span></a>${S.league && S.tracked.length ? `<button class="lr tall" data-act="invite" style="width:100%">Invite your group<span>${ui.invited || 'Send link'}</span></button>` : ''}</div>`
+      + (S.tracked.length ? `<div class="tile slim"><a class="lr tall" href="#/rules">House rules<span>${((S.rules || {}).ledger || []).length ? (S.rules.ledger.length === 1 ? 'One entry' : S.rules.ledger.length + ' entries') : 'None'}</span></a></div>` : '')
       + `<div class="tile slim"><label class="lr tall">Time zone<select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`
       + (A.native && A.native.inApp ? `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Deadline reminders</div>${[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="pick${(S.remind || {})[k] ? ' on' : ''}" data-act="remind" data-k="${k}"><span>${word}</span><i class="box"></i></button>`).join('')}${A.native.allowed === false && ((S.remind || {}).day || (S.remind || {}).hours) ? '<button class="lr tall" data-act="notify-settings" style="width:100%;color:var(--warn)">Notifications are off for Sidekick<span>Turn on</span></button>' : ''}</div>` : '')
       + `<div class="seg">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
       + `<p class="note">Fantasy Sidekick is unofficial and has no connection to the Premier League or Fantasy Premier League. It reads only what FPL shows publicly, and can’t change your team.<br><a href="https://sidekick.teloone.au/help.html">Help</a> · <a href="https://sidekick.teloone.au/privacy.html">Privacy</a></p></div>`;
   };
+  // ---- House rules -------------------------------------------------------------
+  // A group's own penalties and bonuses: a ledger kept on this phone and sent
+  // along with the invite link. Each entry counts once towards season totals;
+  // gameweek scores stay as FPL has them.
+  const today = () => { const p = {}; for (const x of new Intl.DateTimeFormat('en-CA', { timeZone: A.zone(), year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())) p[x.type] = x.value; return `${p.year}-${p.month}-${p.day}`; };
+  const dated = on => { const d = new Date(on + 'T00:00:00Z'); return isNaN(d) ? '' : new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(d); };
+  const signed = v => (v > 0 ? '+' : '−') + Math.abs(v);
+  screens.rules = async () => {
+    const R = S.rules ||= { show: 'official', ledger: [] }, ids = A.everyone();
+    const f = ui.rule ||= { who: ids[0], sign: -1, points: '', why: '', on: today() };
+    if (!ids.includes(f.who)) f.who = ids[0];
+    const sums = FPL.adjustments(R.ledger), moved = ids.filter(id => sums[id]);
+    const chart = moved.length ? `<div class="tile"><div class="ct">Added and taken off<span>${R.ledger.length === 1 ? 'one entry' : R.ledger.length + ' entries'}</span></div>${Charts.diverge(moved.sort((a, b) => sums[b] - sums[a]).map(id => ({ name: who(id), value: sums[id], color: A.colour(id), bold: id === S.entry })), { x0: 62, fmt: signed })}</div>` : '';
+    const list = R.ledger.length ? `<div class="tile slim">${R.ledger.slice().sort((a, b) => b.on.localeCompare(a.on)).map(x =>
+      `<button class="mv rule" data-act="rule-open" data-id="${h(x.id)}"><div><b>${h(who(x.who))}</b><small>${h([x.why, dated(x.on)].filter(Boolean).join(' · '))}</small></div>${ui.ruleOpen === x.id ? `<i data-act="rule-drop" data-id="${h(x.id)}">Remove</i>` : ''}<em>${signed(x.points)}</em></button>`).join('')}</div>` : '';
+    const shows = `<div class="seg">${[['official', 'Official'], ['adjusted', 'Adjusted'], ['both', 'Both']].map(([v, word]) => `<button data-act="rule-show" data-v="${v}" class="${R.show === v ? 'on' : ''}">${word}</button>`).join('')}</div>`;
+    const form = `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">New entry</div>`
+      + `<label class="lr tall">Who<select data-input="rule-who">${ids.map(id => `<option value="${id}"${id === f.who ? ' selected' : ''}>${h(who(id))}</option>`).join('')}</select></label>`
+      + `<div class="seg" style="margin:6px 0">${[[-1, 'Penalty'], [1, 'Bonus']].map(([v, word]) => `<button data-act="rule-sign" data-v="${v}" class="${f.sign === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
+      + `<label class="lr tall">Points<input class="q" data-input="rule-points" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" placeholder="0" value="${h(f.points)}"></label>`
+      + `<label class="lr tall">Reason<input class="q" data-input="rule-why" maxlength="40" autocomplete="off" placeholder="Optional" value="${h(f.why)}"></label>`
+      + `<label class="lr tall">Date<input class="q" type="date" data-input="rule-on" value="${h(f.on)}"></label>`
+      + `<button class="btn" style="height:46px;margin:8px 0 6px" id="rule-add" data-act="rule-add"${Number(f.points) > 0 ? '' : ' disabled'}>Add</button></div>`;
+    return head('House rules', { back: ['#/settings', 'Settings'] }) + `<div class="pad">${chart}`
+      + `<div class="tile"><div class="ct">League table shows</div>${shows}<p class="take">${R.show === 'adjusted' ? 'Totals and places count these entries.' : R.show === 'both' ? 'FPL’s totals decide the places, with the adjusted total shown underneath.' : 'FPL’s totals only. The entries are kept but not counted.'}</p></div>`
+      + list + form + `<p class="note">Each entry counts once towards a season total. Gameweek scores stay as FPL has them. The ledger is kept on this phone, and Invite your group in Settings sends it with the link.</p></div>`;
+  };
+  typed['rule-who!'] = el => { ui.rule.who = Number(el.value); };
+  typed['rule-points'] = el => { ui.rule.points = el.value.replace(/\D/g, '').slice(0, 3); if (el.value !== ui.rule.points) el.value = ui.rule.points; const b = document.getElementById('rule-add'); if (b) b.disabled = !(Number(ui.rule.points) > 0); };
+  typed['rule-why'] = el => { ui.rule.why = el.value; };
+  typed['rule-on!'] = el => { ui.rule.on = el.value || today(); };
+  acts['rule-sign'] = el => { ui.rule.sign = Number(el.dataset.v); A.draw(); };
+  acts['rule-show'] = el => { S.rules.show = el.dataset.v; A.save(); A.draw(); };
+  acts['rule-add'] = () => {
+    const f = ui.rule, n = Number(f.points);
+    if (!(n > 0) || !/^\d{4}-\d\d-\d\d$/.test(f.on)) return;
+    S.rules.ledger.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), who: f.who, points: f.sign * n, why: f.why.trim().slice(0, 40), on: f.on });
+    // The first entry switches the table to adjusted totals: that is why it was entered.
+    if (S.rules.ledger.length === 1 && S.rules.show === 'official') S.rules.show = 'adjusted';
+    A.save(); ui.rule = null; ui.ruleOpen = null; A.draw();
+  };
+  acts['rule-open'] = el => { ui.ruleOpen = ui.ruleOpen === el.dataset.id ? null : el.dataset.id; A.draw(); };
+  acts['rule-drop'] = (el, e) => { e.stopPropagation(); S.rules.ledger = S.rules.ledger.filter(x => x.id !== el.dataset.id); ui.ruleOpen = null; A.save(); A.draw(); };
   typed['nick!'] = el => { const v = el.value.trim(); if (v) S.nick[el.dataset.id] = v; else delete S.nick[el.dataset.id]; A.save(); A.draw(); };
   typed['tz!'] = el => { S.tz = el.value; A.save(); A.draw(); };
   // Switching a reminder on asks the phone for leave to send notifications, the first time.
@@ -158,7 +202,7 @@
   // The link that sets a friend up with this league and this group: the phone's
   // share sheet in the app; in a browser its own, or the link is copied.
   acts.invite = async () => {
-    const url = FPL.inviteLink(S.league.id, A.everyone());
+    const url = FPL.inviteLink(S.league.id, A.everyone(), S.rules);
     const text = 'Join our group on Fantasy Sidekick: ' + url;
     if (A.native && A.native.inApp) return A.native.tell({ type: 'share', title: 'Fantasy Sidekick', text });
     try {

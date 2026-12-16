@@ -289,6 +289,66 @@
     return d > 110 ? 5 : d > 35 ? 4 : d > -35 ? 3 : d > -110 ? 2 : 1;
   }
 
+  // ---- The season looked back on ---------------------------------------------
+
+  // What each transfer brought: the points the player bought scored while he
+  // was kept, against what the player sold scored over the same gameweeks.
+  // moves: FPL's list for one manager. freeHits: the gameweeks a Free Hit was
+  // played (those moves last one week, and the squad goes back after).
+  // points(id, gw): that player's points that gameweek. upto: the last
+  // gameweek with points. Moves made in one gameweek are netted first, so A
+  // for B then C for A is C for B.
+  // Answers, oldest first: [{ gw, in, out, weeks, got, gave, gain }]; weeks is
+  // 0 for a move that has not had a gameweek yet.
+  function transferGains(moves, freeHits, points, upto) {
+    const byGw = {};
+    for (const t of (moves || []).slice().sort((a, b) => a.event - b.event || Date.parse(a.time) - Date.parse(b.time))) (byGw[t.event] ||= []).push(t);
+    const net = [];
+    for (const gw of Object.keys(byGw).map(Number).sort((a, b) => a - b)) {
+      const forWhom = new Map(); // the player bought -> the player given up for him
+      for (const t of byGw[gw]) {
+        const gave = forWhom.has(t.element_out) ? forWhom.get(t.element_out) : t.element_out;
+        forWhom.delete(t.element_out);
+        if (gave !== t.element_in) forWhom.set(t.element_in, gave);
+      }
+      // Sold and bought back in the same week: join the two moves either side of him.
+      for (const [i, o] of [...forWhom]) if (forWhom.has(o) && forWhom.has(i)) { const far = forWhom.get(o); forWhom.delete(o); if (far === i) forWhom.delete(i); else forWhom.set(i, far); }
+      for (const [i, o] of forWhom) net.push({ gw, in: i, out: o });
+    }
+    const hit = gw => freeHits.includes(gw);
+    return net.map(m => {
+      const sold = hit(m.gw) ? null : net.find(x => x.gw > m.gw && x.out === m.in && !hit(x.gw));
+      const to = hit(m.gw) ? m.gw : Math.min(upto, sold ? sold.gw - 1 : upto);
+      let weeks = 0, got = 0, gave = 0;
+      for (let g = m.gw; g <= to; g++) {
+        if (g !== m.gw && hit(g)) continue; // a Free Hit week: he was not in the squad
+        weeks++; got += points(m.in, g); gave += points(m.out, g);
+      }
+      return { gw: m.gw, in: m.in, out: m.out, weeks, got, gave, gain: got - gave };
+    });
+  }
+
+  // What a chip brought in the gameweek it was played. m: managerLive() for
+  // that week. players: livePlayers(). old: managerLive() of the squad from the
+  // week before, played this week (a Free Hit is measured against it).
+  // Answers points, or null where a chip has no figure of its own (a Wildcard).
+  function chipWorth(name, m, players, old) {
+    const pts = id => (players[id] || { points: 0 }).points;
+    if (name === 'bboost') return m.lineup.slice(11).reduce((a, l) => a + pts(l.id), 0);
+    if (name === '3xc') { const c = m.lineup.find(l => l.mult === 3); return c ? pts(c.id) : 0; }
+    if (name === 'freehit') return old ? m.points - old.points : null;
+    return null;
+  }
+
+  // House rules: what a group's own penalties and bonuses add up to for each
+  // manager. ledger: [{ id, who, points, why, on (a date, "2026-12-16") }].
+  // before: count only the entries dated before that moment.
+  function adjustments(ledger, before) {
+    const out = {};
+    for (const x of ledger || []) if (before == null || Date.parse(x.on) < before) out[x.who] = (out[x.who] || 0) + Number(x.points || 0);
+    return out;
+  }
+
   // ---- Small helpers the page shares ---------------------------------------
 
   // 412345 -> "412k", 1234567 -> "1.2m", 987 -> "987".
@@ -315,11 +375,31 @@
   // "https://sidekick.teloone.au/join/314/11.22.33", which the site turns into
   // the first. Either is read back from wherever it was pasted. At most eight
   // teams: a group is one manager and up to seven rivals.
-  const invite = (league, ids) => `#/join/${league}/${ids.join('.')}`;
-  const inviteLink = (league, ids) => `https://sidekick.teloone.au/join/${league}/${ids.join('.')}`;
+  // An invite can also carry the group's house rules, as a third part: which
+  // totals the table shows and the ledger, packed as letters and digits.
+  const b64 = { to: t => btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), from: t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))) };
+  const SHOWS = ['official', 'adjusted', 'both'];
+  function packRules(rules, ids) {
+    const rows = ((rules && rules.ledger) || []).filter(x => ids.includes(x.who)).map(x => [ids.indexOf(x.who), x.points, x.on, x.why || '']);
+    return rows.length ? '/' + b64.to(JSON.stringify([Math.max(0, SHOWS.indexOf(rules.show)), rows])) : '';
+  }
+  function unpackRules(text, ids) {
+    try {
+      const [show, rows] = JSON.parse(b64.from(text));
+      const ledger = rows.filter(r => Number.isInteger(r[0]) && ids[r[0]] && Number.isInteger(r[1]) && r[1] && Math.abs(r[1]) <= 999 && /^\d{4}-\d\d-\d\d$/.test(r[2]))
+        .map((r, i) => ({ id: 'L' + i, who: ids[r[0]], points: r[1], on: r[2], why: String(r[3] || '').slice(0, 60) }));
+      return ledger.length ? { show: SHOWS[show] || 'official', ledger } : null;
+    } catch { return null; }
+  }
+  const tail = (league, ids, rules) => `${league}/${ids.join('.')}${packRules(rules, ids)}`;
+  const invite = (league, ids, rules) => '#/join/' + tail(league, ids, rules);
+  const inviteLink = (league, ids, rules) => 'https://sidekick.teloone.au/join/' + tail(league, ids, rules);
   function inviteFrom(text) {
-    const m = String(text || '').match(/\/join\/(\d{1,9})\/(\d{1,9}(?:\.\d{1,9}){0,7})(?![\d.])/);
-    return m ? { league: Number(m[1]), ids: [...new Set(m[2].split('.').map(Number))] } : null;
+    const m = String(text || '').match(/\/join\/(\d{1,9})\/(\d{1,9}(?:\.\d{1,9}){0,7})(?![\d.])(?:\/([A-Za-z0-9_-]{8,8000}))?/);
+    if (!m) return null;
+    const out = { league: Number(m[1]), ids: [...new Set(m[2].split('.').map(Number))] }, rules = m[3] && unpackRules(m[3], m[2].split('.').map(Number));
+    if (rules) { out.rules = rules; out.packed = m[3]; }
+    return out;
   }
 
   // Places within a group, from [[id, total]]: most points first, and level
@@ -330,5 +410,5 @@
     return out;
   }
 
-  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, entryId, byId };
+  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, entryId, byId, transferGains, chipWorth, adjustments };
 });

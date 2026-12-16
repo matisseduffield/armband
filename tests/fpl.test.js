@@ -136,3 +136,47 @@ test('ratings: winners rise, losers fall, and a strong away side is the hardest 
   assert.ok(FPL.ratedDifficulty(r, 1, false) >= FPL.ratedDifficulty(r, 1, true));
   assert.ok(FPL.ratedDifficulty(r, 1, false) > FPL.ratedDifficulty(r, 3, true));
 });
+
+// ---- The season looked back on ----
+// Player n scores n points every gameweek.
+const flat = (id, gw) => id;
+const move = (event, out, inn, t = 0) => ({ event, element_out: out, element_in: inn, time: new Date(Date.UTC(2026, 7, event, 0, t)).toISOString() });
+test('transfers: a move counts from its gameweek until the player bought is sold', () => {
+  const g = FPL.transferGains([move(6, 9, 4), move(3, 1, 9)], [], flat, 10);
+  assert.deepStrictEqual(g[0], { gw: 3, in: 9, out: 1, weeks: 3, got: 27, gave: 3, gain: 24 }, 'kept for gameweeks 3, 4 and 5');
+  assert.deepStrictEqual(g[1], { gw: 6, in: 4, out: 9, weeks: 5, got: 20, gave: 45, gain: -25 }, 'still held: counted up to the latest gameweek');
+});
+test('transfers: moves in one gameweek are netted', () => {
+  assert.deepStrictEqual(FPL.transferGains([move(4, 1, 2, 0), move(4, 2, 3, 5)], [], flat, 4).map(m => [m.in, m.out]), [[3, 1]], 'A for B then C for A is C for B');
+  assert.deepStrictEqual(FPL.transferGains([move(4, 1, 2, 0), move(4, 2, 1, 5)], [], flat, 4), [], 'sold and bought straight back is no move');
+  assert.deepStrictEqual(FPL.transferGains([move(4, 1, 2, 0), move(4, 3, 1, 5)], [], flat, 4).map(m => [m.in, m.out]), [[2, 3]], 'bought back for someone else');
+});
+test('transfers: a Free Hit move lasts its own week, and that week is left out of other moves', () => {
+  const g = FPL.transferGains([move(2, 1, 5), move(4, 5, 8), move(6, 5, 7)], [4], flat, 8);
+  assert.deepStrictEqual(g.map(m => [m.gw, m.weeks]), [[2, 3], [4, 1], [6, 3]], 'gameweeks 2, 3, 5 for the first; the Free Hit week only for the second');
+  assert.equal(FPL.transferGains([move(9, 1, 5)], [], flat, 8)[0].weeks, 0, 'a move for a gameweek still to come has nothing to show');
+});
+test('chips: what each one brought', () => {
+  const pl = all(i => done(i));
+  assert.equal(FPL.chipWorth('bboost', FPL.managerLive(picks({ chip: 'bboost' }), pl, TYPES), pl), 2 + 15 + 12 + 7, 'the four on the bench');
+  assert.equal(FPL.chipWorth('3xc', FPL.managerLive(picks({ chip: '3xc' }), pl, TYPES), pl), 9, 'the captain once more');
+  const old = FPL.managerLive(picks(), all(() => done(2)), TYPES), now = FPL.managerLive(picks({ chip: 'freehit' }), all(() => done(3)), TYPES);
+  assert.equal(FPL.chipWorth('freehit', now, {}, old), 12, 'against the squad it replaced');
+  assert.equal(FPL.chipWorth('wildcard', now, {}), null);
+});
+test('house rules: adjustments add up per manager, and can stop at a date', () => {
+  const ledger = [{ who: 7, points: -10, on: '2026-09-01' }, { who: 7, points: 4, on: '2026-11-20' }, { who: 8, points: 5, on: '2026-10-02' }];
+  assert.deepStrictEqual(FPL.adjustments(ledger), { 7: -6, 8: 5 });
+  assert.deepStrictEqual(FPL.adjustments(ledger, Date.parse('2026-11-01')), { 7: -10, 8: 5 });
+  assert.deepStrictEqual(FPL.adjustments(undefined), {});
+});
+test('an invite link can carry the house rules, and they read back the same', () => {
+  const rules = { show: 'adjusted', ledger: [{ id: 'a', who: 22, points: -10, why: 'Forfeit: didn’t wear the shirt', on: '2026-12-01' }, { id: 'b', who: 33, points: 5, why: '', on: '2026-12-08' }, { id: 'c', who: 99, points: 5, why: 'not in the group', on: '2026-12-08' }] };
+  const link = FPL.inviteLink(314, [11, 22, 33], rules), back = FPL.inviteFrom('Join us: ' + link + ' ok');
+  assert.match(link, /^https:\/\/sidekick\.teloone\.au\/join\/314\/11\.22\.33\/[A-Za-z0-9_-]+$/);
+  assert.deepStrictEqual([back.league, back.ids, back.rules.show], [314, [11, 22, 33], 'adjusted']);
+  assert.deepStrictEqual(back.rules.ledger.map(x => [x.who, x.points, x.why, x.on]), [[22, -10, 'Forfeit: didn’t wear the shirt', '2026-12-01'], [33, 5, '', '2026-12-08']], 'someone outside the group is left out');
+  assert.equal(FPL.inviteLink(314, [11, 22], { show: 'both', ledger: [] }), 'https://sidekick.teloone.au/join/314/11.22', 'an empty ledger adds nothing');
+  assert.deepStrictEqual(FPL.inviteFrom('#/join/314/11.22/not-a-ledger-at-all'), { league: 314, ids: [11, 22] }, 'a part that does not read as rules is ignored');
+  assert.equal(FPL.invite(314, [11, 22, 33], rules), '#' + link.slice('https://sidekick.teloone.au'.length));
+});

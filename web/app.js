@@ -135,11 +135,23 @@
         return { id, team: e.name, gw: e.summary_event_points, total: e.summary_overall_points, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points : null };
       } catch (e) { return { id, lost: e.code || 'unavailable' }; }
     }));
+    // House rules: the group's own penalties and bonuses. They are added to the
+    // totals when the table is set to show adjusted totals, and carried beside
+    // them (plus) when it shows both. Last week's places count only what was
+    // entered before this gameweek's deadline.
+    const rules = S.rules || {}, plus = FPL.adjustments(rules.ledger), c = await core(), at = c.season.current ? Date.parse(c.season.current.deadline_time) : null;
+    const old = at ? FPL.adjustments(rules.ledger, at) : plus;
+    for (const r of rows) if (!r.lost) {
+      r.official = r.total; r.plus = plus[r.id] || 0;
+      if (rules.show === 'adjusted') { r.total += r.plus; if (r.before != null) r.before += old[r.id] || 0; }
+    }
     const ok = rows.filter(r => !r.lost), now = FPL.places(ok.map(r => [r.id, r.total]));
     const then = ok.every(r => r.before != null) ? FPL.places(ok.map(r => [r.id, r.before])) : {};
     for (const r of ok) { r.place = now[r.id]; r.was = then[r.id] || null; }
     return rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
   }
+  // What house rules add to a season total wherever one is shown: nothing unless the table is set to adjusted totals.
+  const adj = id => S.rules && S.rules.show === 'adjusted' ? FPL.adjustments(S.rules.ledger)[id] || 0 : 0;
   const first = full => String(full || '').trim().split(/\s+/)[0] || 'Manager';
   function who(id) {
     if (S.nick[id]) return S.nick[id];
@@ -197,7 +209,7 @@
     more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   };
   const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
-  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', manager: 'league', predict: 'league', report: 'league' };
+  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
   // trail: the screens opened one from another, so Back knows whether there is
@@ -269,6 +281,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
 })();

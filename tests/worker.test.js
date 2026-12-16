@@ -53,6 +53,8 @@ test('worker: an invite link opens the join screen, and nothing else is taken fo
   const { joining, default: worker } = await import('../worker/worker.js');
   assert.equal(joining('/join/314/11.22.33'), '/#/join/314/11.22.33');
   assert.equal(joining('/join/314/11'), '/#/join/314/11');
+  assert.equal(joining('/join/314/11.22/WzEsW1sxLC0xMF1dXQ'), '/#/join/314/11.22/WzEsW1sxLC0xMF1dXQ', 'house rules ride along');
+  assert.equal(joining('/join/314/11.22/has spaces'), null);
   for (const bad of ['/join/', '/join/314', '/join/314/', '/join/x/1', '/join/314/1.2.3.4.5.6.7.8.9', '/join/314/1/more', '/joined/314/1']) assert.equal(joining(bad), null, bad);
   const res = await worker.fetch(new Request('https://sidekick.teloone.au/join/314/11.22.33'));
   assert.equal(res.status, 302); assert.equal(res.headers.get('Location'), '/#/join/314/11.22.33');

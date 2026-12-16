@@ -46,6 +46,7 @@
       } else if (s.current) {
         rows = (await Promise.all(ids.map(id => get(`entry/${id}/`).then(e => ({ id, total: e.summary_overall_points, gw: e.summary_event_points }), () => null)))).filter(Boolean);
       }
+      for (const r of rows) r.total += A.adj(r.id); // house rules, when the table shows adjusted totals
       rows = rows.sort((a, b) => b.total - a.total).map(r => ({ name: A.who(r.id), total: r.total, gw: r.gw, me: r.id === S.entry }));
       const text = JSON.stringify({ type: 'widget', deadlines, zone: S.tz || '', gw: s.current ? s.current.id : 0, state: !s.current ? '' : s.status === 'live' ? 'live' : c.playing ? '' : 'final', rows });
       if (text !== sent) { sent = text; app.postMessage(text); }

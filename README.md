@@ -6,7 +6,7 @@ Fantasy Sidekick is unofficial. It is not affiliated with or endorsed by the Pre
 
 ## Layout
 
-- `web/` the whole app: one page, plain JavaScript, no build step. `fpl.js` holds the football sums and has no page or network in it; `app.js` fetches and keeps FPL's data and picks the screen; `screens.js`, `more.js` and `weeks.js` are the screens; `predict.js` plays a gameweek 50,000 times for the forecast and `report.js` works out the report on a finished one (neither has a page or network in it); `charts.js` and `kits.js` draw the charts and shirts.
+- `web/` the whole app: one page, plain JavaScript, no build step. `fpl.js` holds the football sums and has no page or network in it; `app.js` fetches and keeps FPL's data and picks the screen; `screens.js`, `more.js`, `weeks.js` and `season.js` are the screens; `predict.js` plays a gameweek 50,000 times for the forecast and `report.js` works out the report on a finished one (neither has a page or network in it); `charts.js` and `kits.js` draw the charts and shirts.
 - `worker/` the Cloudflare Worker: a small cache in front of the public FPL API, at sidekick.teloone.au.
 - `app/` the Android app: a small Kotlin shell around `web/`, the deadline reminders and three home screen widgets. `web/native.js` is the page's side of the talk between them.
 - `ios/` the iPhone app: the same in Swift, with the widgets in SwiftUI. The Xcode project is made from `ios/project.yml` by XcodeGen.
