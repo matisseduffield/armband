@@ -24,10 +24,9 @@
       const w = flag(e), doubt = !w ? '' : /^(Out|Injured|Banned)$/.test(w) ? ' out' : ' doubt';
       return `<a class="pl pc${r.out ? ' off' : ''}${r.fresh ? ' new' : ''}" href="#/player/${e.id}">${r.role ? `<b class="rl${r.role === 'C' ? ' c' : ''}">${r.role}</b>` : ''}${e.in_dreamteam ? '<i class="star" title="Dream Team"></i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<div class="plate"><div class="nm${doubt}"><span>${h(e.web_name)}</span></div>${under(e, r)}</div></a>`;
     };
-    const on = lineup.filter(r => !r.bench), off = lineup.filter(r => r.bench), star = lineup.some(r => (c.el[r.id] || {}).in_dreamteam);
+    const on = lineup.filter(r => !r.bench), off = lineup.filter(r => r.bench);
     return `<div class="pitch">${[1, 2, 3, 4].map(t => `<div class="prow">${on.filter(r => r.type === t).map(card).join('')}</div>`).join('')}</div>`
-      + (off.length ? `<div class="bench"><div class="prow">${off.map(card).join('')}</div></div>` : '')
-      + (star ? '<div class="key"><i class="star"></i>FPL Dream Team so far</div>' : '');
+      + (off.length ? `<div class="bench"><div class="prow">${off.map(card).join('')}</div></div>` : '');
   }
   const scored = players => (e, r) => { const p = players[e.id] || { points: 0, state: 'blank' }; const v = r.bench ? p.points : p.points * r.mult; return `<div class="pts${p.state === 'on' ? ' on' : ''}${p.state !== 'todo' && v >= 10 ? ' big' : ''}">${p.state === 'todo' ? '–' : v}</div>`; };
 
@@ -96,7 +95,7 @@
     if (mode === 'pts') {
       tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
       field = pitch(c, me.m.lineup, scored(g.players));
-      foot = me.m.hits ? `−${me.m.hits} for extra transfers` : '';
+      foot = '';
     } else {
       // Signed in to FPL on this phone: the team as it stands, transfers made and all (native.js).
       // Otherwise FPL keeps a coming gameweek's transfers private, so this is the squad it last locked.
@@ -109,7 +108,7 @@
       const left = tx ? (tx.limit == null ? '∞' : Math.max(0, tx.limit - (tx.made || 0))) : free == null ? '–' : free;
       tiles = `<div class="st s"><b>£${(value / 10).toFixed(1)}m</b><span>Value</span></div><div class="st s"><b>£${(bank / 10).toFixed(1)}m</b><span>Bank</span></div><div class="st s"><b>${left}</b><span>${tx ? 'Free left' : 'Transfers'}</span></div>`;
       field = pitch(c, raw, e => s.next ? A.next(c, e.team, s.next.id, true) : `<div class="nxt">${FPL.money(e.now_cost)}</div>`);
-      foot = tx && tx.cost ? `−${tx.cost} for extra transfers` : '';
+      foot = '';
       if (s.next && !now) said = A.native.signin
         ? `<button class="said act" data-act="team-signin">${live && live.expired ? 'Sign in to FPL again to see your transfers' : A.native.kept === S.entry ? 'Getting your transfers from FPL' : 'Sign in to FPL to see your transfers'}</button>`
         : `<div class="said">Your Gameweek ${gw} squad. New transfers show after the deadline.</div>`;
@@ -152,7 +151,7 @@
     const armband = have.length > 1 && caps.some(x => x.value > 0) ? `<div class="tile"><div class="ct">Captains</div>${Charts.bars(caps, { room: 96 })}</div>` : '';
     const guess = !g.over && have.some(r => r.m.lineup.some(l => (g.players[l.id] || {}).provisional));
     return head('Gameweek ' + gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
-      + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div>${armband}${guess ? '<p class="note">Bonus points are provisional.</p>' : ''}</div>`;
+      + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div>${armband}</div>`;
   };
 
   // ---- A match -------------------------------------------------------------------
@@ -233,8 +232,8 @@
     const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${rows.map(r => r.lost
       ? `<div class="tr" style="${cols}"><div class="rk">–</div><div><div class="n">${h(r.name)}</div><div class="s">Data missing</div></div></div>`
       : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
-    const wait = c.playing ? '<p class="note">FPL updates this table as matches finish.</p>' : '';
-    const house = ruled ? `<p class="note">${show === 'both' ? 'Small figures count your <a href="#/rules">house rules</a>.' : 'Totals count your <a href="#/rules">house rules</a>.'}</p>` : '';
+    const wait = '';
+    const house = '';
     return top + `<div class="pad">${seg}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${house}${wait}</div>`;
   };
   acts['more-league'] = () => { ui.pages = (ui.pages || 1) + 1; A.draw(); };

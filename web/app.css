@@ -483,3 +483,6 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .bench { padding: 10px 6px; }
 [data-theme="light"] .pl.pc .pts.big, [data-theme="light"] .pl.pc.new .nm { color: #fff; }
 [data-theme="light"] .pl.pc .nm { background: rgba(0,0,0,.07); }
+/* Chips: a long name ("Triple Captain") wraps inside its tile instead of spilling out; tiles keep one height. */
+.chips { align-items: stretch; }
+.cp { flex: 1 1 0; min-width: 0; padding: 7px 4px; display: flex; flex-direction: column; justify-content: center; line-height: 1.2; overflow-wrap: break-word; }
