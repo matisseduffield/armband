@@ -1,0 +1,2 @@
+A fresh look for Live, More and Settings.
+Bug fixes and improvements.
