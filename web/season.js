@@ -51,7 +51,7 @@
     // ---- Place in the group after each gameweek ----
     let place = '';
     if (others.length > 1) {
-      const at = gws.map(g => { const t = others.map(x => [x.id, of(x, g, 'total_points')]).filter(v => v[1] != null); return t.length > 1 ? FPL.places(t)[me] : null; });
+      const from = await A.start(), at = gws.map(g => { const t = g < from ? [] : others.map(x => { const v = of(x, g, 'total_points'); return [x.id, v == null ? null : v - A.carried(x.weeks, from)]; }).filter(v => v[1] != null); return t.length > 1 ? FPL.places(t)[me] : null; });
       const n = others.length, now = at[at.length - 1], led = at.filter(v => v === 1).length;
       if (now) place = `<div class="tile"><div class="ct">Place in the group<span>${led ? `top after ${weeksWord(led)}` : 'yet to lead'}</span></div>${Charts.lines([{ name: FPL.ordinal(now), values: at, color: 'var(--m1)', bold: true, width: 3 }],
         { top: 1, bot: n, ticks: [...Array(n)].map((_, i) => i + 1), labels: gws, step: true, h: Math.max(110, 34 + n * 16), gut: 50 })}</div>`;
@@ -102,7 +102,7 @@
       return `<div class="mv chip"><div><b>${CHIP[x.name] || h(x.name)}</b><small>Gameweek ${x.event}${w ? ' · ' + h(w.note) : w === undefined ? ' · data missing' : ''}</small></div><em>${w ? signed(w.v) : ''}</em></div>`;
     }).join('') : `<p class="lead" style="padding:0">None played yet.</p>`}</div>`;
 
-    const grp = others.length > 1 ? FPL.places(others.filter(x => x.weeks.length).map(x => [x.id, x.weeks[x.weeks.length - 1].total_points]))[me] : null;
+    const from1 = await A.start(), grp = others.length > 1 ? FPL.places(others.filter(x => x.weeks.length).map(x => [x.id, x.weeks[x.weeks.length - 1].total_points - A.carried(x.weeks, from1)]))[me] : null;
     const tiles = `<div class="three"><div class="st"><b>${num(last.total_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(last.overall_rank)}</b><span>Overall</span></div><div class="st"><b>${grp ? FPL.ordinal(grp) : last.points}</b><span>${grp ? 'In the group' : 'GW' + last.event}</span></div></div>`;
     return top + `<div class="pad">${tiles}${points}${rank}${place}${transfers}${chips}</div>`;
   };

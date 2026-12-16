@@ -52,7 +52,7 @@
         const g = await A.gameweek(s.current.id, ids);
         rows = g.rows.filter(r => !r.missing).map(r => ({ id: r.id, total: r.total, gw: r.m.points }));
       } else if (s.current) {
-        rows = (await Promise.all(ids.map(id => get(`entry/${id}/`).then(e => ({ id, total: e.summary_overall_points, gw: e.summary_event_points }), () => null)))).filter(Boolean);
+        rows = (await Promise.all(ids.map(async id => { try { const e = await get(`entry/${id}/`); return { id, total: e.summary_overall_points - await A.carry(id), gw: e.summary_event_points }; } catch { return null; } }))).filter(Boolean);
       }
       for (const r of rows) r.total += A.adj(r.id); // house rules, when the table shows adjusted totals
       rows = rows.sort((a, b) => b.total - a.total).map(r => ({ name: A.who(r.id), total: r.total, gw: r.gw, me: r.id === S.entry }));

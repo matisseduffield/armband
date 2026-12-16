@@ -304,3 +304,27 @@ a.tile.found { display: flex; align-items: center; gap: 12px; }
 .addr small { display: block; margin-top: 12px; font-size: 14px; font-weight: 650; color: var(--ink); }
 .lr i.n { font-style: normal; width: 26px; height: 26px; border-radius: 50%; background: var(--raised); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 750; flex: none; }
 a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* A manager's group of rows inside a tile (the report's transfers): the name, then what it adds up to. */
+.grp { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 14px 0 2px; }
+.grp b { font-size: 15.5px; font-weight: 750; }
+.grp span { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.grp u { text-decoration: none; color: var(--down); }
+.sep { height: 1px; background: var(--line); margin: 14px 0 0; }
+/* Small fact cards, two across: a label, a big figure, who or when. */
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.facts > div { background: var(--raised); border-radius: 16px; padding: 11px 13px 12px; min-width: 0; }
+.facts span { display: block; font-size: 12.5px; font-weight: 650; color: var(--muted); }
+.facts b { display: block; font-size: 21px; font-weight: 750; letter-spacing: -.3px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.facts small { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.said { font-size: 13px; font-weight: 600; color: var(--muted); text-align: center; margin: -2px 0; }
+/* Players as small pills: the player in, and under him the one he replaced, struck through. */
+.io { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.io i { font-style: normal; background: var(--raised); border-radius: 9px; padding: 4px 9px 5px; line-height: 1.2; }
+.io i b { display: block; font-size: 13px; font-weight: 700; }
+.io i s { display: block; font-size: 11.5px; font-weight: 600; color: var(--faint); }
+.rv b span { font-size: 12.5px; font-weight: 650; color: var(--muted); margin-left: 8px; }
+.rv b span u, .rv u { text-decoration: none; color: var(--down); }
+.dif { padding: 7px 0; }
+.dif > b { font-size: 15px; font-weight: 700; }
+.dif small { display: block; font-size: 12.5px; color: var(--faint); font-weight: 600; margin-top: 2px; }

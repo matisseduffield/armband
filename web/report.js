@@ -28,7 +28,7 @@
       const best = on.slice().sort((a, b) => b.raw - a.raw)[0] || null;
       const weeks = histories[id] || [], at = weeks.findIndex(w => w.event === gw), now = weeks[at], was = at > 0 ? weeks[at - 1] : null;
       const eh = picks.entry_history || {};
-      const moves = (transfers[id] || []).filter(t => t.event === gw).map(t => { used.add(t.element_in); used.add(t.element_out); return { in: t.element_in, out: t.element_out, gain: P(t.element_in) - P(t.element_out) }; });
+      const moves = FPL.netMoves((transfers[id] || []).filter(t => t.event === gw)).map(t => { used.add(t.in); used.add(t.out); return { in: t.in, out: t.out, got: P(t.in), gave: P(t.out), gain: P(t.in) - P(t.out) }; });
       // What a chip brought in: the bench for a Bench Boost, the third helping for a Triple Captain.
       const worth = m.chip === 'bboost' ? sum(lineup.slice(11), l => l.raw) : m.chip === '3xc' && worn ? worn.raw : null;
       return {

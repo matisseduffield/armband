@@ -19,6 +19,7 @@
     return `<div class="wk">${link(all[at - 1], '‹')}<b>Gameweek ${gw}</b>${link(all[at + 1], '›')}</div>`;
   };
   // Moving between gameweeks replaces the screen, so Back still leaves in one step.
+  acts['tx-open'] = el => { (ui.txOpen ||= {})[el.dataset.id] = true; A.draw(); };
   acts.week = el => { location.replace(el.getAttribute('href')); };
 
   // ---- Playing the gameweek ------------------------------------------------------
@@ -144,7 +145,6 @@
   // so an old gameweek opens without asking FPL again.
   const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
   const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
-  const take = words => `<p class="take">${words}</p>`;
 
   // A picture picked for a report is made smaller (1,600 points on its longer side) and kept on the phone with it.
   A.typed['shot!'] = async el => {
@@ -163,10 +163,12 @@
   };
   A.acts['shot-drop'] = async el => { await A.archive.drop('shot/' + el.dataset.gw); A.draw(); };
 
+  // Kept reports made before this number are made again (2: a week's transfers are netted, A for B then C for A is C for B).
+  const REPORT_V = 2;
   async function reportFor(c, gw, final) {
     const ids = A.everyone(), same = rec => rec && rec.ids.length === ids.length && rec.ids.every((id, i) => id === ids[i]);
     const kept = await A.archive.get('report/' + gw);
-    if (kept && kept.final && same(kept)) return kept;
+    if (kept && kept.final && kept.v === REPORT_V && same(kept)) return kept;
     const [g, live] = await Promise.all([A.gameweek(gw, ids), get(`event/${gw}/live/`, final ? 3600 : 60)]);
     const rows = g.rows.filter(r => !r.missing);
     if (!rows.some(r => r.id === S.entry)) throw { code: (g.rows.find(r => r.id === S.entry) || {}).missing || 'unavailable' };
@@ -175,12 +177,14 @@
       histories[r.id] = await get(`entry/${r.id}/history/`).then(x => x.current || [], () => []);
       transfers[r.id] = await get(`entry/${r.id}/transfers/`).catch(() => []);
     }));
+    // Totals as FPL's league table counts them: from the gameweek the league started.
+    const from = await A.start(), had = Object.fromEntries(rows.map(r => [r.id, A.carried(histories[r.id], from)]));
     const points = {};
     for (const id in g.players) points[id] = g.players[id].points;
     const rec = Report.build({ gw, final, rows, points, el: c.el, teams: c.teams, histories, transfers, dream: (live.elements || []).filter(e => e.stats && e.stats.in_dreamteam).map(e => e.id) });
-    Object.assign(rec, { ids, at: Date.now(), lost: g.rows.filter(r => r.missing).map(r => r.id) });
+    Object.assign(rec, { v: REPORT_V, ids, at: Date.now(), lost: g.rows.filter(r => r.missing).map(r => r.id) });
     // The running totals up to this gameweek, for the ladder; kept with the report so it stands alone.
-    rec.totals = Object.fromEntries(rows.map(r => [r.id, histories[r.id].filter(w => w.event <= gw).map(w => [w.event, w.total_points, w.points, w.event_transfers_cost || 0, w.points_on_bench || 0])]));
+    rec.totals = Object.fromEntries(rows.map(r => [r.id, histories[r.id].filter(w => w.event <= gw && w.event >= from).map(w => [w.event, w.total_points - had[r.id], w.points, w.event_transfers_cost || 0, w.points_on_bench || 0])]));
     if (final && !rec.lost.length) {
       A.archive.put('report/' + gw, rec);
       // FPL's own answers for the week, as they came: each manager's picks, and the match figures of every player one of you had.
@@ -217,7 +221,7 @@
       // 2. The table, before and after.
       const cols = 'grid-template-columns:38px 1fr 58px 66px', table = ms.slice().sort((a, b) => a.place - b.place || b.total - a.total);
       out.push(`<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${table.map(m =>
-        `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was - m.place)}</div><div style="min-width:0"><div class="n">${nm(m.id)}</div><div class="s">${m.hits ? `${m.gross} less ${m.hits} for transfers` : m.chip ? CHIP[m.chip] || '' : ''}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}</div>`);
+        `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was - m.place)}</div><div style="min-width:0"><div class="n">${nm(m.id)}</div><div class="s">${[m.chip ? CHIP[m.chip] || '' : '', m.hits ? `−${m.hits} hit` : ''].filter(Boolean).join(' · ')}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}</div>`);
 
       // 3. The ladder: how far behind the leader each has been, week by week.
       const gws = [...new Set(ms.flatMap(m => (rec.totals[m.id] || []).map(x => x[0])))].sort((a, b) => a - b);
@@ -226,21 +230,20 @@
         const top = gws.map(g => Math.max(...ms.map(m => tot[m.id][g] ?? -Infinity))), gap = m => gws.map((g, k) => tot[m.id][g] == null ? null : top[k] - tot[m.id][g]);
         const worst = Math.max(10, ...ms.flatMap(m => gap(m)).filter(v => v != null)), step = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(st => st * 3 >= worst) || worst, bot = Math.ceil(worst / step) * step;
         const [a, b] = table;
-        out.push(`<div class="tile"><div class="ct">Points behind the leader<span>by gameweek</span></div>${Charts.lines(ms.map(m => ({ ...named(m.id), width: m.id === S.entry ? 3 : 2, values: gap(m) })), { top: 0, bot, ticks: [...Array(bot / step + 1)].map((_, i) => i * step), labels: gws, h: 170, gut: 66 })}${take(a.total === b.total ? `${nm(a.id)} and ${nm(b.id)} are level at the top.` : `${nm(a.id)} leads ${nm(b.id)} by ${a.total - b.total}.`)}</div>`);
+        out.push(`<div class="tile"><div class="ct">Points behind the leader<span>${a.total === b.total ? 'level at the top' : `${nm(a.id)} leads by ${a.total - b.total}`}</span></div>${Charts.lines(ms.map(m => ({ ...named(m.id), width: m.id === S.entry ? 3 : 2, values: gap(m) })), { top: 0, bot, ticks: [...Array(bot / step + 1)].map((_, i) => i * step), labels: gws, h: Math.max(170, 40 + n * 15), gut: 70 })}</div>`);
       }
 
       // 4. The week's scores, with what transfers cost in red.
       const avg = Math.round(ms.reduce((t, m) => t + m.net, 0) / n);
-      out.push(`<div class="tile"><div class="ct">Gameweek scores</div>${Charts.bars(ms.map(m => ({ ...named(m.id), value: m.gross, tip: m.net, cut: m.hits || 0, tail: m.hits ? `−${m.hits} hit` : '' })), { room: 84 })}${take(`The group averaged ${avg}. You were ${me.net === avg ? 'right on it' : Math.abs(me.net - avg) + (me.net > avg ? ' above' : ' below')}.`)}</div>`);
+      out.push(`<div class="tile"><div class="ct">Gameweek scores<span>average ${avg}</span></div>${Charts.bars(ms.map(m => ({ ...named(m.id), value: m.gross, tip: m.net, cut: m.hits || 0, tail: m.hits ? `−${m.hits} hit` : '' })), { room: 84 })}</div>`);
     }
 
     // 5. Captains: what the armband brought, and in grey the best pick each had.
     const right = ms.filter(m => m.captain && m.best && m.captain.raw >= m.best.raw).length;
-    out.push(`<div class="tile"><div class="ct">Captains<span>grey is their best pick</span></div>${Charts.pairs(ms.filter(m => m.captain).map(m => { const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2; return { ...named(m.id), value: m.captain.pts, tip: `${m.captain.pts} ${(rec.players[m.captain.id] || {}).n || ''}`, ghost: m.best && m.best.raw > m.captain.raw ? { value: m.best.raw * twice, tip: `${m.best.raw * twice} ${(rec.players[m.best.id] || {}).n || ''}` } : null }; }))}${n > 1 ? take(`${right} of ${n} captained their top scorer.`) : ''}</div>`);
+    out.push(`<div class="tile"><div class="ct">Captains<span>${n > 1 ? `${right} of ${n} picked their best` : ''}</span></div>${Charts.pairs(ms.filter(m => m.captain).map(m => { const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2; return { ...named(m.id), value: m.captain.pts, tip: `${m.captain.pts} ${(rec.players[m.captain.id] || {}).n || ''}`, ghost: m.best && m.best.raw > m.captain.raw ? { value: m.best.raw * twice, tip: `${m.best.raw * twice} ${(rec.players[m.best.id] || {}).n || ''}` } : null }; }))}<div class="key"><i style="background:var(--m1)"></i>Captain<i style="background:var(--faint)"></i>Best they had</div></div>`);
 
     // 6. Where the points came from: a part for each player, faded for the bench.
-    const lazy = ms.slice().sort((a, b) => b.bench - a.bench)[0];
-    out.push(`<div class="tile"><div class="ct">Points by player<span>bench faded</span></div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}${take(lazy.bench ? `${nm(lazy.id)} left ${lazy.bench} on the bench${n > 1 ? ', the most' : ''}.` : 'Nothing was left on the bench.')}</div>`);
+        out.push(`<div class="tile"><div class="ct">Points by player<span>bench faded</span></div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}</div>`);
 
     // 6b. Hindsight: what a better armband, a better eleven and better moves would have added.
     const hind = Report.hindsight(rec);
@@ -249,14 +252,25 @@
     // 7. The forecast against what happened.
     const fc = await A.archive.get('predict/' + gw), chk = fc && !fc.solo ? Report.check(rec, fc.res) : null;
     if (chk) {
-      out.push(`<div class="tile"><div class="ct">Forecast check<span>ring is the real score</span></div>${Charts.ranges(chk.rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}${take(`${chk.inside} of ${chk.rows.length} landed inside the forecast range.`)}</div>`);
+      out.push(`<div class="tile"><div class="ct">Forecast check<span>${chk.inside} of ${chk.rows.length} in range</span></div>${Charts.ranges(chk.rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}<div class="key"><i style="background:var(--m1);opacity:.4"></i>Likely range<i style="background:var(--m1);border-radius:50%"></i>Forecast<i style="box-shadow:inset 0 0 0 2px var(--ink);border-radius:50%"></i>Real score</div></div>`);
       const odd = [...chk.hauls, ...chk.blanks];
       if (odd.length) out.push(`<div class="tile"><div class="ct">Biggest surprises<span>points against the forecast</span></div>${Charts.diverge(odd.map(p => ({ name: (rec.players[p.id] || {}).n || '', value: p.by, color: p.by >= 0 ? 'var(--accent)' : 'var(--down)' })))}</div>`);
     }
 
-    // 8. Transfers: what came in against what went out.
+    // 8. Transfers: each manager's week of moves netted (A for B then C for A is C for B), what they came to after
+    // hits as one bar each, then the moves themselves, the biggest first, three a manager until asked for more.
     const movers = ms.filter(m => m.moves.length);
-    if (movers.length) out.push(`<div class="tile"><div class="ct">Transfers<span>points in against points out</span></div>${movers.map(m => `<div class="by">${nm(m.id)}${m.hits ? `<span>−${m.hits} for extra transfers</span>` : ''}</div>` + m.moves.map(t => `<div class="lr">${pn(t.in)}<span>for ${pn(t.out)}</span><em style="color:var(--${t.gain > 0 ? 'accent' : t.gain < 0 ? 'down' : 'muted'})">${signed(t.gain)}</em></div>`).join('')).join('')}</div>`);
+    if (movers.length) {
+      const net = m => m.moves.reduce((t, x) => t + x.gain, 0) - (m.hits || 0), widest = Math.max(1, ...movers.flatMap(m => m.moves.map(x => Math.abs(x.gain))));
+      const move = x => { const w = x.gain ? Math.max(Math.abs(x.gain) / widest * 50, 3) : 0; return `<div class="mv"><div><b>${pn(x.in)}</b><small>for ${pn(x.out)} · ${x.got} v ${x.gave}</small></div><div class="dv">${w ? `<i class="${x.gain > 0 ? 'p' : 'n'}" style="width:${w.toFixed(1)}%"></i>` : ''}</div><em>${signed(x.gain)}</em></div>`; };
+      const open = ui.txOpen || {};
+      const blocks = movers.map(m => {
+        const list = m.moves.slice().sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)), all = open[m.id] || list.length <= 3;
+        const tags = [m.chip === 'freehit' || m.chip === 'wildcard' ? CHIP[m.chip] : '', list.length > 1 ? list.length + ' moves' : '', m.hits ? `<u>−${m.hits} hit</u>` : ''].filter(Boolean).join(' · ');
+        return `<div class="grp"><b>${nm(m.id)}</b><span>${tags}</span></div>${(all ? list : list.slice(0, 3)).map(move).join('')}${all ? '' : `<button class="btn quiet sm" data-act="tx-open" data-id="${m.id}">Show all ${list.length}</button>`}`;
+      }).join('');
+      out.push(`<div class="tile"><div class="ct">Transfers<span>after hits</span></div>${Charts.diverge(movers.map(m => ({ ...named(m.id), value: net(m) })).sort((a, b) => b.value - a.value), { fmt: signed })}<div class="sep"></div>${blocks}</div>`);
+    }
 
     // 9. Chips.
     const chips = ms.filter(m => m.chip);
@@ -270,16 +284,16 @@
       // 11. The season so far.
       const hist = Object.fromEntries(ms.map(m => [m.id, (rec.totals[m.id] || []).map(x => ({ event: x[0], points: x[2], event_transfers_cost: x[3], points_on_bench: x[4] }))])), ss = Report.season(hist, gw);
       const kept = await Promise.all((await A.archive.names('report/')).map(name => A.archive.get(name))), before = kept.filter(r => r && r.gw < gw), worn = Report.armbands(before.concat(rec));
-      if (ss) out.push(`<div class="tile"><div class="ct">The season so far</div>`
-        + `<div class="lr">Best week<span>${nm(ss.best.id)}, ${ss.best.points} in Gameweek ${ss.best.gw}</span></div><div class="lr">Worst week<span>${nm(ss.worst.id)}, ${ss.worst.points} in Gameweek ${ss.worst.gw}</span></div>`
-        + (ss.steady ? `<div class="lr">Steadiest<span>${nm(ss.steady.id)}</span></div>` : '')
-        + (ss.hits.value ? `<div class="lr">Most spent on transfers<span>${nm(ss.hits.id)}, ${ss.hits.value}</span></div>` : '')
-        + (ss.bench.value ? `<div class="lr">Most left on the bench<span>${nm(ss.bench.id)}, ${ss.bench.value}</span></div>` : '')
-        + (worn && before.length ? `<div class="lr">Most captained<span>${h(worn.name)}, ${worn.times} armbands</span></div>` : '') + `</div>`);
+      const fact = (label, big, small) => `<div><span>${label}</span><b>${big}</b><small>${small}</small></div>`;
+      if (ss) out.push(`<div class="tile"><div class="ct">The season so far</div><div class="facts">`
+        + fact('Best week', ss.best.points, `${nm(ss.best.id)} · GW${ss.best.gw}`) + fact('Worst week', ss.worst.points, `${nm(ss.worst.id)} · GW${ss.worst.gw}`)
+        + (ss.hits.value ? fact('Spent on hits', ss.hits.value, nm(ss.hits.id)) : '') + (ss.bench.value ? fact('Left on the bench', ss.bench.value, nm(ss.bench.id)) : '')
+        + (worn && before.length ? fact('Most captained', h(worn.name), `${worn.times} armbands`) : '') + (ss.steady ? fact('Steadiest', nm(ss.steady.id), 'least up and down') : '')
+        + `</div></div>`);
 
       // 12. Awards.
       const aw = Report.awards(rec);
-      out.push(`<div class="tile"><div class="ct">Awards</div>${aw.map(a => `<div class="aw"><b>${a.title}</b><span>${nm(a.id)}</span><small>${h(a.detail)}</small></div>`).join('')}</div>`);
+      out.push(`<div class="tile"><div class="ct">Awards</div><div class="facts">${aw.map(a => `<div><span>${a.title}</span><b>${nm(a.id)}</b><small>${h(a.detail)}</small></div>`).join('')}</div></div>`);
     }
 
     // Earlier gameweeks: your score, who won, and whether you moved.

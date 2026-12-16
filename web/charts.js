@@ -22,6 +22,18 @@
     }
     return x0;
   }
+  // Labels that want to sit at .want (a y), placed at least `gap` apart between lo and hi without
+  // changing their order: overlapping ones are gathered into a block centred on where they want to be.
+  function spread(items, gap, lo, hi) {
+    let blocks = items.slice().sort((a, b) => a.want - b.want).map(it => ({ list: [it], top: it.want }));
+    const fit = b => { const n = b.list.length, mid = b.list.reduce((a, it) => a + it.want, 0) / n; b.top = Math.max(lo, Math.min(hi - (n - 1) * gap, mid - (n - 1) * gap / 2)); };
+    blocks.forEach(fit);
+    for (let i = 1; i < blocks.length;) {
+      const a = blocks[i - 1], b = blocks[i];
+      if (a.top + a.list.length * gap > b.top) { a.list.push(...b.list); fit(a); blocks.splice(i, 1); i = Math.max(1, i - 1); } else i++;
+    }
+    return blocks.flatMap(b => b.list.map((it, k) => ({ ...it, y: b.top + k * gap })));
+  }
   const svg = (h, body) => `<div class="chart"><svg viewBox="0 0 ${W} ${h}" role="img">${body}</svg></div>`;
   // Axis ticks under a run of gameweeks: the first, every fifth, and the last.
   const gwTicks = labels => { const n = labels.length; return labels.map((l, i) => (i === 0 || i === n - 1 || (l % 5 === 0 && n - 1 - i > 1 && i > 1)) ? i : -1).filter(i => i >= 0); };
@@ -56,10 +68,13 @@
       s += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.width || 2}" stroke-linejoin="round" stroke-linecap="round" ${l.dash ? 'stroke-dasharray="5 4"' : ''}/><circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="${l.color}" stroke="var(--card)" stroke-width="2"/>`;
       ends.push({ x: last[0] + 9, y: last[1] + 4, l });
     }
-    // Names at the line ends, nudged apart so none sit on top of each other.
-    ends.sort((a, b) => a.y - b.y);
-    for (let k = 0; k < 6; k++) for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) { const m = (ends[i].y + ends[i - 1].y) / 2; ends[i - 1].y = m - 6.5; ends[i].y = m + 6.5; }
-    s += ends.map(e => T(e.x, e.y, e.l.name, { s: 12, w: e.l.bold ? 750 : 600, f: 'var(--ink)' })).join('');
+    // Names at the line ends, in the lines' order, at least 14 apart and inside the chart: names that
+    // would touch are gathered round their middle, and a name moved off its line gets a short lead to it.
+    s += spread(ends.map(e => ({ want: e.y, e })), 14, 12, H - 8).map(({ y, e }) => {
+      const moved = Math.abs(y - e.y) > 3, lx = e.x + (moved ? 6 : 0);
+      return (moved ? `<path d="M${e.x - 3} ${e.y - 4}L${lx - 3} ${y - 4}" stroke="${e.l.color}" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".7"/>` : '')
+        + T(lx, y, e.l.name, { s: 12, w: e.l.bold ? 750 : 600, f: 'var(--ink)' });
+    }).join('');
     return svg(H, s);
   }
 

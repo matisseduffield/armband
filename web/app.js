@@ -117,7 +117,7 @@
         const picks = await get(`entry/${id}/event/${gw}/picks/`, over ? 3600 : 120);
         const m = FPL.managerLive(picks, players, c.typeOf), eh = picks.entry_history || {};
         if (over && eh.points != null) { m.points = eh.points; m.net = eh.points - m.hits; } // FPL's own final figure
-        return { id, picks, m, total: FPL.liveTotal(picks, m.net) };
+        return { id, picks, m, total: FPL.liveTotal(picks, m.net) - await carry(id) };
       } catch (e) { return { id, missing: e.code || 'unavailable' }; }
     }));
     return { players, rows, over };
@@ -125,15 +125,30 @@
 
   // ---- People ----------------------------------------------------------------
   const everyone = () => [S.entry, ...S.tracked];
+  // FPL's own league table counts points from the gameweek the league started, not from the
+  // start of the season, so every total shown among the group does the same. start(): that
+  // gameweek (1 for most leagues). carried(weeks, from): what a manager had before it.
+  async function start() {
+    if (!S.league) return 1;
+    try { const x = await get(`leagues-classic/${S.league.id}/standings/`, 3600); return (x.league && x.league.start_event) || 1; } catch { return 1; }
+  }
+  const carried = (weeks, from) => { let t = 0; for (const w of weeks || []) if (w.event < from) t = w.total_points; return t; };
+  // A manager's points before the league started (0 when it started in Gameweek 1).
+  async function carry(id) {
+    const from = await start();
+    if (from <= 1) return 0;
+    try { return carried((await get(`entry/${id}/history/`)).current, from); } catch { return 0; }
+  }
   // Where you and the rivals you track stand among yourselves: totals, the last
   // gameweek's points, and each one's place in the group now and a gameweek ago.
   // Nobody else in the league counts. A manager FPL has no answer for is marked lost.
   async function group() {
+    const from = await start();
     const rows = await Promise.all(everyone().map(async id => {
       try {
         const [e, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`).catch(() => null)]);
-        const weeks = (hist && hist.current) || [];
-        return { id, team: e.name, gw: e.summary_event_points, total: e.summary_overall_points, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points : null };
+        const weeks = (hist && hist.current) || [], had = carried(weeks, from);
+        return { id, team: e.name, gw: e.summary_event_points, total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
       } catch (e) { return { id, lost: e.code || 'unavailable' }; }
     }));
     // House rules: the group's own penalties and bonuses. They are added to the
@@ -284,6 +299,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
 })();

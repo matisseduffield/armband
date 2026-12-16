@@ -11,7 +11,7 @@ name: Android test build
 on:
   workflow_dispatch:
   push:
-    branches: ["claude/project-thread-nl3mkv", "main"]
+    branches: ["claude/project-thread-nl3mkv", "claude/project-thread-v0tpkd", "main"]
     paths:
       - "app/**"
       - "web/**"

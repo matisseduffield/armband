@@ -84,7 +84,7 @@
     const eh = me.picks.entry_history || {};
     const seg = `<div class="seg"><button data-act="set" data-k="team" data-v="pts" class="${mode === 'pts' ? 'on' : ''}">Gameweek ${gw}</button><button data-act="set" data-k="team" data-v="next" class="${mode === 'next' ? 'on' : ''}">${s.next ? 'Gameweek ' + s.next.id : 'Squad'}</button></div>`;
 
-    let tiles, field, foot;
+    let tiles, field, foot, said = '';
     if (mode === 'pts') {
       tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
       field = pitch(c, me.m.lineup, scored(g.players));
@@ -94,10 +94,12 @@
       const free = FPL.freeTransfers(hist);
       tiles = `<div class="st s"><b>£${((eh.value - eh.bank) / 10).toFixed(1)}m</b><span>Value</span></div><div class="st s"><b>£${(eh.bank / 10).toFixed(1)}m</b><span>Bank</span></div><div class="st s"><b>${free == null ? '–' : free}</b><span>Transfers</span></div>`;
       field = pitch(c, raw, e => `<div class="pr">${FPL.money(e.now_cost)}${flag(e) ? ` <b>${flag(e)}</b>` : ''}</div>${s.next ? A.next(c, e.team, s.next.id) : ''}`);
-      foot = `Squad as of the Gameweek ${gw} deadline`;
+      // FPL keeps a coming gameweek's transfers private until its deadline, for your own team too, so this is the squad it last locked.
+      foot = '';
+      if (s.next) said = `<div class="said">Your Gameweek ${gw} squad. New transfers show after the deadline.</div>`;
     }
     const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
-    return head('Team', { over: S.me ? S.me.team : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}<div class="three">${tiles}</div></div>${field}<div class="chips">${chips}</div>${foot ? `<p class="note" style="margin-top:10px">${foot}</p>` : ''}`;
+    return head('Team', { over: S.me ? S.me.team : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three">${tiles}</div></div>${field}<div class="chips">${chips}</div>${foot ? `<p class="note" style="margin-top:10px">${foot}</p>` : ''}`;
   };
 
   // ---- Live ------------------------------------------------------------------
@@ -215,8 +217,9 @@
   async function seasonCharts(ids) {
     const hs = (await Promise.all(ids.map(id => get(`entry/${id}/history/`).then(x => ({ id, weeks: x.current || [] }), () => ({ id, weeks: [] }))))).filter(x => x.weeks.length);
     if (hs.length < 2) return `<div class="tile"><p class="lead" style="padding:0">Track at least one rival in Settings to compare seasons.</p></div>`;
-    const gws = [...new Set(hs.flatMap(x => x.weeks.map(w => w.event)))].sort((a, b) => a - b);
-    const totals = hs.map(x => { const m = {}; for (const w of x.weeks) m[w.event] = w.total_points; return m; });
+    // Counted as FPL's league table counts: from the gameweek the league started.
+    const from = await A.start(), gws = [...new Set(hs.flatMap(x => x.weeks.map(w => w.event)))].filter(g => g >= from).sort((a, b) => a - b);
+    const totals = hs.map(x => { const m = {}, had = A.carried(x.weeks, from); for (const w of x.weeks) if (w.event >= from) m[w.event] = w.total_points - had; return m; });
     const lead = gws.map(g => Math.max(...totals.map(t => t[g] ?? -Infinity)));
     const gap = hs.map((x, i) => gws.map((g, k) => totals[i][g] == null ? null : lead[k] - totals[i][g]));
     const worst = Math.max(10, ...gap.flat().filter(v => v != null)), step = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(st => st * 3 >= worst) || worst, bot = Math.ceil(worst / step) * step;
@@ -226,14 +229,15 @@
     const order = hs.map((x, i) => i).sort((a, b) => (totals[b][gws[gws.length - 1]] ?? 0) - (totals[a][gws[gws.length - 1]] ?? 0));
     const heat = Charts.heat(order.map(i => named(hs[i])), order.map(i => place[i]), gws);
     const sum = (x, key) => x.weeks.reduce((a, w) => a + (w[key] || 0), 0);
-    const bars = key => Charts.bars(hs.map(x => ({ ...named(x), value: sum(x, key) })).sort((a, b) => b.value - a.value));
+    // Only the managers with something to show: a row of noughts says nothing.
+    const bars = key => { const rows = hs.map(x => ({ ...named(x), value: sum(x, key) })).filter(r => r.value > 0).sort((a, b) => b.value - a.value); return rows.length ? Charts.bars(rows) : ''; };
     // Head to head: your week against each of theirs, won, level or lost, with the margin.
     const duels = hs.some(x => x.id === S.entry) ? FPL.headToHead(Object.fromEntries(hs.map(x => [x.id, x.weeks])), S.entry).sort((a, b) => (b.won - b.lost) - (a.won - a.lost)) : [];
     const h2h = duels.length ? `<div class="tile"><div class="ct">Head to head<span>you against each, by gameweek</span></div>${Charts.results(duels.map(d => ({ name: who(d.id), weeks: d.weeks, tip: `${d.won}–${d.drawn}–${d.lost}` })), gws)}<p class="key"><i style="background:var(--f1)"></i>Won<i style="background:var(--f3)"></i>Level<i style="background:var(--f5)"></i>Lost</p></div>` : '';
     return `<div class="tile"><div class="ct">Points behind the leader<span>by gameweek</span></div>${lines}</div>`
       + `<div class="tile"><div class="ct">Place among you<span>by gameweek</span></div>${heat}</div>` + h2h
-      + `<div class="tile"><div class="ct">Left on the bench</div>${bars('points_on_bench')}</div>`
-      + `<div class="tile"><div class="ct">Spent on extra transfers</div>${bars('event_transfers_cost')}</div>`;
+      + (bars('points_on_bench') ? `<div class="tile"><div class="ct">Left on the bench</div>${bars('points_on_bench')}</div>` : '')
+      + (bars('event_transfers_cost') ? `<div class="tile"><div class="ct">Spent on hits<span>${hs.filter(x => !sum(x, 'event_transfers_cost')).length ? 'the rest took none' : ''}</span></div>${bars('event_transfers_cost')}</div>` : '');
   }
 
   // ---- One manager -----------------------------------------------------------
