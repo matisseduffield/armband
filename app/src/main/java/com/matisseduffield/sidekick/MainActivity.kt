@@ -193,6 +193,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
+        SelfUpdate.check(this)      // test builds only
         web.resumeTimers()
         // Back from the phone's settings: tell the page whether notifications are allowed now.
         send(JSONObject().put("type", "notifications").put("allowed", Reminders.allowed(this)))

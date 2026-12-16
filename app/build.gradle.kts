@@ -17,6 +17,9 @@ android {
         // the build's version always matches the tag it ships under.
         versionCode = (System.getenv("VERSION_CODE") ?: "10000").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "1.0.0"
+        // Test builds (test-apk.yml sets TEST_BUILD=1) fetch and install their own
+        // newer builds (SelfUpdate.kt). The Google Play build never does.
+        buildConfigField("boolean", "SELF_UPDATE", (System.getenv("TEST_BUILD") == "1").toString())
     }
 
     // The app is the web page in ../web, bundled as app assets so the website
@@ -56,6 +59,10 @@ android {
             )
             signingConfig = signingConfigs.getByName("release")
         }
+    }
+    // The install permission and the update receivers exist in test builds only.
+    if (System.getenv("TEST_BUILD") == "1") {
+        sourceSets["release"].manifest.srcFile("src/selfupdate/AndroidManifest.xml")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
