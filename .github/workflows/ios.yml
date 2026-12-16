@@ -53,13 +53,18 @@ jobs:
           xcrun simctl launch "$ID" "$BUNDLE"
           sleep 8
           xcrun simctl io "$ID" screenshot shots/light.png
-          # Closed and opened again while still light, then once more without the storage script.
+          # Closed and opened again while still light. Then once asking for the kept storage
+          # the old way (the notes say how far that gets), and once leaving a kept copy
+          # behind, which every start after it puts back.
           xcrun simctl terminate "$ID" "$BUNDLE" || true
           xcrun simctl launch "$ID" "$BUNDLE"
           sleep 8
           xcrun simctl io "$ID" screenshot shots/again-light.png
           xcrun simctl terminate "$ID" "$BUNDLE" || true
-          xcrun simctl launch "$ID" "$BUNDLE" -noRestore
+          xcrun simctl launch "$ID" "$BUNDLE" -oldRestore
+          sleep 8
+          xcrun simctl terminate "$ID" "$BUNDLE" || true
+          xcrun simctl launch "$ID" "$BUNDLE" -seedStorage
           sleep 8
           xcrun simctl ui "$ID" appearance dark
           sleep 3
@@ -73,14 +78,12 @@ jobs:
           xcrun simctl io "$ID" screenshot shots/again.png
           # What the shell and its pages noted (debug builds: DebugNotes in ios/Shell/Shell.swift).
           cp "$(xcrun simctl get_app_container "$ID" "$BUNDLE" data)/Documents/page.log" shots/page.txt || true
-          xcrun simctl spawn "$ID" log show --last 2m --predicate "process == \"$APP\" OR process BEGINSWITH \"com.apple.WebKit\"" --style compact | grep -iE "error|fail|deny|crash|terminat|unresponsive|hang|timed out" | cut -c1-260 | tail -60 > shots/log.txt || true
       # The widgets' pictures also in the log, for a reader that can't download artifacts.
       - name: Print the pictures
         if: always()
         run: |
           cd ios/shots 2>/dev/null || exit 0
           [ -f page.txt ] && cut -c1-300 page.txt | tail -160
-          [ -f log.txt ] && sed 's/^/syslog: /' log.txt
           # The app's screens, made small enough for a log line.
           for f in light again-light dark again; do [ -f "$f.png" ] && sips -s format jpeg -s formatOptions 70 -Z 1100 "$f.png" --out "screen-$f.jpg" >/dev/null; done
           for f in widget-*.png screen-*.jpg; do [ -f "$f" ] && echo "SHOT $f $(base64 -i "$f" | tr -d '\n')"; done; true

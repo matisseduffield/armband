@@ -68,11 +68,15 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
           window.\(config.bridge) = { postMessage: s => out.postMessage(String(s)), onmessage: null };
         })();
         """
-        pageScripts = [Shell.restore, bridge, Shell.feel] + scripts
+        pageScripts = [bridge, Shell.feel] + scripts
         #if DEBUG
-        pageScripts.insert(Shell.tell, at: 2)
-        // Which of the scripts a page gets to, and (-noRestore) whether it starts without the first.
-        if ProcessInfo.processInfo.arguments.contains("-noRestore") { pageScripts.removeFirst() }
+        pageScripts.insert(Shell.tell, at: 1)
+        // For the simulator run: -seedStorage leaves a kept copy of the storage to put back,
+        // and -oldRestore asks for it the way the shell used to, noting how far it gets.
+        let asked = ProcessInfo.processInfo.arguments
+        if asked.contains("-seedStorage") { try? Data(#"{"probe":"1"}"#.utf8).write(to: Shell.storageFile, options: .atomic) }
+        if asked.contains("-oldRestore") { pageScripts.insert(Shell.oldRestore, at: 0) }
+        // Which of the scripts a page gets to.
         pageScripts = [Shell.mark("scripts start")] + pageScripts.enumerated().map { $1 + Shell.mark("script \($0) done") }
         // Whether the app itself is still answering in its first seconds.
         for second in 1...6 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(second)) { DebugNotes.add("tick \(second)") } }
@@ -112,10 +116,10 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
 
     private var pageScripts: [String] = []
 
-    /// Every page's scripts, put in again whole when the text size changes.
+    /// Every page's scripts, put in again whole when the text size or the kept storage changes.
     private func addScripts(to content: WKUserContentController) {
         content.removeAllUserScripts()
-        for source in pageScripts + [Shell.textSize()] where !source.isEmpty {
+        for source in [Shell.restore()] + pageScripts + [Shell.textSize()] where !source.isEmpty {
             content.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
     }
@@ -164,6 +168,19 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
       addEventListener('DOMContentLoaded', () => say('loaded ' + location.href));
       // What the page has drawn a few seconds in.
       setTimeout(() => { const v = document.getElementById('view'); say('after 4s: ' + location.href + ', drawn ' + (v ? v.innerHTML.length : -1) + ' characters, stored ' + localStorage.length + ', App ' + typeof window.App); }, 4000);
+    })();
+    """#
+
+    /// How the storage used to be put back: the page asked for the copy with prompt().
+    private static let oldRestore = #"""
+    (() => {
+      const say = t => { try { window.webkit.messageHandlers.shell.postMessage(JSON.stringify({ type: 'log', text: t })); } catch (e) {} };
+      try {
+        say('old restore: reading storage');
+        const n = localStorage.length;
+        say('old restore: storage holds ' + n);
+        if (!n) { const s = prompt('shell:storage'); say('old restore: answered ' + (s === null ? 'nothing' : String(s).length + ' characters')); }
+      } catch (e) { say('old restore: ' + e); }
     })();
     """#
 
@@ -222,6 +239,13 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
                     "notifications": allowed,
                 ])
             }
+        case "share":
+            // The phone's share sheet, for the invite link.
+            let sheet = UIActivityViewController(activityItems: [String((msg["text"] as? String ?? "").prefix(600))], applicationActivities: nil)
+            if let title = msg["title"] as? String { sheet.setValue(title, forKey: "subject") }
+            sheet.popoverPresentationController?.sourceView = view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1)
+            if presentedViewController == nil { present(sheet, animated: true) }
         case "haptic":
             // A light tap by default, a tick for a small change, and the phone's own "done" and "no".
             switch msg["kind"] as? String {
@@ -282,8 +306,7 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         DebugNotes.add("asked \(prompt), main frame \(frame.isMainFrame), address \(webView.url?.absoluteString ?? "none")")
         #endif
         guard frame.isMainFrame, webView.url?.scheme == Shell.scheme, prompt.hasPrefix("shell:") else { return completionHandler(nil) }
-        let what = String(prompt.dropFirst(6))
-        completionHandler(what == "storage" ? Shell.kept() : answer(what))
+        completionHandler(answer(String(prompt.dropFirst(6))))
     }
 
     // MARK: Keeping what the pages store
@@ -297,9 +320,15 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         return folder.appendingPathComponent("storage.json")
     }
 
-    // Asked for by a page that finds its storage empty, so it gets the copy as
-    // it is now and not as it was when the app opened.
-    private static let restore = "(() => { try { if (!localStorage.length) { const s = JSON.parse(prompt('shell:storage') || '{}'); for (const k in s) localStorage.setItem(k, s[k]); } } catch (e) {} })();"
+    // Put back by a page that finds its storage empty. The copy rides in the script
+    // itself, so the page never waits on the app for it before it can start: a page
+    // that asked with prompt() stayed empty the second time the app was opened.
+    private static func restore() -> String {
+        guard let saved = kept(),
+              let quoted = try? JSONSerialization.data(withJSONObject: saved, options: .fragmentsAllowed),
+              let literal = String(data: quoted, encoding: .utf8) else { return "" }
+        return "(() => { try { if (!localStorage.length) { const s = JSON.parse(\(literal)); for (const k in s) localStorage.setItem(k, s[k]); } } catch (e) {} })();"
+    }
 
     private static func kept() -> String? {
         guard let saved = try? String(contentsOf: storageFile, encoding: .utf8), saved.hasPrefix("{"), saved.count > 2 else { return nil }
@@ -311,11 +340,13 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
 
     func keepStorage() {
         guard isViewLoaded, web.url?.scheme == Shell.scheme else { return }
-        web.evaluateJavaScript("JSON.stringify(localStorage)") { value, _ in
+        web.evaluateJavaScript("JSON.stringify(localStorage)") { [weak self] value, _ in
             guard let text = value as? String, text.hasPrefix("{"), let data = text.data(using: .utf8) else { return }
             // Empty storage never replaces a copy that has something in it.
             if text.count <= 2, Shell.kept() != nil { return }
             try? data.write(to: Shell.storageFile, options: .atomic)
+            // The next page to start gets this copy, not the one from when the app opened.
+            if let self { self.addScripts(to: self.web.configuration.userContentController) }
         }
     }
 }
