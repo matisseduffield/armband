@@ -3,6 +3,7 @@
 //
 //   GET /api/fpl/<path>   the same answer FPL gives for /api/<path>, for the
 //                         paths listed in ROUTES and nothing else
+//   GET /, /app.js, ...   the app's pages for a browser (web/ in this repository)
 //
 // Each path has a time it is kept for. Inside that time the kept copy is the
 // answer. After it, FPL is asked again; if FPL fails or says it is being
@@ -28,6 +29,14 @@ const ROUTES = [
   [/^leagues-classic\/\d{1,9}\/standings\/(\?page_standings=\d{1,3})?$/, 300],
   [/^element-summary\/\d{1,5}\/$/, 1800],
 ];
+
+// The pages, read from GitHub: web/ as it stood at one commit, so what a browser
+// gets changes only when this line does. From the first release on this becomes
+// the public armband-releases repository, as in the other apps.
+const WEB = 'https://raw.githubusercontent.com/matisseduffield/armband/78c703d02855a5c64058429eea34b11b992f3413/web/';
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', json: 'application/json' };
+// Not for search engines: the app is unofficial and has not been released.
+const HEADERS = { 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' };
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Expose-Headers': 'x-stale, x-kept-at' };
 const json = (body, status, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...CORS, ...extra } });
@@ -69,6 +78,20 @@ export async function answer(rest, cache, now = Date.now(), fetcher = fetch) {
   return send(new Response(body, { headers }), false);
 }
 
+// One of the app's own files for a browser. Only the kinds of file web/ holds.
+export async function page(pathname, fetcher = fetch) {
+  const file = pathname.replace(/^\/+/, '') || 'index.html';
+  const said = (text, status) => new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...HEADERS } });
+  if (file.includes('..') || !/^[a-z0-9-]+(\/[a-zA-Z0-9.-]+)*\.(html|css|js|woff2|txt|json)$/.test(file)) return said('Not found', 404);
+  let res = null;
+  try { res = await fetcher(WEB + file, { cf: { cacheTtl: 300, cacheEverything: true } }); } catch { res = null; }
+  if (res && res.status === 404) return said('Not found', 404);
+  if (!res || !res.ok) return said('Unavailable', 503);
+  // The page itself is always asked for again; its files may sit in the browser for five minutes.
+  const cache = file.endsWith('.html') ? 'no-cache' : 'public, max-age=300';
+  return new Response(res.body, { headers: { 'Content-Type': TYPES[file.split('.').pop()], 'Cache-Control': cache, ...HEADERS } });
+}
+
 export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
@@ -78,6 +101,7 @@ export default {
       const rest = url.pathname.slice('/api/fpl/'.length) + url.search;
       return answer(rest, env.CACHE || caches.default, Date.now(), env.FETCH || fetch);
     }
-    return json({ error: 'not found' }, 404);
+    if (url.pathname.startsWith('/api/')) return json({ error: 'not found' }, 404);
+    return page(url.pathname, env.FETCH || fetch);
   },
 };

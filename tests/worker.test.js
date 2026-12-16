@@ -34,3 +34,18 @@ test('worker: with nothing kept, a failure is said plainly', async () => {
   assert.equal(res.status, 503); assert.deepEqual(await res.json(), { error: 'updating' });
   assert.equal((await answer('nope/', mem(), 0, ok({}))).status, 404);
 });
+test('worker: the pages come from web/ with their own kinds, and nothing else does', async () => {
+  const { page } = await import('../worker/worker.js');
+  const asked = [];
+  const fetcher = async url => { asked.push(url); return url.endsWith('missing.js') ? new Response('', { status: 404 }) : new Response('x'); };
+  const home = await page('/', fetcher);
+  assert.equal(home.status, 200); assert.match(home.headers.get('Content-Type'), /^text\/html/); assert.equal(home.headers.get('Cache-Control'), 'no-cache');
+  assert.match(asked[0], /^https:\/\/raw\.githubusercontent\.com\/matisseduffield\/armband\/[0-9a-f]{40}\/web\/index\.html$/);
+  assert.equal((await page('/app.js', fetcher)).headers.get('Content-Type'), 'text/javascript; charset=utf-8');
+  assert.equal((await page('/fonts/hanken-grotesk-latin.woff2', fetcher)).headers.get('Content-Type'), 'font/woff2');
+  assert.equal((await page('/missing.js', fetcher)).status, 404);
+  const before = asked.length;
+  for (const bad of ['/fonts/../../worker/worker.js', '/.env', '/app.js.map', '/picture.png', '/fonts/']) assert.equal((await page(bad, fetcher)).status, 404, bad);
+  assert.equal(asked.length, before); // none of those was even asked for
+  assert.equal((await page('/app.js', async () => { throw new Error('down'); })).status, 503);
+});
