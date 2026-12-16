@@ -219,3 +219,16 @@ test('a match: points by player, bonus as it stands, and what happened', () => {
   assert.equal(done.provisional, false);
   assert.deepStrictEqual(done.players.map(p => [p.id, p.points, p.bonus]), [[1, 13, 3], [3, 1, 0], [2, 1, 0]], 'level on points: the bonus points system decides the order');
 });
+test('squads overlap: who shares what, and what only one has', () => {
+  const o = FPL.overlap({ 1: [10, 11, 12], 2: [11, 12, 13], 3: [12, 14] });
+  assert.deepStrictEqual(o.shared[1], { 2: 2, 3: 1 });
+  assert.deepStrictEqual(o.shared[3], { 1: 1, 2: 1 });
+  assert.deepStrictEqual(o.owners[12], [1, 2, 3]);
+  assert.deepStrictEqual(o.only, { 1: [10], 2: [13], 3: [14] });
+});
+test('head to head counts each week on points less transfer costs', () => {
+  const wk = (event, points, cost = 0) => ({ event, points, event_transfers_cost: cost });
+  const [d] = FPL.headToHead({ 1: [wk(1, 60), wk(2, 50, 4), wk(3, 40)], 2: [wk(1, 55), wk(2, 46), wk(3, 70), wk(4, 80)] }, 1);
+  assert.deepStrictEqual([d.id, d.won, d.drawn, d.lost], [2, 1, 1, 1]);
+  assert.deepStrictEqual(d.weeks, [{ gw: 1, by: 5 }, { gw: 2, by: 0 }, { gw: 3, by: -30 }], 'a week only one of them played is left out');
+});

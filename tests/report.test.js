@@ -107,3 +107,13 @@ test('report: the season so far', () => {
   const worn = Report.armbands([week(), week()]);
   assert.strictEqual(worn.times, 2); assert.ok([17, 31].includes(worn.id)); assert.strictEqual(worn.name, 'P' + worn.id);
 });
+
+test('report: hindsight counts what each choice cost', () => {
+  const got = Object.fromEntries(Report.hindsight(week()).map(h => [h.id, h]));
+  // A captained the top scorer, but left the keeper's 7 and the defender's 11 on the bench (for two 2s).
+  assert.deepStrictEqual(got[11], { id: 11, captain: 0, bench: 5 + 9, transfers: 0, total: 14 });
+  // C: armband on a 1 when 2 was there, a 1 in the eleven over a benched 2, a move that lost 5 and a hit of 4.
+  assert.deepStrictEqual(got[33], { id: 33, captain: 1, bench: 1, transfers: 5 + 4, total: 11 });
+  // Sorted by what was given away.
+  assert.deepStrictEqual(Report.hindsight(week()).map(h => h.id)[0], 11);
+});

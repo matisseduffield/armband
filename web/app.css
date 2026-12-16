@@ -112,6 +112,21 @@ a.m { text-decoration: none; color: inherit; }
 .ev { display: flex; gap: 16px; padding: 8px 0; font-size: 14.5px; font-weight: 650; }
 .ev span { flex: 1; text-align: right; color: var(--muted); font-weight: 600; line-height: 1.35; }
 a.mv { text-decoration: none; color: inherit; }
+.seg.five a { padding: 6px 2px; font-size: 13px; }
+/* The reveal: a manager, what they did, and who has the armband. */
+.rv { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; min-height: 50px; padding: 5px 0; text-decoration: none; color: inherit; }
+.rv > div { min-width: 0; }
+.rv b { display: block; font-size: 15px; font-weight: 700; }
+.rv small { display: block; font-size: 12.5px; font-weight: 550; color: var(--muted); line-height: 1.35; }
+.rv em { font-style: normal; font-size: 13.5px; font-weight: 650; white-space: nowrap; }
+/* Chips in hand: a manager a row, a chip a column. */
+.cg { display: grid; grid-template-columns: 1fr repeat(4, 58px); gap: 6px 4px; align-items: center; }
+.cg .hd { font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; line-height: 1.2; }
+.cg b { font-size: 14px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cg b.me { font-weight: 750; }
+.cg i { font-style: normal; text-align: center; font-size: 12px; font-weight: 700; border-radius: 8px; padding: 6px 0; }
+.cg i.l { background: var(--q3); color: var(--q3t); }
+.cg i.u { color: var(--faint); font-weight: 600; }
 .m small { display: block; font-size: 11.5px; font-weight: 650; color: var(--muted); margin-top: 1px; }
 .m small.on { color: var(--accent); }
 .row { display: flex; align-items: center; min-height: 56px; border-radius: 16px; text-decoration: none; color: inherit; }

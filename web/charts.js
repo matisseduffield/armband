@@ -157,11 +157,52 @@
     }).join(''));
   }
 
+  // A square of counts: how many each pair has in common. names: [{ name, bold }], grid[r][c] a count
+  // or null (the diagonal). The more a pair shares, the deeper the cell.
+  function matrix(names_, grid, o = {}) {
+    const x0 = names(names_, 62, { most: 84 }), n = names_.length, cw = (W - x0) / Math.max(n, 5), rh = 27, top = 18;
+    const max = Math.max(...grid.flat().filter(v => v != null), 1), min = Math.min(...grid.flat().filter(v => v != null), max);
+    const tone = v => max === min ? 3 : 6 - Math.round((v - min) / (max - min) * 5);
+    let s = names_.map((nm, i) => { let t = String(nm.name); while (t.length > 2 && wide(t, 11) > cw - 4) t = t.slice(0, -1); return T(x0 + i * cw + (cw - 2) / 2, 11, t, { a: 'middle', w: nm.bold ? 750 : 600, f: nm.bold ? 'var(--ink)' : 'var(--muted)' }); }).join('');
+    s += names_.map((nm, r) => T(0, top + r * rh + 17, nm.shown, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((v, i) => {
+      const x = x0 + i * cw, y = top + r * rh;
+      if (v == null) return `<rect x="${x}" y="${y}" width="${cw - 2}" height="${rh - 2}" rx="5" fill="var(--raised)" opacity=".5"/>`;
+      return `<rect x="${x}" y="${y}" width="${cw - 2}" height="${rh - 2}" rx="5" fill="var(--q${tone(v)})"/>` + T(x + (cw - 2) / 2, y + 16.5, v, { a: 'middle', s: 12, w: 700, f: `var(--q${tone(v)}t)` });
+    }).join('')).join('');
+    return svg(top + n * rh, s);
+  }
+
+  // Won, drawn or lost, gameweek by gameweek: one row per opponent, one cell per week, the margin
+  // written in it while there is room, and the record at the end.
+  // rows: [{ name, bold, weeks: [{ gw, by }], tip }]; labels: every gameweek across.
+  function results(rows, labels) {
+    const x0 = names(rows, 62, { most: 84 }), room = 50, n = Math.max(labels.length, 10), cw = (W - x0 - room) / n, rh = 23, at = {};
+    labels.forEach((g, i) => { at[g] = i; });
+    const k = v => v > 0 ? 1 : v < 0 ? 5 : 3;
+    let s = rows.map((r, j) => T(0, j * rh + 15, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' }) + r.weeks.map(w => at[w.gw] == null ? '' : `<rect x="${(x0 + at[w.gw] * cw).toFixed(1)}" y="${j * rh}" width="${(cw - 2).toFixed(1)}" height="${rh - 3}" rx="4" fill="var(--f${k(w.by)})"/>`
+      + (cw >= 14 ? T(x0 + at[w.gw] * cw + (cw - 2) / 2, j * rh + 14, Math.abs(w.by), { a: 'middle', s: cw < 17 ? 8.5 : 10, w: 700, f: `var(--f${k(w.by)}t)` }) : '')).join('')
+      + T(W, j * rh + 15, r.tip, { a: 'end', s: 12.5, w: 700, f: 'var(--ink)' })).join('');
+    s += gwTicks(labels).map(i => T(x0 + (i + .5) * cw - 1, rows.length * rh + 11, labels[i], { a: 'middle' })).join('');
+    return svg(rows.length * rh + 15, s);
+  }
+
+  // One bar a row, in parts that mean the same thing in every row (a key names them).
+  // rows: [{ name, bold, parts: [numbers], tip }]; colors: one for each part.
+  function split(rows, colors, o = {}) {
+    const x0 = names(rows, 62, o), rh = 26, max = Math.max(...rows.map(r => r.parts.reduce((a, v) => a + Math.max(v, 0), 0)), 1), sc = (W - x0 - (o.room || 34)) / max;
+    return svg(rows.length * rh, rows.map((r, i) => {
+      const y = i * rh + rh / 2;
+      let x = x0, s = T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' });
+      r.parts.forEach((v, k) => { if (v > 0) { const w = v * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${colors[k]}"/>`; x += w; } });
+      return s + T(Math.max(x, x0 + 1) + 6, y + 4.5, r.tip, { s: 13, w: 700, f: 'var(--ink)' });
+    }).join(''));
+  }
+
   // A player's last few scores as tiny bars, the latest solid.
   function spark(vals) {
     const m = Math.max(...vals, 10);
     return `<svg width="52" height="24" viewBox="0 0 52 24">${vals.map((x, i) => { const h = Math.max(2, Math.max(x, 0) / m * 22); return `<path d="${topRound(i * 9, 24 - h, 6, h, 2)}" fill="var(--m1)" opacity="${i === vals.length - 1 ? 1 : .5}"/>`; }).join('')}</svg>`;
   }
 
-  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, spark, esc };
+  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, spark, esc };
 })(typeof self !== 'undefined' ? self : this);

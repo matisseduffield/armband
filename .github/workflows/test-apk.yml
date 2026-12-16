@@ -56,7 +56,7 @@ jobs:
           # Test builds update themselves (SelfUpdate.kt); the Google Play build is made without this.
           TEST_BUILD: "1"
         run: |
-          ./gradlew :app:assembleRelease
+          ./gradlew :app:assembleRelease || (sleep 30 && ./gradlew :app:assembleRelease)
           cp app/build/outputs/apk/release/app-release.apk Fantasy-Sidekick-test.apk
           # What an installed test build reads to see whether it is out of date.
           printf '{"code":%s,"name":"0.%s","sha256":"%s","size":%s}\n' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$(sha256sum Fantasy-Sidekick-test.apk | cut -d' ' -f1)" "$(stat -c %s Fantasy-Sidekick-test.apk)" > version.json

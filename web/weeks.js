@@ -242,6 +242,10 @@
     const lazy = ms.slice().sort((a, b) => b.bench - a.bench)[0];
     out.push(`<div class="tile"><div class="ct">Points by player<span>bench faded</span></div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}${take(lazy.bench ? `${nm(lazy.id)} left ${lazy.bench} on the bench${n > 1 ? ', the most' : ''}.` : 'Nothing was left on the bench.')}</div>`);
 
+    // 6b. Hindsight: what a better armband, a better eleven and better moves would have added.
+    const hind = Report.hindsight(rec);
+    if (hind.some(x => x.total > 0)) out.push(`<div class="tile"><div class="ct">Hindsight<span>points left behind</span></div>${Charts.split(hind.map(x => ({ ...named(x.id), parts: [x.captain, x.bench, x.transfers], tip: x.total })), ['var(--q1)', 'var(--q3)', 'var(--q5)'])}<p class="key"><i style="background:var(--q1)"></i>Captain<i style="background:var(--q3)"></i>Bench<i style="background:var(--q5)"></i>Transfers</p></div>`);
+
     // 7. The forecast against what happened.
     const fc = await A.archive.get('predict/' + gw), chk = fc && !fc.solo ? Report.check(rec, fc.res) : null;
     if (chk) {
@@ -256,7 +260,7 @@
 
     // 9. Chips.
     const chips = ms.filter(m => m.chip);
-    if (chips.length) out.push(`<div class="tile"><div class="ct">Chips played</div>${chips.map(m => `<div class="lr">${nm(m.id)}<span>${CHIP[m.chip] || m.chip}</span><em>${m.worth != null ? signed(m.worth) : m.net}</em></div>`).join('')}${take('A Bench Boost counts its bench, a Triple Captain its third helping; a Wildcard or Free Hit shows the week’s score.')}</div>`);
+    if (chips.length) out.push(`<div class="tile"><div class="ct">Chips played</div>${chips.map(m => `<div class="lr">${nm(m.id)}<span>${CHIP[m.chip] || m.chip}</span><em>${m.worth != null ? signed(m.worth) : m.net}</em></div>`).join('')}</div>`);
 
     // 10. Team of the week: the best eleven the group owned, or FPL's own.
     const mode = ui.totw === 'game' && rec.dream.length ? 'game' : 'group', best = mode === 'game' ? rec.dream.map(id => ({ id })) : Report.groupEleven(rec);

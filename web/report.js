@@ -132,6 +132,22 @@
     };
   }
 
+  // Hindsight: what each manager left behind in the gameweek. Answers [{ id,
+  //   captain: what the armband would have added on their best starter,
+  //   bench: what their best eleven from the fifteen would have scored over the eleven that counted,
+  //   transfers: points lost by moves that scored less than who they replaced, and what extra moves cost,
+  //   total }], most left behind first.
+  function hindsight(rec) {
+    return rec.managers.map(m => {
+      const on = m.lineup.filter(l => !l.bench), band = Math.max(2, ...m.lineup.map(l => l.mult || 0));
+      const captain = m.captain && m.best ? Math.max(0, m.best.raw - m.captain.raw) * (band - 1) : 0;
+      const best = bestEleven(m.lineup.map(l => ({ id: l.id, type: l.type, points: l.raw })));
+      const bench = m.chip === 'bboost' ? 0 : Math.max(0, sum(best, p => p.points) - sum(on, l => l.raw));
+      const transfers = sum(m.moves, t => Math.max(0, -t.gain)) + (m.hits || 0);
+      return { id: m.id, captain, bench, transfers, total: captain + bench + transfers };
+    }).sort((a, b) => b.total - a.total);
+  }
+
   // Who has worn the armband most, from the reports kept so far. recs: report records.
   function armbands(recs) {
     const n = {}, names = {};
@@ -140,5 +156,5 @@
     return top ? { id: Number(top[0]), name: names[top[0]], times: top[1] } : null;
   }
 
-  return { build, bestEleven, groupEleven, alone, story, awards, check, season, armbands };
+  return { build, bestEleven, groupEleven, alone, story, awards, check, season, armbands, hindsight };
 });

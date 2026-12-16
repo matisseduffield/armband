@@ -403,6 +403,29 @@
     return { players, provisional, events };
   }
 
+  // How a group's squads overlap. squads: { manager id: [player ids] }. Answers {
+  //   owners: { player id: [manager ids] }, shared: { a: { b: players both have } },
+  //   only: { manager id: [players nobody else has] } }.
+  function overlap(squads) {
+    const ids = Object.keys(squads).map(Number), owners = {}, shared = {}, only = {};
+    for (const id of ids) for (const p of new Set(squads[id])) (owners[p] ||= []).push(id);
+    for (const a of ids) { const has = new Set(squads[a]); shared[a] = {}; for (const b of ids) if (a !== b) shared[a][b] = [...new Set(squads[b])].filter(p => has.has(p)).length; }
+    for (const id of ids) only[id] = [...new Set(squads[id])].filter(p => owners[p].length === 1);
+    return { owners, shared, only };
+  }
+
+  // One manager against each of the others, gameweek by gameweek, on what each week counted for
+  // (points less what extra transfers cost). histories: { manager id: weeks }. Answers
+  // [{ id, won, drawn, lost, weeks: [{ gw, by (your margin: above nothing is a win) }] }].
+  function headToHead(histories, me) {
+    const net = w => w.points - (w.event_transfers_cost || 0), mine = {};
+    for (const w of histories[me] || []) mine[w.event] = net(w);
+    return Object.keys(histories).map(Number).filter(id => id !== me).map(id => {
+      const weeks = (histories[id] || []).filter(w => mine[w.event] != null).map(w => ({ gw: w.event, by: mine[w.event] - net(w) }));
+      return { id, won: weeks.filter(w => w.by > 0).length, drawn: weeks.filter(w => w.by === 0).length, lost: weeks.filter(w => w.by < 0).length, weeks };
+    });
+  }
+
   // An FPL league link: "fantasy.premierleague.com/leagues/314/standings/c".
   function leagueId(text) {
     const m = String(text || '').match(/leagues\/(\d{1,9})\/standings/);
@@ -482,5 +505,5 @@
     return out;
   }
 
-  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, entryId, leagueId, isLink, proper, byId, transferGains, chipWorth, adjustments };
+  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, chipWorth, adjustments };
 });

@@ -176,8 +176,8 @@
   };
 
   // ---- League ----------------------------------------------------------------
-  // The four things under the League tab. Forecast and Report are in weeks.js.
-  A.leagueTabs = on => `<div class="seg">${[['table', 'Table', '#/league'], ['season', 'Season', '#/league/season'], ['predict', 'Forecast', '#/predict'], ['report', 'Report', '#/report']].map(([k, word, to]) => `<a href="${to}" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
+  // The five things under the League tab. Squads is in squads.js; Forecast and Report are in weeks.js.
+  A.leagueTabs = on => `<div class="seg five">${[['table', 'Table', '#/league'], ['season', 'Season', '#/league/season'], ['squads', 'Squads', '#/squads'], ['predict', 'Forecast', '#/predict'], ['report', 'Report', '#/report']].map(([k, word, to]) => `<a href="${to}" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
   screens.league = async arg => {
     const season = arg[0] === 'season', c = await core(), ids = A.everyone();
     const seg = A.leagueTabs(season ? 'season' : 'table');
@@ -227,8 +227,11 @@
     const heat = Charts.heat(order.map(i => named(hs[i])), order.map(i => place[i]), gws);
     const sum = (x, key) => x.weeks.reduce((a, w) => a + (w[key] || 0), 0);
     const bars = key => Charts.bars(hs.map(x => ({ ...named(x), value: sum(x, key) })).sort((a, b) => b.value - a.value));
+    // Head to head: your week against each of theirs, won, level or lost, with the margin.
+    const duels = hs.some(x => x.id === S.entry) ? FPL.headToHead(Object.fromEntries(hs.map(x => [x.id, x.weeks])), S.entry).sort((a, b) => (b.won - b.lost) - (a.won - a.lost)) : [];
+    const h2h = duels.length ? `<div class="tile"><div class="ct">Head to head<span>you against each, by gameweek</span></div>${Charts.results(duels.map(d => ({ name: who(d.id), weeks: d.weeks, tip: `${d.won}–${d.drawn}–${d.lost}` })), gws)}<p class="key"><i style="background:var(--f1)"></i>Won<i style="background:var(--f3)"></i>Level<i style="background:var(--f5)"></i>Lost</p></div>` : '';
     return `<div class="tile"><div class="ct">Points behind the leader<span>by gameweek</span></div>${lines}</div>`
-      + `<div class="tile"><div class="ct">Place among you<span>by gameweek</span></div>${heat}</div>`
+      + `<div class="tile"><div class="ct">Place among you<span>by gameweek</span></div>${heat}</div>` + h2h
       + `<div class="tile"><div class="ct">Left on the bench</div>${bars('points_on_bench')}</div>`
       + `<div class="tile"><div class="ct">Spent on extra transfers</div>${bars('event_transfers_cost')}</div>`;
   }
