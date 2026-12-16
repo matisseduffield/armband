@@ -12,7 +12,63 @@
     try { return (await get(`entry/${S.entry}/event/${c.season.current.id}/picks/`, c.playing ? 120 : 3600)).picks.map(p => p.element); } catch { return []; }
   }
 
-  screens.more = async () => `<div class="pad" style="padding-top:14px"><div class="tile slim">${[['fixtures', 'Fixtures'], ['players', 'Players'], ['prices', 'Prices'], ['news', 'Team news']].map(([k, word]) => `<a class="lr tall go" href="#/${k}">${word}</a>`).join('')}</div><div class="tile slim"><a class="lr tall go" href="#/season">Your season</a></div><div class="tile slim"><a class="lr tall go" href="#/settings">Settings</a></div></div>`;
+  // ---- More: you at the top, then each section as a card with what's in it now ----
+  const ICONS = {
+    fixtures: '<rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+    players: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+    prices: '<path d="M4 16.5l5-5 4 4 7-7"/><path d="M15 8.5h5v5"/>',
+    news: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><path d="M12 8.5v7M8.5 12h7"/>',
+    settings: '<circle cx="12" cy="12" r="2.8"/><path d="M12 3.8v2.4M12 17.8v2.4M3.8 12h2.4M17.8 12h2.4M6.2 6.2l1.7 1.7M16.1 16.1l1.7 1.7M6.2 17.8l1.7-1.7M16.1 7.9l1.7-1.7"/>',
+    invite: '<path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/>',
+    rivals: '<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><circle cx="16.5" cy="9.5" r="2.6"/><path d="M15.6 14.5c2.5 0 4.3 1.4 4.9 4"/>',
+    names: '<path d="M4 12.5V5a1 1 0 0 1 1-1h7.5L20 11.5 12.5 19z"/><circle cx="8.5" cy="8.5" r="1.3"/>',
+    team: '<path d="M8.5 4 3 7l2 4.2 2.2-1V20h9.6v-9.8l2.2 1L21 7l-5.5-3a3.6 3.6 0 0 1-7 0z"/>',
+    rules: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 12.5h5"/>',
+    remind: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    zone: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+    signin: '<circle cx="8" cy="15" r="3.5"/><path d="m10.5 12.5 8-8M16 7l2.5 2.5"/>',
+    league: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M10 16.5h4"/>',
+    help: '<circle cx="12" cy="12" r="8"/><path d="M9.8 9.7a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5v.3"/><path d="M12 16.4v.2"/>',
+    privacy: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
+  };
+  const ic = (k, tone) => `<i class="ico" style="--t:var(--${tone})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg></i>`;
+  const short = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'm' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : num(n);
+  const th = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  A.icon = ic;
+
+  screens.more = async () => {
+    const c = await core(), s = c.season, safe = p => p.catch(() => null);
+    const [me, rows, squad] = await Promise.all([safe(get(`entry/${S.entry}/`)), S.tracked.length ? safe(A.group()) : null, safe(mine(c))]);
+    // You: a ring for how far up everyone you are, and your place in the group.
+    let you = '';
+    if (me) {
+      const rank = me.summary_overall_rank, all = c.b.total_players || 0, top = rank && all ? Math.max(0.001, rank / all) : null;
+      const pct = top == null ? null : top < 0.01 ? '<1' : String(Math.ceil(top * 100));
+      const R = 25, L = 2 * Math.PI * R, fill = top == null ? 0 : Math.max(0.03, 1 - top);
+      const ring = `<svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="rt"/><circle cx="32" cy="32" r="${R}" class="rf" stroke-dasharray="${(L * fill).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="31" text-anchor="middle">${pct == null ? '–' : 'Top'}</text><text x="32" y="44" text-anchor="middle" class="big">${pct == null ? '' : pct + '%'}</text></svg>`;
+      const mine2 = rows && rows.find(r => r.id === S.entry && !r.lost), of = rows ? rows.filter(r => !r.lost).length : 0;
+      const stats = [[rank ? short(rank) : '–', 'Rank'], [num(me.summary_overall_points), 'Points'], mine2 && mine2.place ? [`${th(mine2.place)}<small>/${of}</small>`, 'In group'] : [num(me.summary_event_points), 'This week']];
+      you = `<a class="youc" href="#/season">${ring}<div class="yn"><b>${h(me.name || (S.me && S.me.team) || '')}</b><span>Your season</span></div><div class="ys">${stats.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div></a>`;
+    }
+    // Each section with what's in it now.
+    const nextGame = c.f.filter(f => !f.started && f.kickoff_time).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time))[0];
+    const when = nextGame ? parts(nextGame.kickoff_time) : null;
+    const gw = (c.playing && s.current ? s.current : s.next || s.current || {}).id;
+    const near = e => Number(e.price_change_percent), live = c.b.elements.filter(e => !e.removed);
+    const up = live.filter(e => near(e) >= 100).length, down = live.filter(e => near(e) <= -100).length, priced = live.some(e => e.price_change_percent != null);
+    const hurt = squad && squad.length ? squad.map(id => c.el[id]).filter(e => e && flag(e)).length : null;
+    const form = live.filter(e => e.minutes > 0).sort((a, b) => Number(b.form) - Number(a.form))[0];
+    const card = (k, title, tone, big, sub, cls = '') => `<a class="cat" href="#/${k}">${ic(k, tone)}<b>${title}</b><em class="${cls}">${big}</em><small>${sub}</small></a>`;
+    const cards = [
+      card('fixtures', 'Fixtures', 'm1', gw ? 'GW' + gw : 'Season', when ? `${when.weekday} ${when.time}` : 'All played'),
+      card('players', 'Players', 'm6', form ? h(form.web_name) : 'Search', form ? `Form ${form.form}` : 'Every player'),
+      card('prices', 'Prices', 'm3', priced ? `<span class="pu"><i>▲</i>${up}</span> <span class="pd"><i>▼</i>${down}</span>` : '–', priced ? 'Due to change' : 'Not out yet'),
+      card('news', 'Team news', 'm7', hurt == null ? 'News' : hurt ? `${hurt} flagged` : 'All fit', hurt == null ? 'Injuries and bans' : 'Your squad', hurt ? 'warn' : hurt === 0 ? 'ok' : ''),
+    ].join('');
+    const invite = S.league && S.tracked.length ? `<button class="lr tall" data-act="invite">${ic('invite', 'm3')}Invite your group<span>${ui.invited || ''}</span></button>` : '';
+    return `<div class="pad" style="padding-top:14px">${you}<div class="cats">${cards}</div>`
+      + `<div class="tile slim lst"><a class="lr tall go" href="#/settings">${ic('settings', 'faint')}Settings<span></span></a>${invite}</div></div>`;
+  };
 
   // ---- Fixtures --------------------------------------------------------------
   // Two views. Matches: one gameweek's games day by day, with kick-off times in
@@ -203,20 +259,39 @@
     ui.setup = null;
     let zones = [];
     try { zones = Intl.supportedValuesOf('timeZone'); } catch { /* an older phone: the device's own zone only */ }
-    const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const people = A.everyone().map(id => { const p = id === S.entry ? S.me : S.people[id]; return `<label class="lr tall"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><span>${h(p ? FPL.proper(p.player) : '')}</span></label>`; }).join('');
-    return head('Settings', { back }) + `<div class="pad">`
-      + `<div class="tile slim"><a class="lr tall" href="#/setup">${h(S.me ? S.me.team : 'Your team')}<span>ID ${S.entry}</span></a><a class="lr tall" href="#/setup/league">${h(S.league ? S.league.name : 'League')}<span>Change</span></a></div>`
+    const R = S.rules || {}, kept = (R.ledger || []).length, inApp = A.native && A.native.inApp, want = S.remind || {};
+    const named = A.everyone().filter(id => S.nick[id]).length;
+    const sec = (label, rows) => rows.filter(Boolean).length ? `<div class="sl">${label}</div><div class="tile slim lst">${rows.filter(Boolean).join('')}</div>` : '';
+    const you = sec('You', [
+      `<a class="lr tall go" href="#/setup">${ic('team', 'm1')}<span class="clip nm">${h(S.me ? S.me.team : 'Your team')}</span><span>${S.me ? h(FPL.proper(S.me.player).split(' ')[0]) : ''}</span></a>`,
+      `<a class="lr tall go" href="#/setup/league">${ic('league', 'm4')}<span class="clip nm">${h(S.league ? S.league.name : 'League')}</span><span>Change</span></a>`,
       // The FPL sign-in this phone keeps, for your own team as it stands (the phone app only).
-      + (A.native.signin ? `<div class="tile slim">${A.native.kept === S.entry ? `<button class="lr tall" data-act="signout" style="width:100%">Signed in to FPL<span>${ui.signout ? 'Tap again to sign out' : 'Sign out'}</span></button>` : `<button class="lr tall" data-act="team-signin" style="width:100%">FPL sign-in<span>Sign in</span></button>`}</div>` : '')
-      + `<div class="tile slim"><a class="lr tall" href="#/setup/rivals">Rivals you track<span>${S.tracked.length ? S.tracked.length + ' · Edit' : 'Add'}</span></a></div>`
-      + `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Names on charts</div>${people}${S.league && S.tracked.length ? `<button class="lr tall" data-act="invite" style="width:100%">Invite your group<span>${ui.invited || 'Send link'}</span></button>` : ''}</div>`
-      + (S.tracked.length ? `<div class="tile slim"><a class="lr tall" href="#/rules">House rules<span>${((S.rules || {}).ledger || []).length ? (S.rules.ledger.length === 1 ? 'One entry' : S.rules.ledger.length + ' entries') : 'None'}</span></a></div>` : '')
-      + `<div class="tile slim"><label class="lr tall">Time zone<select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`
-      + (A.native && A.native.inApp ? `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Deadline reminders</div>${[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="pick${(S.remind || {})[k] ? ' on' : ''}" data-act="remind" data-k="${k}"><span>${word}</span><i class="box"></i></button>`).join('')}${A.native.allowed === false && ((S.remind || {}).day || (S.remind || {}).hours) ? '<button class="lr tall" data-act="notify-settings" style="width:100%;color:var(--warn)">Notifications are off for Sidekick<span>Turn on</span></button>' : ''}</div>` : '')
-      + `<div class="seg">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
-      + `<p class="note">Unofficial. Not connected to the Premier League or FPL.<br><a href="https://sidekick.teloone.au/help.html">Help</a> · <a href="https://sidekick.teloone.au/privacy.html">Privacy</a>${A.native && A.native.version ? `<br>Version ${h(A.native.version)}` : ''}</p></div>`;
+      A.native.signin ? (A.native.kept === S.entry ? `<button class="lr tall" data-act="signout">${ic('signin', 'm6')}FPL sign-in<span class="${ui.signout ? 'warn' : ''}">${ui.signout ? 'Tap again to sign out' : 'Sign out'}</span></button>` : `<button class="lr tall go" data-act="team-signin">${ic('signin', 'm6')}FPL sign-in<span>Sign in</span></button>`) : '',
+    ]);
+    const group = sec('Group', [
+      `<a class="lr tall go" href="#/setup/rivals">${ic('rivals', 'm2')}Rivals<span>${S.tracked.length || 'Add'}</span></a>`,
+      S.tracked.length ? `<a class="lr tall go" href="#/names">${ic('names', 'm5')}Nicknames<span>${named || ''}</span></a>` : '',
+      S.tracked.length ? `<a class="lr tall go" href="#/rules">${ic('rules', 'm8')}House rules<span>${kept || ''}</span></a>` : '',
+      S.league && S.tracked.length ? `<button class="lr tall" data-act="invite">${ic('invite', 'm3')}Invite your group<span>${ui.invited || ''}</span></button>` : '',
+    ]);
+    const reminders = inApp ? sec('Deadline reminders', [
+      ...[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${ic('remind', k === 'day' ? 'm4' : 'm7')}${word}<i class="tog"></i></button>`),
+      A.native.allowed === false && (want.day || want.hours) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">${ic('remind', 'warn')}Notifications are off<span>Turn on</span></button>` : '',
+    ]) : '';
+    const look = `<div class="sl">Look</div><div class="tile lst themes">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}"><i class="tp ${v}"><u></u><u></u><u></u></i><span>${word}</span></button>`).join('')}</div>`
+      + `<div class="tile slim lst"><label class="lr tall">${ic('zone', 'm1')}<span class="nm" style="margin:0;white-space:nowrap">Time zone</span><select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`;
+    const about = sec('About', [
+      `<a class="lr tall go" href="https://sidekick.teloone.au/help.html">${ic('help', 'm6')}Help<span></span></a>`,
+      `<a class="lr tall go" href="https://sidekick.teloone.au/privacy.html">${ic('privacy', 'faint')}Privacy<span></span></a>`,
+    ]);
+    return head('Settings', { back }) + `<div class="pad">${you}${group}${reminders}${look}${about}`
+      + `<p class="note">Unofficial. Not connected to the Premier League or FPL.${A.native && A.native.version ? `<br>Version ${h(A.native.version)}` : ''}</p></div>`;
   };
+  // Nicknames: the short name each person goes by on charts and tables.
+  screens.names = async () => head('Nicknames', { back: ['#/settings', 'Settings'] }) + `<div class="pad"><div class="tile slim lst">${A.everyone().map(id => {
+    const p = id === S.entry ? S.me : S.people[id];
+    return `<label class="lr tall nick"><i class="dot" style="background:${A.colour(id)}"></i><span class="who"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><small>${h(p ? FPL.proper(p.player) : '')}</small></span><em>Edit</em></label>`;
+  }).join('')}</div></div>`;
   // Two taps, so a stray one doesn't sign you out.
   acts.signout = () => { if (!ui.signout) { ui.signout = true; A.draw(); setTimeout(() => { ui.signout = false; }, 4000); return; } ui.signout = false; A.native.tell({ type: 'signout' }); };
   // ---- House rules -------------------------------------------------------------
