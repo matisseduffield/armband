@@ -125,15 +125,22 @@
 
   acts['team-signin'] = () => A.native.tell({ type: 'signin' });
 
-  // Dots on one line that would sit on each other step up or down a lane: yours stays on the
-  // line, the rest take the first lane with room. Returns [item, lane] with yours last (on top).
-  const lanes = (list, x) => {
-    const mine = list.filter(r => r.id === S.entry), placed = mine.map(r => [r, 0]);
-    for (const r of list.filter(r => r.id !== S.entry)) {
-      const room = lane => placed.every(([o, l]) => l !== lane || Math.abs(x(o) - x(r)) > (o.id === S.entry ? 6.5 : 4.2));
-      placed.push([r, [0, -1, 1, -2, 2].find(room) ?? 0]);
+  // Dots on one line that would sit on each other (widths with their rings, on a line of about
+  // 320px) gather into a small stack, all on the line,
+  // overlapping a little like avatars, in score order. Returns [item, x%, dx px] with yours last (on top).
+  const stack = (list, x) => {
+    const w = r => r.id === S.entry ? 30 : 16, rows = list.map(r => [r, x(r)]).sort((p, q) => p[1] - q[1]), out = [];
+    for (let i = 0; i < rows.length;) {
+      let j = i + 1;
+      while (j < rows.length && (rows[j][1] - rows[j - 1][1]) * 3.2 < (w(rows[j][0]) + w(rows[j - 1][0])) / 2) j++;
+      const g = rows.slice(i, j), at = [0];
+      for (let k = 1; k < g.length; k++) at.push(at[k - 1] + (w(g[k - 1][0]) + w(g[k][0])) / 2 - 5);
+      const mid = g.reduce((t, p) => t + p[1], 0) / g.length, span = at[at.length - 1];
+      const from = mid < 6 ? 0 : mid > 94 ? -span : -span / 2;
+      g.forEach(([r], k) => out.push([r, g.length > 1 ? mid : g[0][1], g.length > 1 ? from + at[k] : 0]));
+      i = j;
     }
-    return placed.slice(1).concat(placed.slice(0, 1));
+    return out.filter(p => p[0].id !== S.entry).concat(out.filter(p => p[0].id === S.entry));
   };
 
   // ---- Live ------------------------------------------------------------------
@@ -170,7 +177,7 @@
       const fpl = Number(s.current.average_entry_score) || 0;
       const vals = week.map(net).concat(fpl ? [fpl] : []), lo = Math.min(...vals), hi = Math.max(...vals), at = v => hi === lo ? 50 : (v - lo) / (hi - lo) * 100;
       const marks = [['group', avg], fpl ? ['FPL', fpl] : null].filter(Boolean);
-      const line = week.length > 1 ? `<div class="lxr"><div class="lxk" style="--m:${colour(S.entry)}"><b class="lxm" style="width:${at(net(me))}%"></b>${lanes(week, r => at(net(r))).map(([r, lane]) => `<i class="${r.id === S.entry ? 'me' : ''}" style="left:${at(net(r))}%;--c:${colour(r.id)};--y:${lane * 18}px"></i>`).join('')}</div>`
+      const line = week.length > 1 ? `<div class="lxr"><div class="lxk" style="--m:${colour(S.entry)}"><b class="lxm" style="width:${at(net(me))}%"></b>${stack(week, r => at(net(r))).map(([r, x, dx]) => `<i class="${r.id === S.entry ? 'me' : ''}" style="left:${x}%;--c:${colour(r.id)};--x:${dx}px"></i>`).join('')}</div>`
         + `<div class="lxe">${marks.map(m => { const d = net(me) - m[1]; return `<span class="${d > 0 ? 'u' : d < 0 ? 'd' : ''}"><b>${d > 0 ? '+' + d : d < 0 ? '−' + -d : '0'}</b> on ${m[0]} average</span>`; }).join('')}</div></div>` : '';
       hero = `<div class="tile glow lvx" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div>`
         + `<div class="lxt"><div class="hero"><b data-n="me">${me.m.points}</b><span>${g.over ? 'points' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits}` : ''}</span></div>${week.length > 1 ? `<div class="lxp"><b>${FPL.ordinal(place)}</b><small>of ${week.length} this week</small></div>` : ''}</div>`
