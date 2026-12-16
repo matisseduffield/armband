@@ -33,7 +33,7 @@
     const weeks = hist.current || [], last = weeks[weeks.length - 1], prev = weeks[weeks.length - 2];
     // Your place among the people you track; with nobody tracked, your place in the league itself.
     const lg = S.league && ((entry.leagues || {}).classic || []).find(l => l.id === S.league.id);
-    const mine = S.tracked.length ? (await A.group()).find(r => r.id === S.entry && !r.lost) : null;
+    const grp = S.tracked.length ? await A.group() : [], mine = grp.find(r => r.id === S.entry && !r.lost) || null;
     const place = mine ? [mine.place, mine.was] : lg && lg.entry_rank ? [lg.entry_rank, lg.entry_last_rank] : null;
     const done = c.b.events.filter(e => e.finished && e.average_entry_score);
     const avg = done.length ? Math.round(done.reduce((a, e) => a + e.average_entry_score, 0) / done.length) : null;
@@ -52,6 +52,11 @@
     if (s.next && s.deadline) {
       const at = parts(s.deadline);
       top += `<a class="tile" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div></a>`;
+    }
+    // Between gameweeks: the report on the one just gone.
+    if (!c.playing && s.current && s.current.finished) {
+      const won = grp.filter(r => !r.lost && r.gw != null).sort((a, b) => b.gw - a.gw)[0];
+      top += `<a class="tile slim" href="#/report"><div class="lr tall">Gameweek ${s.current.id} report<span>${won ? (won.id === S.entry ? 'You won the week' : h(who(won.id)) + ' won the week') : 'Ready'}</span></div></a>`;
     }
 
     const tiles = last ? `<div class="three"><div class="st"><b>${last.points}</b><span>GW${last.event}</span></div>`
@@ -129,7 +134,7 @@
 
   // ---- League ----------------------------------------------------------------
   // The four things under the League tab. Forecast and Report are in weeks.js.
-  A.leagueTabs = on => `<div class="seg">${[['table', 'Table', '#/league'], ['season', 'Season', '#/league/season'], ['predict', 'Forecast', '#/predict']].map(([k, word, to]) => `<a href="${to}" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
+  A.leagueTabs = on => `<div class="seg">${[['table', 'Table', '#/league'], ['season', 'Season', '#/league/season'], ['predict', 'Forecast', '#/predict'], ['report', 'Report', '#/report']].map(([k, word, to]) => `<a href="${to}" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
   screens.league = async arg => {
     const season = arg[0] === 'season', c = await core(), ids = A.everyone();
     const seg = A.leagueTabs(season ? 'season' : 'table');

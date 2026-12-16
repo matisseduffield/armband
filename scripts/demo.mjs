@@ -6,6 +6,7 @@
 //   node scripts/demo.mjs <entry id> <league id>          the saved gameweek as it ended
 //   node scripts/demo.mjs <entry id> <league id> --live   the same gameweek part-way through:
 //                                                         two matches on, two still to kick off
+//   node scripts/demo.mjs <entry id> <league id> --kickoff the same gameweek before a ball is kicked
 //   node scripts/demo.mjs <entry id> <league id> --locked the next gameweek just after its deadline:
 //                                                         everyone keeps last week's squad, nothing kicked off
 //
@@ -21,10 +22,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const from = path.join(root, 'fixtures-local'), to = path.join(root, 'demo');
-const live = process.argv.includes('--live'), locked = process.argv.includes('--locked');
+const kickoff = process.argv.includes('--kickoff'), live = process.argv.includes('--live') || kickoff, locked = process.argv.includes('--locked');
 
 const ids = process.argv.slice(2).filter(a => /^\d+$/.test(a)).map(Number), ME = ids[0], LEAGUE = ids[1];
-if (!ME || !LEAGUE) { console.error('Use: node scripts/demo.mjs <entry id> <league id> [rival ids] [--live | --locked]'); process.exit(1); }
+if (!ME || !LEAGUE) { console.error('Use: node scripts/demo.mjs <entry id> <league id> [rival ids] [--live | --kickoff | --locked]'); process.exit(1); }
 // The managers the demo follows: [first name, surname, team]. The first is "you".
 const ROLES = [['Alex', 'Reid', 'Reid It And Weep'], ['Tom', 'Harker', 'Harker’s Heroes'], ['Priya', 'Shah', 'Shah Thing'], ['Jack', 'Dunn', 'Dunn Deal'], ['Sam', 'Okoro', 'Okoro Blimey'], ['Elle', 'Marsh', 'Marsh Madness'], ['Ben', 'Castle', 'Castle Rovers'], ['Mia', 'Vance', 'Vance Versa']];
 const CAST = {};
@@ -51,8 +52,8 @@ if (live) {
   const b = read('bootstrap_static.json');
   gw = b.events.find(e => e.is_current).id;
   const games = read('fixtures.json').filter(f => f.event === gw).sort((a, c) => Date.parse(a.kickoff_time) - Date.parse(c.kickoff_time));
-  for (const f of games.slice(-4, -2)) { on.add(f.id); teamsOn.add(f.team_h); teamsOn.add(f.team_a); }
-  for (const f of games.slice(-2)) { todo.add(f.id); teamsTodo.add(f.team_h); teamsTodo.add(f.team_a); }
+  for (const f of kickoff ? [] : games.slice(-4, -2)) { on.add(f.id); teamsOn.add(f.team_h); teamsOn.add(f.team_a); }
+  for (const f of kickoff ? games : games.slice(-2)) { todo.add(f.id); teamsTodo.add(f.team_h); teamsTodo.add(f.team_a); }
 }
 
 // --locked: the gameweek the saved answers ended on, so the one after it can be made current.

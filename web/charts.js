@@ -94,7 +94,7 @@
 
   // Bars either side of a middle line. rows: [{ name, value (above or below nothing), color, bold }]
   function diverge(rows, o = {}) {
-    const x0 = o.x0 || 92, room = 34, rh = 26, neg = Math.max(0, ...rows.map(r => -r.value)), pos = Math.max(0, ...rows.map(r => r.value));
+    const x0 = o.x0 || 92, room = 44, rh = 26, neg = Math.max(0, ...rows.map(r => -r.value)), pos = Math.max(0, ...rows.map(r => r.value));
     const sc = (W - x0 - (neg ? room : 0) - (pos ? room : 0)) / Math.max(neg + pos, 0.1), mid = x0 + (neg ? room : 0) + neg * sc, H = rows.length * rh;
     const fmt = o.fmt || (v => (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1));
     return svg(H, `<line x1="${mid}" x2="${mid}" y1="2" y2="${H - 2}" stroke="var(--grid)" stroke-width="1.5"/>` + rows.map((r, i) => {
@@ -119,11 +119,36 @@
     return svg(top + names.length * rh, s);
   }
 
+  // Two bars a row: what was, and under it in grey what could have been.
+  // rows: [{ name, value, tip, color, bold, ghost: { value, tip } }]
+  function pairs(rows, o = {}) {
+    const x0 = o.x0 || 62, rh = 40, max = Math.max(...rows.map(r => Math.max(r.value || 0, r.ghost ? r.ghost.value : 0)), 1), sc = (W - x0 - (o.room || 96)) / max;
+    return svg(rows.length * rh, rows.map((r, i) => {
+      const y = i * rh, w = Math.max(r.value, 0) * sc, gw = r.ghost ? Math.max(r.ghost.value, 0) * sc : 0;
+      return T(0, y + 18, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
+        + `<path d="${endRound(x0, y + 7, w, 12)}" fill="${r.color}"/>` + T(x0 + Math.max(w, 1) + 7, y + 17.5, r.tip, { s: 13, w: 700, f: 'var(--ink)' })
+        + (r.ghost ? `<path d="${endRound(x0, y + 24, gw, 6, 3)}" fill="var(--faint)" opacity=".7"/>` + T(x0 + Math.max(gw, 1) + 7, y + 31, r.ghost.tip, { s: 11.5, w: 600 }) : '');
+    }).join(''));
+  }
+
+  // One bar a row, cut into its parts with a gap between, and a faded part at the end for what was left out.
+  // rows: [{ name, parts: [numbers], rest (the faded part), color, bold, tip }]
+  function stack(rows, o = {}) {
+    const x0 = o.x0 || 62, rh = 28, max = Math.max(...rows.map(r => r.parts.reduce((a, v) => a + Math.max(v, 0), 0) + Math.max(r.rest || 0, 0)), 1), sc = (W - x0 - (o.room || 34)) / max;
+    return svg(rows.length * rh, rows.map((r, i) => {
+      const y = i * rh + rh / 2;
+      let x = x0, s = T(0, y + 4.5, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' });
+      for (const v of r.parts.filter(v => v > 0)) { const w = v * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}"/>`; x += w; }
+      if (r.rest > 0) { const w = r.rest * sc; s += `<rect x="${(x + 2).toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}" opacity=".3"/>`; x += w + 2; }
+      return s + T(x + 6, y + 4.5, r.tip, { s: 13, w: 700, f: 'var(--ink)' });
+    }).join(''));
+  }
+
   // A player's last few scores as tiny bars, the latest solid.
   function spark(vals) {
     const m = Math.max(...vals, 10);
     return `<svg width="52" height="24" viewBox="0 0 52 24">${vals.map((x, i) => { const h = Math.max(2, Math.max(x, 0) / m * 22); return `<path d="${topRound(i * 9, 24 - h, 6, h, 2)}" fill="var(--m1)" opacity="${i === vals.length - 1 ? 1 : .5}"/>`; }).join('')}</svg>`;
   }
 
-  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, spark, esc };
+  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, spark, esc };
 })(typeof self !== 'undefined' ? self : this);

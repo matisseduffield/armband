@@ -136,4 +136,142 @@
     const gone = lost.length ? `FPL has no squad yet for ${lost.map(id => who(id)).join(', ')}.` : '';
     return out + foot(rec, gone);
   }
+
+  // ---- The report ---------------------------------------------------------------
+  // What a finished gameweek came to, section by section, each led by a chart
+  // (the sums are in report.js). A final report is kept on the phone for good,
+  // so an old gameweek opens without asking FPL again.
+  const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
+  const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+  const take = words => `<p class="take">${words}</p>`;
+
+  async function reportFor(c, gw, final) {
+    const ids = A.everyone(), same = rec => rec && rec.ids.length === ids.length && rec.ids.every((id, i) => id === ids[i]);
+    const kept = await A.archive.get('report/' + gw);
+    if (kept && kept.final && same(kept)) return kept;
+    const [g, live] = await Promise.all([A.gameweek(gw, ids), get(`event/${gw}/live/`, final ? 3600 : 60)]);
+    const rows = g.rows.filter(r => !r.missing);
+    if (!rows.some(r => r.id === S.entry)) throw { code: (g.rows.find(r => r.id === S.entry) || {}).missing || 'unavailable' };
+    const histories = {}, transfers = {};
+    await Promise.all(rows.map(async r => {
+      histories[r.id] = await get(`entry/${r.id}/history/`).then(x => x.current || [], () => []);
+      transfers[r.id] = await get(`entry/${r.id}/transfers/`).catch(() => []);
+    }));
+    const points = {};
+    for (const id in g.players) points[id] = g.players[id].points;
+    const rec = Report.build({ gw, final, rows, points, el: c.el, teams: c.teams, histories, transfers, dream: (live.elements || []).filter(e => e.stats && e.stats.in_dreamteam).map(e => e.id) });
+    Object.assign(rec, { ids, at: Date.now(), lost: g.rows.filter(r => r.missing).map(r => r.id) });
+    // The running totals up to this gameweek, for the ladder; kept with the report so it stands alone.
+    rec.totals = Object.fromEntries(rows.map(r => [r.id, histories[r.id].filter(w => w.event <= gw).map(w => [w.event, w.total_points, w.points, w.event_transfers_cost || 0, w.points_on_bench || 0])]));
+    if (final && !rec.lost.length) A.archive.put('report/' + gw, rec);
+    return rec;
+  }
+
+  // Eleven players as a small pitch, from a record's own names (no link to FPL's data).
+  function eleven(rec, list) {
+    const card = p => { const x = rec.players[p.id]; return `<a class="pl" href="#/player/${p.id}">${Kits.shirt(x.t, x.y === 1)}<div class="nm"><span>${h(x.n)}</span></div><div class="pts">${x.p}</div></a>`; };
+    return `<div class="pitch flat">${[1, 2, 3, 4].map(t => `<div class="prow">${list.filter(p => rec.players[p.id] && rec.players[p.id].y === t).map(card).join('')}</div>`).join('')}</div>`;
+  }
+
+  screens.report = async ([asked]) => {
+    const c = await core(), s = c.season;
+    // Every gameweek FPL has finished, and the one whose matches are all over while bonus is still to be confirmed.
+    const done = c.b.events.filter(e => e.finished || (s.current && e.id === s.current.id && s.status === 'provisional')).map(e => e.id).sort((a, b) => a - b);
+    const gw = done.includes(Number(asked)) ? Number(asked) : done[done.length - 1];
+    const lead = over => head(S.league ? S.league.name : 'League', { over }) + `<div class="pad">${A.leagueTabs('report')}`;
+    if (!gw) return lead('') + `<div class="tile"><p class="lead" style="padding:0">The first report comes when the first gameweek is over.</p></div></div>`;
+    const ev = c.b.events.find(e => e.id === gw), final = !!(ev.finished && ev.data_checked);
+    const rec = await reportFor(c, gw, final), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
+    const pn = id => h((rec.players[id] || { n: 'Player' }).n), nm = id => h(who(id));
+    const out = [];
+
+    // 1. The headline.
+    const w = ms[0], at = ms.indexOf(me);
+    out.push(`<div class="tile"><div class="cap">Gameweek ${gw}<span>${rec.final ? 'Final' : 'Draft, bonus pending'}</span></div><div class="hero" style="margin-top:8px"><b>${w.net}</b><span><em class="win">${n > 1 ? nm(w.id) + ' wins the week' : 'Your gameweek'}</em><br>${n > 1 ? h(Report.story(rec, who)) : ''}</span></div></div>`
+      + `<div class="three"><div class="st"><b>${me.net}</b><span>${n > 1 ? `You, ${FPL.ordinal(at + 1)} of ${n}` : 'Points'}</span></div><div class="st"><b>${me.rank ? FPL.short(me.rank) + A.arrow(me.rankWas ? me.rankWas - me.rank : 0) : '–'}</b><span>Overall</span></div><div class="st"><b>${FPL.ordinal(me.place)}${A.arrow(me.was - me.place)}</b><span>League</span></div></div>`);
+
+    if (n > 1) {
+      // 2. The table, before and after.
+      const cols = 'grid-template-columns:38px 1fr 58px 66px', table = ms.slice().sort((a, b) => a.place - b.place || b.total - a.total);
+      out.push(`<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${table.map(m =>
+        `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was - m.place)}</div><div style="min-width:0"><div class="n">${nm(m.id)}</div><div class="s">${m.hits ? `${m.gross} less ${m.hits} for transfers` : m.chip ? CHIP[m.chip] || '' : ''}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}</div>`);
+
+      // 3. The ladder: how far behind the leader each has been, week by week.
+      const gws = [...new Set(ms.flatMap(m => (rec.totals[m.id] || []).map(x => x[0])))].sort((a, b) => a - b);
+      if (gws.length > 1) {
+        const tot = Object.fromEntries(ms.map(m => [m.id, Object.fromEntries((rec.totals[m.id] || []).map(x => [x[0], x[1]]))]));
+        const top = gws.map(g => Math.max(...ms.map(m => tot[m.id][g] ?? -Infinity))), gap = m => gws.map((g, k) => tot[m.id][g] == null ? null : top[k] - tot[m.id][g]);
+        const worst = Math.max(10, ...ms.flatMap(m => gap(m)).filter(v => v != null)), step = [10, 20, 25, 50, 100, 200, 250, 500, 1000].find(st => st * 3 >= worst) || worst, bot = Math.ceil(worst / step) * step;
+        const [a, b] = table;
+        out.push(`<div class="tile"><div class="ct">Points behind the leader<span>by gameweek</span></div>${Charts.lines(ms.map(m => ({ ...named(m.id), width: m.id === S.entry ? 3 : 2, values: gap(m) })), { top: 0, bot, ticks: [...Array(bot / step + 1)].map((_, i) => i * step), labels: gws, h: 170, gut: 66 })}${take(a.total === b.total ? `${nm(a.id)} and ${nm(b.id)} are level at the top.` : `${nm(a.id)} leads ${nm(b.id)} by ${a.total - b.total}.`)}</div>`);
+      }
+
+      // 4. The week's scores, with what transfers cost in red.
+      const avg = Math.round(ms.reduce((t, m) => t + m.net, 0) / n);
+      out.push(`<div class="tile"><div class="ct">Gameweek scores</div>${Charts.bars(ms.map(m => ({ ...named(m.id), value: m.gross, tip: m.net, cut: m.hits || 0, tail: m.hits ? `−${m.hits} hit` : '' })), { room: 84 })}${take(`The group averaged ${avg}. You were ${me.net === avg ? 'right on it' : Math.abs(me.net - avg) + (me.net > avg ? ' above' : ' below')}.`)}</div>`);
+    }
+
+    // 5. Captains: what the armband brought, and in grey the best pick each had.
+    const right = ms.filter(m => m.captain && m.best && m.captain.raw >= m.best.raw).length;
+    out.push(`<div class="tile"><div class="ct">Captains</div>${Charts.pairs(ms.filter(m => m.captain).map(m => { const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2; return { ...named(m.id), value: m.captain.pts, tip: `${m.captain.pts} ${(rec.players[m.captain.id] || {}).n || ''}`, ghost: m.best && m.best.raw > m.captain.raw ? { value: m.best.raw * twice, tip: `${m.best.raw * twice} ${(rec.players[m.best.id] || {}).n || ''}` } : null }; }))}${take(n > 1 ? `${right} of ${n} gave the armband to their top scorer. Grey is the best pick each had.` : right ? 'You gave the armband to your top scorer.' : 'Grey is the best pick you had.')}</div>`);
+
+    // 6. Where the points came from: a part for each player, faded for the bench.
+    const lazy = ms.slice().sort((a, b) => b.bench - a.bench)[0];
+    out.push(`<div class="tile"><div class="ct">Points by player<span>bench faded</span></div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}${take(lazy.bench ? `${nm(lazy.id)} left ${lazy.bench} on the bench${n > 1 ? ', the most' : ''}.` : 'Nothing was left on the bench.')}</div>`);
+
+    // 7. The forecast against what happened.
+    const fc = await A.archive.get('predict/' + gw), chk = fc && !fc.solo ? Report.check(rec, fc.res) : null;
+    if (chk) {
+      out.push(`<div class="tile"><div class="ct">Forecast check<span>ring is the real score</span></div>${Charts.ranges(chk.rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}${take(`${chk.inside} of ${chk.rows.length} landed inside the forecast range.`)}</div>`);
+      const odd = [...chk.hauls, ...chk.blanks];
+      if (odd.length) out.push(`<div class="tile"><div class="ct">Biggest surprises<span>points against the forecast</span></div>${Charts.diverge(odd.map(p => ({ name: (rec.players[p.id] || {}).n || '', value: p.by, color: p.by >= 0 ? 'var(--accent)' : 'var(--down)' })))}</div>`);
+    }
+
+    // 8. Transfers: what came in against what went out.
+    const movers = ms.filter(m => m.moves.length);
+    if (movers.length) out.push(`<div class="tile"><div class="ct">Transfers<span>points in against points out</span></div>${movers.map(m => `<div class="by">${nm(m.id)}${m.hits ? `<span>−${m.hits} for extra transfers</span>` : ''}</div>` + m.moves.map(t => `<div class="lr">${pn(t.in)}<span>for ${pn(t.out)}</span><em style="color:var(--${t.gain > 0 ? 'accent' : t.gain < 0 ? 'down' : 'muted'})">${signed(t.gain)}</em></div>`).join('')).join('')}</div>`);
+
+    // 9. Chips.
+    const chips = ms.filter(m => m.chip);
+    if (chips.length) out.push(`<div class="tile"><div class="ct">Chips played</div>${chips.map(m => `<div class="lr">${nm(m.id)}<span>${CHIP[m.chip] || m.chip}</span><em>${m.worth != null ? signed(m.worth) : m.net}</em></div>`).join('')}${take('A Bench Boost counts its bench, a Triple Captain its third helping; a Wildcard or Free Hit shows the week’s score.')}</div>`);
+
+    // 10. Team of the week: the best eleven the group owned, or FPL's own.
+    const mode = ui.totw === 'game' && rec.dream.length ? 'game' : 'group', best = mode === 'game' ? rec.dream.map(id => ({ id })) : Report.groupEleven(rec);
+    out.push(`<div class="tile xi"><div class="ct">Team of the week<span>${best.reduce((t, p) => t + rec.players[p.id].p, 0)} points</span></div>${rec.dream.length ? `<div class="seg" style="margin-bottom:10px"><button data-act="set" data-k="totw" data-v="group" class="${mode === 'group' ? 'on' : ''}">${n > 1 ? 'Your group’s players' : 'Your players'}</button><button data-act="set" data-k="totw" data-v="game" class="${mode === 'game' ? 'on' : ''}">The whole game</button></div>` : ''}${eleven(rec, best)}</div>`);
+
+    if (n > 1) {
+      // 11. The season so far.
+      const hist = Object.fromEntries(ms.map(m => [m.id, (rec.totals[m.id] || []).map(x => ({ event: x[0], points: x[2], event_transfers_cost: x[3], points_on_bench: x[4] }))])), ss = Report.season(hist, gw);
+      const kept = await Promise.all((await A.archive.names('report/')).map(name => A.archive.get(name))), before = kept.filter(r => r && r.gw < gw), worn = Report.armbands(before.concat(rec));
+      if (ss) out.push(`<div class="tile"><div class="ct">The season so far</div>`
+        + `<div class="lr">Best week<span>${nm(ss.best.id)}, ${ss.best.points} in Gameweek ${ss.best.gw}</span></div><div class="lr">Worst week<span>${nm(ss.worst.id)}, ${ss.worst.points} in Gameweek ${ss.worst.gw}</span></div>`
+        + (ss.steady ? `<div class="lr">Steadiest<span>${nm(ss.steady.id)}</span></div>` : '')
+        + (ss.hits.value ? `<div class="lr">Most spent on transfers<span>${nm(ss.hits.id)}, ${ss.hits.value}</span></div>` : '')
+        + (ss.bench.value ? `<div class="lr">Most left on the bench<span>${nm(ss.bench.id)}, ${ss.bench.value}</span></div>` : '')
+        + (worn && before.length ? `<div class="lr">Most captained<span>${h(worn.name)}, ${worn.times} armbands</span></div>` : '') + `</div>`);
+
+      // 12. Awards.
+      const aw = Report.awards(rec);
+      out.push(`<div class="tile"><div class="ct">Awards</div>${aw.map(a => `<div class="aw"><b>${a.title}</b><span>${nm(a.id)}</span><small>${h(a.detail)}</small></div>`).join('')}</div>`);
+    }
+
+    // Earlier gameweeks: your score, who won, and whether you moved.
+    let list = '';
+    if (done.length > 1) {
+      const tot = Object.fromEntries(ms.map(m => [m.id, Object.fromEntries((rec.totals[m.id] || []).map(x => [x[0], x]))])), latest = done[done.length - 1];
+      const row = g => {
+        const have = ms.filter(m => tot[m.id][g]);
+        if (!have.some(m => m.id === S.entry)) return `<a class="lr tall" href="#/report/${g}" data-act="week">Gameweek ${g}</a>`;
+        const net = m => tot[m.id][g][2] - tot[m.id][g][3], win = have.slice().sort((a, b) => net(b) - net(a))[0];
+        const place = k => tot[S.entry][k] && have.every(m => tot[m.id][k]) ? FPL.places(have.map(m => [m.id, tot[m.id][k][1]]))[S.entry] : null, now = place(g), was = place(g - 1);
+        return `<a class="lr tall" href="#/report/${g}" data-act="week">Gameweek ${g}<span>${n > 1 && win.id !== S.entry ? `${nm(win.id)} ${net(win)}, you ${net(me)}` : n > 1 ? `You won, ${net(me)}` : net(me)}</span><em>${now ? FPL.ordinal(now) + A.arrow(was ? was - now : 0) : ''}</em></a>`;
+      };
+      // A record holds the weeks up to its own gameweek, so later ones are listed from the latest report only.
+      const shown = done.filter(g => g !== gw && (g < gw || gw === latest)).reverse();
+      const later = gw !== latest ? `<a class="lr tall" href="#/report/${latest}" data-act="week">Latest report<span>Gameweek ${latest}</span></a>` : '';
+      if (shown.length || later) list = `<div class="tile slim"><div class="ct" style="margin:6px 0 2px">Other gameweeks</div>${later}${shown.map(row).join('')}</div>`;
+    }
+    const gone = rec.lost && rec.lost.length ? `<p class="note">FPL has no answer for ${rec.lost.map(id => h(who(id))).join(', ')}, so this report leaves them out.</p>` : '';
+    return lead(`Gameweek ${gw} report`) + out.join('') + list + gone + '</div>';
+  };
 })();
