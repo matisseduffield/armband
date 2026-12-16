@@ -406,3 +406,6 @@ a.grp { text-decoration: none; color: inherit; }
 .mv em.p { color: var(--accent); } .mv em.n { color: var(--down); }
 .mv.badge > div { min-width: 0; }
 .io i.me { background: color-mix(in srgb, var(--m1) 24%, transparent); }
+/* Set-up has no tab bar: no room kept for it, and a screen with a dock ends at its button. */
+#view.bare { padding-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 24px); }
+#view.bare.docked { padding-bottom: 0; }

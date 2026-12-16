@@ -289,6 +289,9 @@
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
+    // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
+    view.classList.toggle('bare', tabs.hidden);
+    view.classList.toggle('docked', !!view.querySelector('.dock'));
     tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
     if (fresh) { scrollTo(0, 0); shown = location.hash; }
     tick();
