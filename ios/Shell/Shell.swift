@@ -69,6 +69,9 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         })();
         """
         pageScripts = [Shell.restore, bridge, Shell.feel] + scripts
+        #if DEBUG
+        pageScripts.insert(Shell.tell, at: 2)
+        #endif
         addScripts(to: content)
 
         web = WKWebView(frame: view.bounds, configuration: setup)
@@ -139,6 +142,25 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     })();
     """#
 
+    #if DEBUG
+    /// Debug builds only: a page's errors go to the phone's log (as "page: ..."), where
+    /// the simulator run (.github/workflows/ios.yml) can read them.
+    private static let tell = #"""
+    (() => {
+      const out = window.webkit.messageHandlers.shell;
+      const say = t => { try { out.postMessage(JSON.stringify({ type: 'log', text: String(t).slice(0, 400) })); } catch (e) {} };
+      addEventListener('error', e => say('error: ' + e.message + ' ' + (e.filename || '') + ':' + e.lineno));
+      addEventListener('unhandledrejection', e => say('rejection: ' + ((e.reason && e.reason.message) || e.reason)));
+      const was = console.error;
+      console.error = (...a) => { say('console.error: ' + a.join(' ')); was.apply(console, a); };
+      addEventListener('DOMContentLoaded', () => say('loaded ' + location.href));
+    })();
+    """#
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { NSLog("page: failed %@", error.localizedDescription) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { NSLog("page: failed to start %@", error.localizedDescription) }
+    #endif
+
     @objc private func active() { onActive() }
     @objc private func resigned() { keepStorage() }
 
@@ -194,6 +216,10 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
             // Light or dark as picked in Settings; the bars and the page follow it.
             let mode = msg["mode"] as? String
             view.window?.overrideUserInterfaceStyle = mode == "light" ? .light : mode == "dark" ? .dark : .unspecified
+        #if DEBUG
+        case "log":
+            NSLog("page: %@", msg["text"] as? String ?? "")
+        #endif
         default:
             other(type, msg)
         }
@@ -217,6 +243,9 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
 
     /// iOS ended the page's process to free memory: start the page again.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        #if DEBUG
+        NSLog("page: its process ended, starting it again")
+        #endif
         if webView.url == nil { webView.load(URLRequest(url: url(config.start))) } else { webView.reload() }
     }
 

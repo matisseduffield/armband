@@ -89,7 +89,9 @@ struct TableFace: View {
     private static let number: NumberFormatter = {
         let f = NumberFormatter()
         f.numberStyle = .decimal
-        f.locale = Locale(identifier: "en_US_POSIX")
+        // 1,012: a comma between the thousands, whatever the phone's region.
+        f.locale = Locale(identifier: "en_US")
+        f.usesGroupingSeparator = true
         return f
     }()
 
@@ -109,6 +111,7 @@ struct TableFace: View {
                 Text(wide ? "" : state == nil ? "Open Armband to set up" : "Open Armband")
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ForEach(0..<4, id: \.self) { i in

@@ -53,18 +53,22 @@ jobs:
           xcrun simctl launch "$ID" "$BUNDLE"
           sleep 8
           xcrun simctl io "$ID" screenshot shots/light.png
-          if [ -f shots.sh ]; then ID="$ID" bash shots.sh; fi
           xcrun simctl ui "$ID" appearance dark
           sleep 3
           xcrun simctl io "$ID" screenshot shots/dark.png
+          # The widgets' faces (shots.sh opens the app again), then the app once more as it then stands.
+          if [ -f shots.sh ]; then ID="$ID" bash shots.sh; fi
+          xcrun simctl io "$ID" screenshot shots/again.png
           xcrun simctl spawn "$ID" log show --last 3m --predicate "process == \"$APP\"" --style compact | tail -80 > shots/log.txt || true
       # The widgets' pictures also in the log, for a reader that can't download artifacts.
       - name: Print the pictures
         if: always()
         run: |
           cd ios/shots 2>/dev/null || exit 0
-          # The app's first screen, made small enough for a log line.
-          for f in light dark; do [ -f "$f.png" ] && sips -s format jpeg -s formatOptions 70 -Z 1100 "$f.png" --out "screen-$f.jpg" >/dev/null; done
+          # What the pages reported to the phone's log (debug builds: ios/Shell/Shell.swift).
+          grep "page: " log.txt | cut -c1-300 | tail -30 || true
+          # The app's screens, made small enough for a log line.
+          for f in light dark again; do [ -f "$f.png" ] && sips -s format jpeg -s formatOptions 70 -Z 1100 "$f.png" --out "screen-$f.jpg" >/dev/null; done
           for f in widget-*.png screen-*.jpg; do [ -f "$f" ] && echo "SHOT $f $(base64 -i "$f" | tr -d '\n')"; done; true
       - uses: actions/upload-artifact@v4
         if: always()
