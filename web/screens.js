@@ -220,7 +220,7 @@
   const setup = () => (ui.setup ||= { entry: S.entry, league: S.league, picked: S.tracked.slice() });
   const doneWord = n => n === 0 ? 'Carry on without rivals' : n === 1 ? 'Track 1 rival' : `Track ${n} rivals`;
   // The app's own mark, for the first screen.
-  const MARK = `<svg class="mark" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="21" fill="#0E1012"/><g transform="translate(-24 -24) scale(1.3333) rotate(-8 54 54)"><path fill="#4ADE80" d="M37,38h34a9,9 0 0 1 9,9v14a9,9 0 0 1 -9,9h-34a9,9 0 0 1 -9,-9v-14a9,9 0 0 1 9,-9z"/><path fill="none" stroke="#0E1012" stroke-width="5.2" stroke-linecap="round" d="M59.6,48.4a8,8 0 1 0 0,11.2"/></g></svg>`;
+  const MARK = window.MARK || '';   // the app icon as markup (mark.js, written by scripts/icon.py)
   // Where set-up has got to: three pips, the ones reached filled in.
   const steps = n => `<div class="pips3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
   screens.setup = async ([step]) => {
