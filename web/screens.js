@@ -64,8 +64,11 @@
       + `<div class="st"><b>${place ? FPL.ordinal(place[0]) + arrow(place[1] ? place[1] - place[0] : 0) : '–'}</b><span>League</span></div></div>` : '';
     const chart = weeks.length ? `<div class="tile"><div class="ct">Your points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, ref: avg != null ? ['Average', avg] : null })}</div>` : '';
 
-    const soon = c.f.filter(f => f.kickoff_time && !f.started).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time)).slice(0, 4);
-    const kicks = soon.length ? `<a class="tile" href="#/fixtures"><div class="ct">Next kick-offs</div>${soon.map(f => { const at = parts(f.kickoff_time); return `<div class="lr">${h(c.teams[f.team_h].short_name)} v ${h(c.teams[f.team_a].short_name)}<span>${at.weekday} ${at.time}</span></div>`; }).join('')}</a>` : '';
+    // The next few matches, a day at a time, each saying how many of your players are in it.
+    const soon = c.f.filter(f => f.kickoff_time && !f.started).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time)).slice(0, 5);
+    const yours = f => squad.filter(id => c.el[id] && (c.el[id].team === f.team_h || c.el[id].team === f.team_a)).length;
+    let day = '';
+    const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/fixtures">All</a></div>${soon.map(f => { const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return head_ + A.fixture(c, f, { short: true, note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
 
     const hurt = squad.map(id => c.el[id]).filter(e => e && flag(e));
     const news = hurt.length ? `<a class="tile" href="#/news"><div class="ct">Your squad</div>${hurt.map(e => `<div class="lr">${h(e.web_name)}<span class="clip">${h(String(e.news || '').split(' - ')[0])}</span><em style="color:var(--warn)">${flag(e)}</em></div>`).join('')}</a>` : '';
@@ -252,12 +255,24 @@
       body += r.missing ? `<div class="pad">${lost(r.missing)}</div>` : pitch(c, r.m.lineup, scored(g.players));
       if (!r.missing) {
         let moves = [];
-        try { moves = (await get(`entry/${id}/transfers/`)).filter(t => t.event === s.current.id); } catch { /* left out */ }
-        const used = (hist.chips || []).map(x => `<div class="lr">${CHIP[x.name] || x.name}<span>Gameweek ${x.event}</span></div>`).join('');
+        try { moves = FPL.netMoves((await get(`entry/${id}/transfers/`)).filter(t => t.event === s.current.id)); } catch { /* left out */ }
+        const pts = pid => (g.players[pid] || { points: 0 }).points, nm = pid => h((c.el[pid] || {}).web_name || '');
+        // Each move: the player in over the one out, and what it has brought this gameweek so far.
+        const kicked = s.status !== 'locked', move = t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t);
+        // Chips: all four for this half of the season, used or still in hand.
+        const chipRow = FPL.chips(c.b, hist, s.next ? s.next.id : s.current.id).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'GW' + x.used : x.until ? 'Left' : ''}</small></div>`).join('');
+        // You against them, week by week, when it is a rival's page.
+        let h2h = '';
+        if (id !== S.entry && A.everyone().includes(id)) {
+          const mine = (await get(`entry/${S.entry}/history/`).catch(() => ({}))).current || [];
+          const r = FPL.headToHead({ [S.entry]: mine, [id]: weeks }, S.entry)[0];
+          if (r && r.weeks.length) h2h = `<div class="tile"><div class="ct">You against ${h(name)}<span>${r.won}–${r.drawn}–${r.lost}</span></div>${Charts.results([{ name: 'You', bold: true, weeks: r.weeks, tip: (t => (t > 0 ? '+' : t < 0 ? '−' : '') + Math.abs(t))(r.weeks.reduce((a, w) => a + w.by, 0)) }], r.weeks.map(w => w.gw))}</div>`;
+        }
         body += `<div class="pad" style="margin-top:10px">`
-          + (moves.length ? `<div class="tile"><div class="ct">Transfers this gameweek${r.m.hits ? `<span>−${r.m.hits} points</span>` : ''}</div>${moves.map(t => `<div class="lr">${h((c.el[t.element_in] || {}).web_name || '')}<span>for ${h((c.el[t.element_out] || {}).web_name || '')}</span></div>`).join('')}</div>` : '')
+          + (moves.length ? `<div class="tile"><div class="ct">Gameweek ${s.current.id} moves${r.m.hits ? `<span style="color:var(--down)">−${r.m.hits} hit</span>` : ''}</div>${moves.map(move).join('')}</div>` : '')
+          + h2h
           + (weeks.length ? `<div class="tile"><div class="ct">Points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, color: colour(id) === 'var(--faint)' ? 'var(--m1)' : colour(id) })}</div>` : '')
-          + (used ? `<div class="tile"><div class="ct">Chips played</div>${used}</div>` : '') + '</div>';
+          + `<div class="tile"><div class="ct">Chips</div><div class="chips" style="margin:0">${chipRow}</div></div>` + '</div>';
       }
     }
     return head(name, { back: ['#/league', 'League'], side: `<span>${h(entry.name)}</span>` }) + `<div class="pad" style="margin-bottom:10px">` + body;

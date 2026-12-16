@@ -204,6 +204,23 @@
   }
 
   // ---- Pieces every screen uses ----------------------------------------------
+  // A transfer: the player in (green arrow) over the player out (red arrow), each with his shirt and,
+  // when given, his points; what the move came to at the right. got/gave/gain may be null (not played yet).
+  function swap(c, t) {
+    const one = (id, up, pts) => { const e = c.el[id] || {}, team = (c.teams[e.team] || {}).short_name;
+      return `<div class="${up ? 'in' : 'out'}">${Kits.shirt(team, e.element_type === 1)}<i class="${up ? 'up' : 'dn'}"></i><b>${h(e.web_name || 'Player')}</b>${pts != null ? `<em>${pts}</em>` : ''}</div>`; };
+    const g = t.gain;
+    return `<div class="sw"><div>${one(t.in, true, t.got)}${one(t.out, false, t.gave)}</div>${g != null || t.when ? `<strong class="${g > 0 ? 'p' : g < 0 ? 'n' : ''}">${g == null ? '' : (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g)}${t.when ? `<small>${h(t.when)}</small>` : ''}</strong>` : ''}</div>`;
+  }
+  // A match as one row: home shirt and name, the time or score in the middle, away. o.short: team codes.
+  function fixture(c, f, o = {}) {
+    const th = c.teams[f.team_h] || {}, ta = c.teams[f.team_a] || {}, over = f.finished_provisional || f.finished;
+    // Names short enough for a phone row: "Coventry City" is Coventry, "Crystal Palace" Palace.
+    const nm = t => h(o.short ? t.short_name : String(t.name || '').replace(/^Crystal /, '').replace(/^Nott'm /, '').replace(/^(?!Man )(.+) (City|Town|United|Athletic)$/, '$1'));
+    const mid = f.started ? `<b class="${over ? '' : 'on'}">${f.team_h_score ?? 0}–${f.team_a_score ?? 0}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : 'TBC'}</b>`;
+    return `<a class="fx" href="#/match/${f.id}"><span><i>${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span>${Kits.shirt(ta.short_name)}<i>${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}</a>`;
+  }
+
   // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
   const head = (title, o = {}) => `<div class="hd"><div class="lg">${o.back ? `<a href="${o.back[0]}" data-act="back">‹ ${h(o.back[1])}</a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div><div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
   const WORDS = {
@@ -299,6 +316,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { swap, fixture, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
 })();

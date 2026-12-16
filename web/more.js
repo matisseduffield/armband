@@ -29,11 +29,7 @@
     const games = c.f.filter(f => f.event === gw).sort((a, b) => (Date.parse(a.kickoff_time) || 9e15) - (Date.parse(b.kickoff_time) || 9e15));
     const days = [];
     for (const f of games) { const day = f.kickoff_time ? parts(f.kickoff_time).day : 'To be set'; if (!days.length || days[days.length - 1][0] !== day) days.push([day, []]); days[days.length - 1][1].push(f); }
-    const row = f => {
-      const over = f.finished_provisional || f.finished;
-      const mid = f.started ? `<b class="${over ? '' : 'on'}">${f.team_h_score ?? 0}–${f.team_a_score ?? 0}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : ''}</b>`;
-      return `<a class="fx" href="#/match/${f.id}"><span>${h(c.teams[f.team_h].name)}</span>${mid}<span>${h(c.teams[f.team_a].name)}</span></a>`;
-    };
+    const row = f => A.fixture(c, f);
     return head('Fixtures', { back }) + `<div class="pad">${views('week')}<div class="wk">${link(all[at - 1], '‹')}<b>Gameweek ${gw}</b>${link(all[at + 1], '›')}</div>`
       + (days.map(([day, list]) => `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') + '</div>';
   };
@@ -191,8 +187,8 @@
       + `<label class="lr tall">Date<input class="q" type="date" data-input="rule-on" value="${h(f.on)}"></label>`
       + `<button class="btn" style="height:46px;margin:8px 0 6px" id="rule-add" data-act="rule-add"${Number(f.points) > 0 ? '' : ' disabled'}>Add</button></div>`;
     return head('House rules', { back: ['#/settings', 'Settings'] }) + `<div class="pad">${chart}`
-      + `<div class="tile"><div class="ct">League table shows</div>${shows}<p class="take">${R.show === 'adjusted' ? 'Totals and places count these entries.' : R.show === 'both' ? 'FPL’s totals decide the places, with the adjusted total shown underneath.' : 'FPL’s totals only. The entries are kept but not counted.'}</p></div>`
-      + list + form + `<p class="note">Your invite link carries these to the group.</p></div>`;
+      + `<div class="tile"><div class="ct">League table shows</div>${shows}<p class="take">${R.show === 'adjusted' ? 'Totals and places count these.' : R.show === 'both' ? 'Adjusted totals shown under FPL’s.' : 'Kept, not counted.'}</p></div>`
+      + list + form + `</div>`;
   };
   typed['rule-who!'] = el => { ui.rule.who = Number(el.value); };
   typed['rule-points'] = el => { ui.rule.points = el.value.replace(/\D/g, '').slice(0, 3); if (el.value !== ui.rule.points) el.value = ui.rule.points; const b = document.getElementById('rule-add'); if (b) b.disabled = !(Number(ui.rule.points) > 0); };

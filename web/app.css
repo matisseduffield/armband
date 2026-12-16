@@ -328,3 +328,38 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .dif { padding: 7px 0; }
 .dif > b { font-size: 15px; font-weight: 700; }
 .dif small { display: block; font-size: 12.5px; color: var(--faint); font-weight: 600; margin-top: 2px; }
+.tile .cp { background: var(--raised); }
+.io.big i { padding: 6px 11px 7px; position: relative; }
+.io.big i b { font-size: 14px; }
+.io em { display: block; font-style: normal; font-size: 12px; font-weight: 750; color: var(--muted); margin-top: 2px; }
+.io em.p { color: var(--accent); } .io em.n { color: var(--down); }
+/* A match row: shirts beside the names, the time in a small pill, the score bold. */
+.fx { grid-template-columns: 1fr 78px 1fr; position: relative; }
+.fx span { display: flex; align-items: center; gap: 8px; }
+.fx span:first-child { justify-content: flex-end; }
+.fx svg.sh { width: 26px; height: 24px; flex: none; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.25)); }
+.fx b.t { justify-self: center; background: var(--raised); border-radius: 8px; padding: 4px 8px; font-size: 12.5px; color: var(--ink); white-space: nowrap; }
+.fx .fn { grid-column: 1 / -1; text-align: center; font-size: 11.5px; font-weight: 650; color: var(--accent); margin: -6px 0 4px; }
+.dy { font-size: 12.5px; font-weight: 650; color: var(--muted); margin: 8px 0 0; }
+.dy:first-of-type { margin-top: 0; }
+.ct a { font-size: 13px; font-weight: 650; color: var(--muted); text-decoration: none; }
+/* A transfer: in over out, arrows and shirts, the points each scored, what it came to. */
+.sw { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.sw:first-of-type, .grp + .sw { border-top: 0; }
+.sw .in, .sw .out { display: flex; align-items: center; gap: 7px; min-height: 26px; }
+.sw svg.sh { width: 24px; height: 22px; flex: none; }
+.sw .up, .sw .dn { margin: 0 1px; top: 0; }
+.sw b { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sw .out b { font-weight: 600; color: var(--muted); }
+.sw em { font-style: normal; margin-left: auto; font-size: 13.5px; font-weight: 700; color: var(--muted); padding-left: 8px; }
+.sw .in em { color: var(--ink); }
+.sw strong { font-size: 17px; font-weight: 750; min-width: 44px; text-align: right; color: var(--muted); }
+.sw strong.p { color: var(--accent); } .sw strong.n { color: var(--down); }
+.fx span i { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+a.grp { text-decoration: none; color: inherit; }
+.tile > .grp:nth-child(2) { margin-top: 0; }
+.none { font-size: 13px; font-weight: 600; color: var(--faint); padding: 2px 0 4px; }
+.fx { grid-template-columns: 1fr 72px 1fr; gap: 6px; font-size: 14.5px; }
+.fx span { gap: 6px; }
+.fx svg.sh { width: 23px; height: 21px; }
+.sw strong small { display: block; font-size: 11.5px; font-weight: 600; color: var(--faint); margin-top: 1px; white-space: nowrap; }

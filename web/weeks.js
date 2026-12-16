@@ -261,8 +261,8 @@
     // hits as one bar each, then the moves themselves, the biggest first, three a manager until asked for more.
     const movers = ms.filter(m => m.moves.length);
     if (movers.length) {
-      const net = m => m.moves.reduce((t, x) => t + x.gain, 0) - (m.hits || 0), widest = Math.max(1, ...movers.flatMap(m => m.moves.map(x => Math.abs(x.gain))));
-      const move = x => { const w = x.gain ? Math.max(Math.abs(x.gain) / widest * 50, 3) : 0; return `<div class="mv"><div><b>${pn(x.in)}</b><small>for ${pn(x.out)} · ${x.got} v ${x.gave}</small></div><div class="dv">${w ? `<i class="${x.gain > 0 ? 'p' : 'n'}" style="width:${w.toFixed(1)}%"></i>` : ''}</div><em>${signed(x.gain)}</em></div>`; };
+      const net = m => m.moves.reduce((t, x) => t + x.gain, 0) - (m.hits || 0);
+      const move = x => A.swap(c, x);
       const open = ui.txOpen || {};
       const blocks = movers.map(m => {
         const list = m.moves.slice().sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)), all = open[m.id] || list.length <= 3;

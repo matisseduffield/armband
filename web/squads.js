@@ -26,11 +26,12 @@
     // 1. The reveal: captain, chip and transfers, as they were locked in at the deadline. A week's
     // moves are netted (A for B then C for A is C for B), each shown as the player in over the one out.
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x ? x.id : null; };
+    const kicked = s.status !== 'locked', pts = id => (g.players[id] || { points: 0 }).points;
     out.push(`<div class="tile"><div class="ct">Gameweek ${gw} moves<span>locked at the deadline</span></div>${have.map((r, i) => {
       const list = moves[i] == null ? null : FPL.netMoves(moves[i]), cost = (r.picks.entry_history || {}).event_transfers_cost || 0;
-      const tags = [r.m.chip ? CHIP[r.m.chip] || r.m.chip : '', cost ? `<u>−${cost}</u>` : ''].filter(Boolean).join(' · ');
-      const pills = list == null ? '<small>Transfers missing</small>' : !list.length ? '<small>No transfers</small>' : `<div class="io">${list.map(t => `<i><b>${name(t.in)}</b><s>${name(t.out)}</s></i>`).join('')}</div>`;
-      return `<a class="rv" href="#/manager/${r.id}"><div><b>${h(who(r.id))}${tags ? `<span>${tags}</span>` : ''}</b>${pills}</div><em>${cap(r) ? name(cap(r)) + ' (C)' : ''}</em></a>`;
+      const tags = [cap(r) ? name(cap(r)) + ' (C)' : '', r.m.chip ? CHIP[r.m.chip] || r.m.chip : '', cost ? `<u>−${cost}</u>` : ''].filter(Boolean).join(' · ');
+      const body = list == null ? '<p class="none">Transfers missing</p>' : !list.length ? '<p class="none">No transfers</p>' : list.map(t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t)).join('');
+      return `<a class="grp" href="#/manager/${r.id}"><b>${h(who(r.id))}</b><span>${tags}</span></a>${body}`;
     }).join('')}</div>`);
 
     // 2. Players in common, pair by pair.
