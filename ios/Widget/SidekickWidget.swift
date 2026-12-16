@@ -73,13 +73,14 @@ struct LiveFace: View {
                 Text("\(l.points) pts · \(LiveScore.ordinal(l.place)) of \(l.of)")
             } else {
                 VStack(alignment: .leading, spacing: 1) {
-                    Label("GW\(l.gw) · \(l.played) of \(l.starters) played", systemImage: "tshirt.fill")
-                        .font(.system(size: 13, weight: .semibold)).labelStyle(.titleAndIcon)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(l.points)").font(.system(size: 26, weight: .heavy)).monospacedDigit()
-                        Text("pts · \(LiveScore.ordinal(l.place)) of \(l.of)").font(.system(size: 14, weight: .semibold))
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("\(l.points)").font(.system(size: 20, weight: .heavy)).monospacedDigit()
+                        Text("pts · \(LiveScore.ordinal(l.place)) of \(l.of)").font(.system(size: 13, weight: .semibold))
                     }
-                    if !l.rival.isEmpty { Text(l.rival).font(.system(size: 13, weight: .medium)).opacity(0.75) }
+                    // The games on now with your players in each; the nearest rival when no game is listed.
+                    ForEach(Array((l.games.isEmpty ? [l.rival] : l.games).prefix(2).enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.system(size: 12.5, weight: .medium)).opacity(0.8)
+                    }
                 }
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .leading)

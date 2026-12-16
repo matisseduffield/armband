@@ -12,6 +12,9 @@ struct LiveKit: Codable {
     let on: Bool?
     let people: [Person]
     let teams: String
+    /// Players' and clubs' short names, by id, joined with |.
+    let names: String?
+    let short: String?
     let events: [Window]
 
     private static let key = "livekit"
@@ -56,8 +59,10 @@ struct LiveLine: Equatable {
     let rival: String
     let played: Int
     let starters: Int
+    /// The games on now, each with your players in it: "MCI 1–0 CHE · Haaland 18 (C)".
+    let games: [String]
 
-    static let sample = LiveLine(gw: 15, points: 66, place: 2, of: 8, rival: "Tom 67", played: 7, starters: 11)
+    static let sample = LiveLine(gw: 15, points: 66, place: 2, of: 8, rival: "Tom 67", played: 7, starters: 11, games: ["MCI 2–1 CHE · Haaland 18 (C)", "ARS 1–0 BOU · Saka 7"])
 }
 
 enum LiveScore {
@@ -83,7 +88,7 @@ enum LiveScore {
         let teams = kit.teams.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) ?? 0 }
         let players = players(fixtures: fixtures, live: live, teams: teams, gw: gw)
 
-        struct Row { let name: String; let me: Bool; let gw: Int; let total: Int; let played: Int; let starters: Int }
+        struct Row { let name: String; let me: Bool; let gw: Int; let total: Int; let played: Int; let starters: Int; let lineup: [(Int, Int)] }
         var rows: [Row] = []
         await withTaskGroup(of: Row?.self) { group in
             for p in kit.people {
@@ -93,7 +98,7 @@ enum LiveScore {
                     let h = picks["entry_history"] as? [String: Any] ?? [:]
                     let hits = h["event_transfers_cost"] as? Int ?? 0
                     let before = (h["total_points"] as? Int ?? 0) - (h["points"] as? Int ?? 0) + hits
-                    return Row(name: p.name, me: p.me, gw: m.points - hits, total: before + m.points - hits + (p.adj ?? 0), played: m.played, starters: m.starters)
+                    return Row(name: p.name, me: p.me, gw: m.points - hits, total: before + m.points - hits + (p.adj ?? 0), played: m.played, starters: m.starters, lineup: m.lineup)
                 }
             }
             for await row in group { if let row { rows.append(row) } }
@@ -102,7 +107,32 @@ enum LiveScore {
         guard let at = rows.firstIndex(where: { $0.me }) else { return nil }
         let me = rows[at]
         let other = at == 0 ? (rows.count > 1 ? rows[1] : nil) : rows[at - 1]
-        return LiveLine(gw: gw, points: me.gw, place: at + 1, of: rows.count, rival: other.map { "\($0.name) \($0.gw)" } ?? "", played: me.played, starters: me.starters)
+        return LiveLine(gw: gw, points: me.gw, place: at + 1, of: rows.count, rival: other.map { "\($0.name) \($0.gw)" } ?? "", played: me.played, starters: me.starters,
+                        games: games(kit, fixtures: fixtures, gw: gw, players: players, teams: teams, lineup: me.lineup))
+    }
+
+    /// The games on now (or, between kick-offs, the last ones played), each with your players in it and what they've scored for you.
+    private static func games(_ kit: LiveKit, fixtures: [[String: Any]], gw: Int, players: [Int: Player], teams: [Int], lineup: [(Int, Int)]) -> [String] {
+        let names = (kit.names ?? "").split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let short = (kit.short ?? "").split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let at = { (list: [String], i: Int) in i >= 0 && i < list.count ? list[i] : "" }
+        let flag = { (f: [String: Any], k: String) in f[k] as? Bool ?? false }
+        let over = { (f: [String: Any]) in flag(f, "finished_provisional") || flag(f, "finished") }
+        let all = fixtures.filter { $0["event"] as? Int == gw && flag($0, "started") }
+        let kick = { (f: [String: Any]) in f["kickoff_time"] as? String ?? "" }
+        var on = all.filter { !over($0) }
+        if on.isEmpty { on = Array(all.filter(over).sorted { kick($0) > kick($1) }.prefix(2)) }
+        return on.sorted { kick($0) < kick($1) }.map { f in
+            let h = f["team_h"] as? Int ?? 0, a = f["team_a"] as? Int ?? 0
+            let team = { (id: Int) in id >= 0 && id < teams.count ? teams[id] : 0 }
+            let mine = lineup.filter { team($0.0) == h || team($0.0) == a }
+                .map { (id: $0.0, mult: $0.1, pts: (players[$0.0]?.points ?? 0) * $0.1) }
+                .sorted { $0.pts > $1.pts }
+                .map { "\(at(names, $0.id)) \($0.pts)\($0.mult > 1 ? " (C)" : "")" }
+                .joined(separator: ", ")
+            let score = "\(at(short, h)) \(f["team_h_score"] as? Int ?? 0)–\(f["team_a_score"] as? Int ?? 0) \(at(short, a))"
+            return mine.isEmpty ? score : "\(score) · \(mine)"
+        }
     }
 
     /// Every player's gameweek as it stands, as fpl.js livePlayers.
@@ -147,7 +177,7 @@ enum LiveScore {
     }
 
     /// One manager's points before hits, as fpl.js managerLive: automatic substitutions and the armband.
-    private static func sum(_ picks: [String: Any], _ players: [Int: Player]) -> (points: Int, played: Int, starters: Int) {
+    private static func sum(_ picks: [String: Any], _ players: [Int: Player]) -> (points: Int, played: Int, starters: Int, lineup: [(Int, Int)]) {
         let chip = picks["active_chip"] as? String
         final class R { let id, type: Int; let captain, vice: Bool; var start: Bool; var used = false; var mult = 0
             init(_ p: [String: Any], _ chip: String?) {
@@ -184,7 +214,7 @@ enum LiveScore {
             points += p(r).points * r.mult
             if p(r).state != "todo" { played += 1 }
         }
-        return (points, played, starters)
+        return (points, played, starters, rows.filter { $0.start }.map { ($0.id, $0.mult) })
     }
 
     static func ordinal(_ n: Int) -> String {
