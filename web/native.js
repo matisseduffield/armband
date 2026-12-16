@@ -85,8 +85,32 @@
         rows = (await Promise.all(ids.map(async id => { try { const e = await get(`entry/${id}/`); return { id, total: e.summary_overall_points - await A.carry(id), gw: e.summary_event_points }; } catch { return null; } }))).filter(Boolean);
       }
       for (const r of rows) r.total += A.adj(r.id); // house rules, when the table shows adjusted totals
-      rows = rows.sort((a, b) => b.total - a.total).map(r => ({ name: A.who(r.id), total: r.total, gw: r.gw, me: r.id === S.entry }));
-      const text = JSON.stringify({ type: 'widget', deadlines, zone: S.tz || '', gw: s.current ? s.current.id : 0, state: !s.current ? '' : s.status === 'live' ? 'live' : c.playing ? '' : 'final', rows });
+      // Each manager's colour as the app draws it (dark theme), and where they sat before this week.
+      const HEX = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#9887ef', '#eb6263', '#0aac23'];
+      const hex = id => id === S.entry ? HEX[0] : S.tracked.includes(id) ? HEX[(S.tracked.indexOf(id) + 1) % HEX.length] : '#6A706F';
+      const before = rows.slice().sort((a, b) => (b.total - b.gw) - (a.total - a.gw)).map(r => r.id);
+      rows = rows.sort((a, b) => b.total - a.total).map((r, i) => ({ name: A.who(r.id), total: r.total, gw: r.gw, me: r.id === S.entry, color: hex(r.id), move: before.indexOf(r.id) - i, id: r.id }));
+      // You, your nearest rival in the table, and your captain this week.
+      const at = rows.findIndex(r => r.me);
+      let me = null;
+      if (at >= 0) {
+        const r = rows[at], o = rows[at === 0 ? 1 : at - 1];
+        me = { gw: r.gw, total: r.total, place: at + 1, of: rows.length, move: r.move, rival: o ? { name: o.name, gw: o.gw, total: o.total, color: o.color } : null };
+        try {
+          const picks = await get(`entry/${S.entry}/event/${s.current.id}/picks/`, c.playing ? 120 : 3600), cap = picks.picks.find(x => x.is_captain);
+          const el = cap && c.el[cap.element], team = el && c.teams[el.team];
+          if (el) {
+            const live = FPL.livePlayers(c.b, c.f, await get(`event/${s.current.id}/live/`, c.playing ? 60 : 3600), s.current.id)[el.id] || {};
+            const game = c.f.find(f => f.event === s.current.id && (f.team_h === el.team || f.team_a === el.team));
+            const short = id => (c.teams[id] || {}).short_name || '';
+            const match = !game ? '' : game.started ? `${short(game.team_h)} ${game.team_h_score ?? 0}–${game.team_a_score ?? 0} ${short(game.team_a)}` : `${short(game.team_h)} v ${short(game.team_a)}`;
+            me.captain = { name: el.web_name, team: team ? team.short_name : '', pts: live.points || 0, state: live.state || '', match };
+          }
+        } catch { /* no captain: that widget shows the rest */ }
+      }
+      for (const r of rows) delete r.id;
+      const prev = c.b.events.filter(e => Date.parse(e.deadline_time) <= Date.now()).pop();
+      const text = JSON.stringify({ type: 'widget', deadlines, from: prev ? Date.parse(prev.deadline_time) : 0, zone: S.tz || '', gw: s.current ? s.current.id : 0, state: !s.current ? '' : s.status === 'live' ? 'live' : c.playing ? '' : 'final', rows, me });
       if (text !== sent) { sent = text; app.postMessage(text); }
     } catch { /* no fresh figures: the widgets keep what they had */ }
   }

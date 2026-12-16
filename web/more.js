@@ -31,6 +31,7 @@
     signin: '<circle cx="8" cy="15" r="3.5"/><path d="m10.5 12.5 8-8M16 7l2.5 2.5"/>',
     league: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M10 16.5h4"/>',
     help: '<circle cx="12" cy="12" r="8"/><path d="M9.8 9.7a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5v.3"/><path d="M12 16.4v.2"/>',
+    terms: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M9.5 12h6M9.5 15.5h6"/>',
     privacy: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   };
   const ic = (k, tone) => `<i class="ico" style="--t:var(--${tone})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg></i>`;
@@ -294,6 +295,7 @@
     const about = sec('About', [
       `<a class="lr tall go" href="https://sidekick.teloone.au/help.html">${ic('help', 'm6')}Help<span></span></a>`,
       `<a class="lr tall go" href="https://sidekick.teloone.au/privacy.html">${ic('privacy', 'faint')}Privacy<span></span></a>`,
+      `<a class="lr tall go" href="https://sidekick.teloone.au/terms.html">${ic('terms', 'faint')}Terms<span></span></a>`,
     ]);
     return head('Settings', { back }) + `<div class="pad">${you}${group}${reminders}${look}${about}`
       + `<p class="note">Unofficial. Not connected to the Premier League or FPL.${A.native && A.native.version ? `<br>Version ${h(A.native.version)}` : ''}</p></div>`;
