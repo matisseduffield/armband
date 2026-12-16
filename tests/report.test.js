@@ -43,7 +43,7 @@ test('report: scores, places and the armband', () => {
   assert.strictEqual(by[22].best.id, 17);
   // C took a hit and brought in a player who scored less than the one sold.
   assert.strictEqual(by[33].net, by[33].gross - 4);
-  assert.deepStrictEqual(by[33].moves, [{ in: 18, out: 33, gain: 1 - 6 }]);
+  assert.deepStrictEqual(by[33].moves, [{ in: 18, out: 33, got: 1, gave: 6, gain: 1 - 6 }]);
   assert.strictEqual(by[33].best.raw, 2);
   // Sorted by the week's score; places are counted among the three, before and after.
   assert.deepStrictEqual(rec.managers.map(m => m.id), [11, 22, 33]);
@@ -116,4 +116,13 @@ test('report: hindsight counts what each choice cost', () => {
   assert.deepStrictEqual(got[33], { id: 33, captain: 1, bench: 1, transfers: 5 + 4, total: 11 });
   // Sorted by what was given away.
   assert.deepStrictEqual(Report.hindsight(week()).map(h => h.id)[0], 11);
+});
+
+test('report: a week of moves is netted, so a chain of Free Hit moves reads as one', () => {
+  const FPLm = require('../web/fpl.js');
+  const t = (i, o, m) => ({ event: 15, element_in: i, element_out: o, time: `2026-12-12T10:0${m}:00Z` });
+  // Thiaw (2) for Ajer (1), then Van Hecke (3) for Thiaw, then Murillo (4) for Van Hecke: one move, Murillo for Ajer.
+  assert.deepStrictEqual(FPLm.netMoves([t(2, 1, 1), t(3, 2, 2), t(4, 3, 3)]), [{ gw: 15, in: 4, out: 1 }]);
+  // Sold and bought straight back: no move at all.
+  assert.deepStrictEqual(FPLm.netMoves([t(9, 5, 1), t(5, 9, 2)]), []);
 });

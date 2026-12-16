@@ -126,3 +126,11 @@ test('predict: reading a result: who counts for whom, differentials, the armband
   assert.notEqual(Predict.inputs(play([[1, w => picksFor(w, STRONG, 9)]], 10).mod, Predict.squads([{ id: 1, picks: picksFor(world(), STRONG, 9) }], {}), world().bootstrap),
     Predict.inputs(play([[1, w => picksFor(w, STRONG, 5)]], 10).mod, Predict.squads([{ id: 1, picks: picksFor(world(), STRONG, 5) }], {}), world().bootstrap));
 });
+
+test('outcome: the three chances add to one, the stronger side is favoured, equal sides are level', () => {
+  const P = require('../web/predict.js');
+  const a = P.outcome(1.8, 0.9), b = P.outcome(1.2, 1.2);
+  assert.ok(Math.abs(a.h + a.d + a.a - 1) < 1e-9);
+  assert.ok(a.h > a.a && a.h > 0.5);
+  assert.ok(Math.abs(b.h - b.a) < 1e-9 && b.d > 0.25 && b.d < 0.33);
+});

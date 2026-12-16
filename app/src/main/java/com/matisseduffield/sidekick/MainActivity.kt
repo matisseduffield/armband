@@ -103,8 +103,12 @@ class MainActivity : ComponentActivity() {
 
     // Signing in on FPL's own site to find the team (SignInActivity): the page hears the
     // team number, 0 for an account with no team yet, or nothing if the screen was closed.
-    private val signIn = registerForActivityResult(SignInActivity.Ask()) { entry ->
-        send(JSONObject().put("type", "signedin").put("entry", entry ?: JSONObject.NULL))
+    // With the sign-in kept (FplSession), FPL's answer for the team as it stands comes too, if the sign-in saw it.
+    private val askSignIn = SignInActivity.Ask()
+    private val signIn = registerForActivityResult(askSignIn) { entry ->
+        send(JSONObject().put("type", "signedin").put("entry", entry ?: JSONObject.NULL).put("kept", FplSession.entry(this) > 0))
+        askSignIn.team?.let { send(JSONObject().put("type", "myteam").put("team", it)) }
+        askSignIn.team = null
     }
 
     // A picture for the page (the official result screenshot kept with a report):
@@ -287,7 +291,8 @@ class MainActivity : ComponentActivity() {
                     JSONObject().put("type", "info").put("version", BuildConfig.VERSION_NAME)
                         .put("top", barTop).put("bottom", barBottom)
                         .put("notifications", Reminders.allowed(this))
-                        .put("signin", SignInActivity.possible()),
+                        .put("signin", SignInActivity.possible())
+                        .put("kept", FplSession.entry(this)),
                 )
                 shared?.let { send(JSONObject().put("type", "shared").put("text", it)) }
                 shared = null
@@ -295,6 +300,11 @@ class MainActivity : ComponentActivity() {
             "back" -> pageBack.isEnabled = msg.optBoolean("enabled")
             "clip" -> clip(msg.optBoolean("quiet"))
             "signin" -> if (SignInActivity.possible()) runCatching { signIn.launch(Unit) }
+            // The person's own team as it stands, through the kept sign-in (FplSession).
+            "myteam" -> FplSession.team(this) { result ->
+                send(if (result.startsWith("{")) JSONObject().put("type", "myteam").put("team", result) else JSONObject().put("type", "myteam").put("error", result))
+            }
+            "signout" -> { FplSession.forget(this); send(JSONObject().put("type", "signedout")) }
             "theme" -> showBars(msg.optString("mode"))
             // System touch feedback; Android skips it if touch feedback is off.
             "haptic" -> web.performHapticFeedback(
@@ -312,6 +322,7 @@ class MainActivity : ComponentActivity() {
             }
             "notify" -> Reminders.replace(this, msg.optJSONArray("items") ?: JSONArray())
             "widget" -> Widgets.save(this, msg)
+            "livekit" -> LiveScore.keep(this, msg)
             // The invite link, to whichever app they pick.
             "share" -> runCatching {
                 val send = Intent(Intent.ACTION_SEND)

@@ -2,8 +2,8 @@
 <!-- The countdown widget. It is drawn again when the app sends news, and as the countdown ticks. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_countdown"
-    android:initialLayout="@layout/widget_countdown"
-    android:previewLayout="@layout/widget_countdown"
+    android:previewImage="@drawable/widget_preview_week"
+    android:initialLayout="@layout/widget_week"
     android:minWidth="110dp"
     android:minHeight="110dp"
     android:targetCellWidth="2"

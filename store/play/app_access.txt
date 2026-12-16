@@ -1,0 +1,7 @@
+Fantasy Sidekick is a companion for Fantasy Premier League mini-leagues. It reads FPL's public game data and cannot change anyone's team.
+
+To try it without an FPL account: on the first screen tap "Use a team link instead", type 1 in the box (any public FPL team ID works), tap Continue, pick a league, tick the rivals to follow and tap the button at the bottom.
+
+Signing in to FPL is optional. It only adds the current week's transfers to the Team screen, and the sign-in stays on the phone.
+
+Widgets: add the Sidekick widgets from the Home Screen or Lock Screen widget gallery.

@@ -291,16 +291,10 @@
 
   // ---- The season looked back on ---------------------------------------------
 
-  // What each transfer brought: the points the player bought scored while he
-  // was kept, against what the player sold scored over the same gameweeks.
-  // moves: FPL's list for one manager. freeHits: the gameweeks a Free Hit was
-  // played (those moves last one week, and the squad goes back after).
-  // points(id, gw): that player's points that gameweek. upto: the last
-  // gameweek with points. Moves made in one gameweek are netted first, so A
-  // for B then C for A is C for B.
-  // Answers, oldest first: [{ gw, in, out, weeks, got, gave, gain }]; weeks is
-  // 0 for a move that has not had a gameweek yet.
-  function transferGains(moves, freeHits, points, upto) {
+  // FPL's moves for one manager, netted within each gameweek: A for B then C
+  // for A is one move, C for B; B sold and bought back again is no move.
+  // Answers, oldest first: [{ gw, in, out }].
+  function netMoves(moves) {
     const byGw = {};
     for (const t of (moves || []).slice().sort((a, b) => a.event - b.event || Date.parse(a.time) - Date.parse(b.time))) (byGw[t.event] ||= []).push(t);
     const net = [];
@@ -315,6 +309,20 @@
       for (const [i, o] of [...forWhom]) if (forWhom.has(o) && forWhom.has(i)) { const far = forWhom.get(o); forWhom.delete(o); if (far === i) forWhom.delete(i); else forWhom.set(i, far); }
       for (const [i, o] of forWhom) net.push({ gw, in: i, out: o });
     }
+    return net;
+  }
+
+  // What each transfer brought: the points the player bought scored while he
+  // was kept, against what the player sold scored over the same gameweeks.
+  // moves: FPL's list for one manager. freeHits: the gameweeks a Free Hit was
+  // played (those moves last one week, and the squad goes back after).
+  // points(id, gw): that player's points that gameweek. upto: the last
+  // gameweek with points. Moves made in one gameweek are netted first, so A
+  // for B then C for A is C for B.
+  // Answers, oldest first: [{ gw, in, out, weeks, got, gave, gain }]; weeks is
+  // 0 for a move that has not had a gameweek yet.
+  function transferGains(moves, freeHits, points, upto) {
+    const net = netMoves(moves);
     const hit = gw => freeHits.includes(gw);
     return net.map(m => {
       const sold = hit(m.gw) ? null : net.find(x => x.gw > m.gw && x.out === m.in && !hit(x.gw));
@@ -505,5 +513,5 @@
     return out;
   }
 
-  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, chipWorth, adjustments };
+  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments };
 });

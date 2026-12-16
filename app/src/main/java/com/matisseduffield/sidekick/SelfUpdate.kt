@@ -3,6 +3,9 @@ package com.matisseduffield.sidekick
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -81,7 +84,10 @@ object SelfUpdate {
 
     private fun offer(activity: Activity, file: File, code: Int, name: String) {
         if (activity.isFinishing || activity.isDestroyed) return
-        AlertDialog.Builder(activity)
+        // A dialog theme of its own with a solid card behind it: under the app's see-through bars
+        // theme the box was drawn almost clear over the page.
+        val night = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val dialog = AlertDialog.Builder(activity, if (night) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert)
             .setTitle("Update ready")
             .setMessage("Test build $name")
             .setPositiveButton("Update") { _, _ ->
@@ -97,7 +103,14 @@ object SelfUpdate {
                 }
             }
             .setNegativeButton("Later") { _, _ -> later = code }
-            .show()
+            .create()
+        dialog.window?.setBackgroundDrawable(
+            GradientDrawable().apply {
+                setColor(if (night) Color.rgb(0x1B, 0x1E, 0x21) else Color.WHITE)
+                cornerRadius = 24 * activity.resources.displayMetrics.density
+            },
+        )
+        dialog.show()
     }
 
     private fun install(context: Context, file: File) {

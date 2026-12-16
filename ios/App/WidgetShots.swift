@@ -18,10 +18,25 @@ enum WidgetShots {
         for (name, state) in cases {
             for dark in [false, true] {
                 save(CountdownFace(state: state, date: date), wide: false, dark: dark, to: docs.appendingPathComponent("widget-\(name)-countdown-\(dark ? "dark" : "light").png"))
-                save(TableFace(state: state, wide: false), wide: false, dark: dark, to: docs.appendingPathComponent("widget-\(name)-table-\(dark ? "dark" : "light").png"))
-                save(WideFace(state: state, date: date), wide: true, dark: dark, to: docs.appendingPathComponent("widget-\(name)-wide-\(dark ? "dark" : "light").png"))
+                save(WeekFace(state: state), wide: false, dark: dark, to: docs.appendingPathComponent("widget-\(name)-week-\(dark ? "dark" : "light").png"))
+                save(RaceFace(state: state), wide: false, dark: dark, to: docs.appendingPathComponent("widget-\(name)-race-\(dark ? "dark" : "light").png"))
+                save(DuelFace(state: state), wide: true, dark: dark, to: docs.appendingPathComponent("widget-\(name)-duel-\(dark ? "dark" : "light").png"))
+                saveLock(LockFace(state: state, date: date, inline: false), dark: dark, to: docs.appendingPathComponent("widget-\(name)-lock-\(dark ? "dark" : "light").png"))
             }
         }
+    }
+
+    /// A Lock Screen block, white on a dark wallpaper as the phone draws it.
+    private static func saveLock(_ face: some View, dark: Bool, to file: URL) {
+        let shown = face
+            .foregroundStyle(.white)
+            .frame(width: 160, height: 72)
+            .padding(24)
+            .background(dark ? Color(hex: 0x1B2333) : Color(hex: 0x3A5378))
+            .environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: shown)
+        renderer.scale = 3
+        if let png = renderer.uiImage?.pngData() { try? png.write(to: file) }
     }
 
     private static func save(_ face: some View, wide: Bool, dark: Bool, to file: URL) {

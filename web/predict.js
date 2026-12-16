@@ -364,5 +364,19 @@
     return (h >>> 0).toString(36);
   }
 
-  return { M, model, squads, squadScore, simulator, seedFor, reading, weight, inputs };
+  // Home win, draw and away win from each side's expected goals: goals as Poisson counts, with the
+  // small correction for low scores (0-0, 1-0, 0-1, 1-1) that makes plain Poisson too shy of draws.
+  function outcome(lh, la, rho = -0.08) {
+    const pois = (l, k) => { let p = Math.exp(-l); for (let i = 1; i <= k; i++) p *= l / i; return p; };
+    let h = 0, d = 0, a = 0;
+    for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) {
+      let p = pois(lh, x) * pois(la, y);
+      if (x === 0 && y === 0) p *= 1 - lh * la * rho; else if (x === 0 && y === 1) p *= 1 + lh * rho; else if (x === 1 && y === 0) p *= 1 + la * rho; else if (x === 1 && y === 1) p *= 1 - rho;
+      if (x > y) h += p; else if (x === y) d += p; else a += p;
+    }
+    const t = h + d + a;
+    return { h: h / t, d: d / t, a: a / t };
+  }
+
+  return { M, model, squads, squadScore, simulator, seedFor, reading, weight, inputs, outcome };
 });

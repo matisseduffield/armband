@@ -117,23 +117,57 @@
         const picks = await get(`entry/${id}/event/${gw}/picks/`, over ? 3600 : 120);
         const m = FPL.managerLive(picks, players, c.typeOf), eh = picks.entry_history || {};
         if (over && eh.points != null) { m.points = eh.points; m.net = eh.points - m.hits; } // FPL's own final figure
-        return { id, picks, m, total: FPL.liveTotal(picks, m.net) };
+        return { id, picks, m, total: FPL.liveTotal(picks, m.net) - await carry(id) };
       } catch (e) { return { id, missing: e.code || 'unavailable' }; }
     }));
     return { players, rows, over };
   }
 
+  // Each manager's squad as it stands for what comes next: yours as FPL shows it to you when you
+  // are signed in on this phone (transfers made and all), everyone else's as FPL last locked it, or,
+  // after a Free Hit, the squad they go back to. { [id]: { picks: [{ element, cap, vice, bench }], gw } }
+  async function squads() {
+    const c = await core(), s = c.season, out = {};
+    if (!s.current) return out;
+    const norm = list => list.map(p => ({ element: p.element, cap: !!p.is_captain, vice: !!p.is_vice_captain, bench: p.position > 11 }));
+    await Promise.all(everyone().map(async id => {
+      try {
+        const N = window.App && window.App.native, mine = id === S.entry && s.next && N ? N.team() : null;
+        if (mine && mine.team && mine.team.picks) { out[id] = { picks: norm(mine.team.picks), gw: s.next.id }; return; }
+        let gw = s.current.id, p = await get(`entry/${id}/event/${gw}/picks/`, c.playing ? 120 : 3600);
+        if (p.active_chip === 'freehit' && s.next && gw > 1) { gw -= 1; p = await get(`entry/${id}/event/${gw}/picks/`, 3600); }
+        out[id] = { picks: norm(p.picks), gw };
+      } catch { /* FPL has no answer for this one: left out */ }
+    }));
+    return out;
+  }
+
   // ---- People ----------------------------------------------------------------
   const everyone = () => [S.entry, ...S.tracked];
+  // FPL's own league table counts points from the gameweek the league started, not from the
+  // start of the season, so every total shown among the group does the same. start(): that
+  // gameweek (1 for most leagues). carried(weeks, from): what a manager had before it.
+  async function start() {
+    if (!S.league) return 1;
+    try { const x = await get(`leagues-classic/${S.league.id}/standings/`, 3600); return (x.league && x.league.start_event) || 1; } catch { return 1; }
+  }
+  const carried = (weeks, from) => { let t = 0; for (const w of weeks || []) if (w.event < from) t = w.total_points; return t; };
+  // A manager's points before the league started (0 when it started in Gameweek 1).
+  async function carry(id) {
+    const from = await start();
+    if (from <= 1) return 0;
+    try { return carried((await get(`entry/${id}/history/`)).current, from); } catch { return 0; }
+  }
   // Where you and the rivals you track stand among yourselves: totals, the last
   // gameweek's points, and each one's place in the group now and a gameweek ago.
   // Nobody else in the league counts. A manager FPL has no answer for is marked lost.
   async function group() {
+    const from = await start();
     const rows = await Promise.all(everyone().map(async id => {
       try {
         const [e, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`).catch(() => null)]);
-        const weeks = (hist && hist.current) || [];
-        return { id, team: e.name, gw: e.summary_event_points, total: e.summary_overall_points, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points : null };
+        const weeks = (hist && hist.current) || [], had = carried(weeks, from);
+        return { id, team: e.name, gw: e.summary_event_points, total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
       } catch (e) { return { id, lost: e.code || 'unavailable' }; }
     }));
     // House rules: the group's own penalties and bonuses. They are added to the
@@ -154,12 +188,21 @@
   // What house rules add to a season total wherever one is shown: nothing unless the table is set to adjusted totals.
   const adj = id => S.rules && S.rules.show === 'adjusted' ? FPL.adjustments(S.rules.ledger)[id] || 0 : 0;
   const first = full => FPL.proper(full).split(' ')[0] || 'Manager';   // MITCHELL arrives from FPL in capitals: shown as Mitchell
+  // Names a glance could mix up: the same, or one letter changed, added or dropped (4 letters or more).
+  function close(a, b) {
+    a = a.toLowerCase(); b = b.toLowerCase();
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    let j = 0; while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    return a.length - i - j <= 1 && b.length - i - j <= 1;
+  }
   function who(id) {
     if (S.nick[id]) return S.nick[id];
     const p = id === S.entry ? S.me : S.people[id];
     if (!p) return 'Manager';
-    // Two people with the same first name get the first letter of their surname too.
-    const mine = first(p.player), same = everyone().filter(x => { const q = x === S.entry ? S.me : S.people[x]; return q && !S.nick[x] && first(q.player) === mine; });
+    // Two people with the same first name, or one a letter apart (Zach and Zack), get the first letter of their surname too.
+    const mine = first(p.player), same = everyone().filter(x => { const q = x === S.entry ? S.me : S.people[x]; return q && !S.nick[x] && close(first(q.player), mine); });
     return same.length > 1 ? mine + ' ' + (FPL.proper(p.player).split(' ').pop()[0] || '') : mine;
   }
   // One fixed colour each: yours first, then your rivals in the order you ticked them.
@@ -189,16 +232,57 @@
   }
 
   // ---- Pieces every screen uses ----------------------------------------------
+  // A transfer: the player in (green arrow) over the player out (red arrow), each with his shirt and,
+  // when given, his points; what the move came to at the right. got/gave/gain may be null (not played yet).
+  function swap(c, t) {
+    const one = (id, up, pts) => { const e = c.el[id] || {}, team = (c.teams[e.team] || {}).short_name;
+      return `<div class="${up ? 'in' : 'out'}">${Kits.shirt(team, e.element_type === 1)}<i class="${up ? 'up' : 'dn'}"></i><b>${h(e.web_name || 'Player')}</b>${pts != null ? `<em>${pts}</em>` : ''}</div>`; };
+    const g = t.gain;
+    return `<div class="sw"><div>${one(t.in, true, t.got)}${one(t.out, false, t.gave)}</div>${g != null || t.when ? `<strong class="${g > 0 ? 'p' : g < 0 ? 'n' : ''}">${g == null ? '' : (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g)}${t.when ? `<small>${h(t.when)}</small>` : ''}</strong>` : ''}</div>`;
+  }
+  // A player as the start of a row: his shirt, then his name over a small line (sub is HTML).
+  function pl(c, e, sub, strong) {
+    const team = (c.teams[e.team] || {}).short_name;
+    return `<div class="pid">${Kits.shirt(team, e.element_type === 1)}<div><div class="n"${strong ? ' style="font-weight:780"' : ''}>${h(e.web_name)}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div></div>`;
+  }
+  // A match as one row: home shirt and name, the time or score in the middle, away. o.short: team codes.
+  function fixture(c, f, o = {}) {
+    const th = c.teams[f.team_h] || {}, ta = c.teams[f.team_a] || {}, over = f.finished_provisional || f.finished;
+    // Names short enough for a phone row: "Coventry City" is Coventry, "Crystal Palace" Palace.
+    const nm = t => h(o.short ? t.short_name : String(t.name || '').replace(/^Crystal /, '').replace(/^Nott'm /, '').replace(/^(?!Man )(.+) (City|Town|United|Athletic)$/, '$1'));
+    // A result: the score in a pill, the winner's goals green and the loser's red; the winner's name bold, the loser's muted.
+    const hs = f.team_h_score ?? 0, as = f.team_a_score ?? 0, way = !f.started ? 0 : hs > as ? 1 : hs < as ? -1 : 0;
+    const goal = (v, me) => `<i class="${way === 0 ? '' : way === me ? 'w' : 'l'}">${v}</i>`;
+    const mid = f.started ? `<b class="sc${over ? '' : ' on'}">${goal(hs, 1)}<em>–</em>${goal(as, -1)}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : 'TBC'}</b>`;
+    const side = me => way === 0 ? '' : way === me ? ' class="w"' : ' class="l"';
+    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i>${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i>${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}${o.odds ? odds(th, ta, o.odds) : ''}</a>`;
+  }
+  // Win chance in a thin bar under a fixture: home, draw, away, each in its share.
+  function odds(th, ta, o) {
+    const pc = [o.h, o.d, o.a].map(v => Math.round(v * 100)), a = Kits.tone(th.short_name), b0 = Kits.tone(ta.short_name), b = b0 === a ? `color-mix(in srgb, ${b0} 45%, var(--card))` : b0;
+    return `<div class="fo"><small>${pc[0]}%</small><div class="wpb s"><i style="flex:${pc[0]};background:${a}"></i><i class="d" style="flex:${pc[1]}"></i><i style="flex:${pc[2]};background:${b}"></i></div><small>${pc[2]}%</small></div>`;
+  }
+
   // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
-  const head = (title, o = {}) => `<div class="hd"><div class="lg">${o.back ? `<a href="${o.back[0]}" data-act="back">‹ ${h(o.back[1])}</a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div><div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
+  const head = (title, o = {}) => `<div class="hd">${o.back || o.over || o.side ? `<div class="lg">${o.back ? `<a href="${o.back[0]}" data-act="back">‹ ${h(o.back[1])}</a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
   const WORDS = {
     updating: 'FPL is updating the game. That usually takes under an hour after a deadline.',
-    offline: 'No connection. Showing nothing rather than a guess.',
+    offline: 'No connection right now.',
     notfound: 'FPL has no record of that.',
     unavailable: 'FPL isn’t answering right now.',
   };
   const missing = code => WORDS[code] || WORDS.unavailable;
-  const problem = (e, title) => head(title || 'Fantasy Sidekick') + `<div class="pad"><div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${missing(e && e.code)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
+  // A whole screen that can't be drawn: one picture, a few words, one button.
+  const OOPS = {
+    offline: ['No connection', 'Check your internet and try again.', '<path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path d="M3 3l18 18"/>'],
+    updating: ['FPL is updating', 'Usually back within the hour.', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    notfound: ['Not found', 'FPL has no record of that.', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>'],
+    unavailable: ['FPL isn’t answering', 'Try again in a minute.', '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/>'],
+  };
+  const problem = (e, title) => {
+    const [t, line, pic] = OOPS[e && e.code] || OOPS.unavailable;
+    return head(title || 'Fantasy Sidekick') + `<div class="oops"><svg viewBox="0 0 24 24" aria-hidden="true">${pic}</svg><b>${t}</b><p>${line}</p><button class="btn quiet" data-act="retry">Try again</button></div>`;
+  };
 
   // ---- Which screen ----------------------------------------------------------
   const screens = {}, acts = {}, typed = {};
@@ -210,7 +294,7 @@
     more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   };
   const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
-  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league', squads: 'league', match: 'live' };
+  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', names: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league', squads: 'league', match: 'live' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
   // trail: the screens opened one from another, so Back knows whether there is
@@ -234,20 +318,100 @@
     if (!S.entry && r.name !== 'setup' && r.name !== 'join') { location.replace('#/setup'); return; }
     const screen = screens[r.name] || screens.home;
     usedStale = 0;
-    const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = '<div class="wait">Getting the latest from FPL</div>'; }, 300);
+    const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = skeleton(r.name); }, 300);
     let html;
     try { html = await screen(r.arg); } catch (e) { if (!e.code) console.error(e); html = problem(e); }
     clearTimeout(slow);
     if (my !== turn) return;
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
+    const was = fresh ? null : numbers();
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
+    if (was) counted(was);
+    if (fresh && shown) moved(r);
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
+    // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
+    view.classList.toggle('bare', tabs.hidden);
+    view.classList.toggle('docked', !!view.querySelector('.dock'));
     tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
     if (fresh) { scrollTo(0, 0); shown = location.hash; }
     tick();
     if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
   }
+  // ---- While a screen loads for the first time: grey shapes like the screen to come.
+  const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
+  function skeleton(name) {
+    const block = k => k === 'cards' ? `<div class="skc">${'<i class="sk"></i>'.repeat(5)}</div>`
+      : k === 'rows' ? `<div class="sk skr">${'<i></i>'.repeat(5)}</div>`
+      : `<div class="sk sk-${k}"></div>`;
+    return `<div class="skel" aria-busy="true" aria-label="Loading"><div class="hd"><i class="sk skt"></i></div><div class="pad">${(SHAPES[name] || ['hero', 'tile', 'rows']).map(block).join('')}</div></div>`;
+  }
+
+  // ---- Numbers that changed since the screen was last drawn count up to their new value.
+  const digits = t => { const v = Number(String(t).replace(/[^0-9.-]/g, '')); return Number.isFinite(v) && /\d/.test(t) ? v : null; };
+  function numbers() { const was = {}; for (const el of view.querySelectorAll('[data-n]')) was[el.dataset.n] = el.textContent; return was; }
+  function counted(was) {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const el of view.querySelectorAll('[data-n]')) {
+      const before = was[el.dataset.n], to = digits(el.textContent), from = before == null ? null : digits(before);
+      if (from == null || to == null || from === to) continue;
+      el.classList.add(to > from ? 'rose' : 'fell');
+      setTimeout(() => el.classList.remove('rose', 'fell'), 1400);
+      if (calm || Math.abs(to - from) > 400) continue;
+      const end = el.textContent, start = performance.now(), comma = end.includes(',');
+      const step = now => {
+        const k = Math.min(1, (now - start) / 650), v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+        el.textContent = k < 1 ? (comma ? v.toLocaleString('en-GB') : String(v)) : end;
+        if (k < 1 && el.isConnected) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+  }
+
+  // ---- Movement: a screen opened from another slides in; a tab or Back fades in.
+  let deep = 0;
+  function moved(r) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const depth = trail.length, cls = depth > deep && !TABS.some(t => t[0] === r.name && !r.arg.length) ? 'in' : 'fade';
+    deep = depth;
+    view.classList.remove('in', 'fade'); void view.offsetWidth; view.classList.add(cls);
+  }
+
+  // ---- A light tap from the phone, for choices and for a refresh that has landed.
+  const buzz = (kind = 'tick') => { if (App.native && App.native.inApp) App.native.tell({ type: 'haptic', kind }); else if (navigator.vibrate) try { navigator.vibrate(kind === 'ok' ? 12 : 6); } catch { /* none */ } };
+  const BUZZ = new Set(['tab', 'set', 'remind', 'live-score', 'setup-tick', 'theme', 'tz']);
+
+  // ---- Pull down at the top of a screen to ask FPL again.
+  const ptr = document.createElement('div');
+  ptr.id = 'ptr'; ptr.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>';
+  let pullY = null, pullX = 0, pulled = 0, armed = false, busy = false;
+  const FAR = 72;
+  const showPull = d => { ptr.style.setProperty('--d', d); ptr.style.setProperty('--k', Math.min(1, d / FAR)); ptr.classList.toggle('on', d > 4 || busy); };
+  addEventListener('touchstart', e => {
+    pullY = null;
+    if (busy || scrollY > 0 || e.touches.length > 1 || tabs.hidden || !S.entry) return;
+    if (e.target.closest('input, select, textarea, .scroller, .chips, .mrow, .strip, .grid')) return;
+    pullY = e.touches[0].clientY; pullX = e.touches[0].clientX; pulled = 0; armed = false;
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (pullY == null) return;
+    const dy = e.touches[0].clientY - pullY, dx = e.touches[0].clientX - pullX;
+    if (!pulled && Math.abs(dx) > Math.abs(dy)) { pullY = null; return; }
+    if (dy <= 0 || scrollY > 0) { pulled = 0; showPull(0); return; }
+    pulled = Math.min(dy * 0.5, FAR * 1.5); showPull(pulled);
+    if (!armed && pulled >= FAR) { armed = true; buzz('tick'); } else if (armed && pulled < FAR) armed = false;
+  }, { passive: true });
+  addEventListener('touchend', () => { if (pullY == null) return; pullY = null; if (armed) refresh(); else showPull(0); });
+  async function refresh() {
+    busy = true; ptr.classList.add('spin'); showPull(FAR);
+    for (const rec of mem.values()) { rec.at = 0; rec.tried = 0; }
+    await draw();
+    const t0 = Date.now();
+    while (flying.size && Date.now() - t0 < 12000) await new Promise(done => setTimeout(done, 120));
+    await new Promise(done => setTimeout(done, 250));
+    busy = false; ptr.classList.remove('spin'); showPull(0); buzz('ok');
+  }
+
   // A fresh copy landed behind the screen: draw once more, however many landed together.
   let pending = 0;
   function again() { clearTimeout(pending); pending = setTimeout(draw, 150); }
@@ -264,12 +428,15 @@
   // While matches are on, ask again every minute; and whenever the app comes back to the front.
   setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'manager'].includes(where().name)) draw(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) draw(); });
+  // A screen that couldn't load tries again by itself once the connection is back.
+  addEventListener('online', () => { if (view.querySelector('.oops')) draw(); });
 
   addEventListener('hashchange', () => { walked(); draw(); });
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const act = acts[el.dataset.act];
+    if (act && BUZZ.has(el.dataset.act)) buzz('tick');
     if (act && act(el, e) !== true) e.preventDefault();
   });
   // Enter in a box presses the button that follows it (the set-up's Continue).
@@ -284,6 +451,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
-  window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
+  window.App = { buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();

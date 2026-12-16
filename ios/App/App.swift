@@ -24,6 +24,7 @@ enum App {
         // kept where the widgets can read them.
         shell.other = { type, msg in
             if type == "widget", WidgetState.save(msg) { WidgetCenter.shared.reloadAllTimelines() }
+            if type == "livekit", LiveKit.save(msg) { WidgetCenter.shared.reloadTimelines(ofKind: "live") }
         }
     }
 

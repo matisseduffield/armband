@@ -3,6 +3,13 @@
 # that exists only in this workflow's cache, never the real one, and published
 # as the "test" pre-release of this repository:
 #   https://github.com/matisseduffield/armband/releases/download/test/Fantasy-Sidekick-test.apk
+# The test key is made once and never again: a build that cannot find it fails
+# rather than make a new one, because a build signed with another key cannot
+# update the one on the phone (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+# Actions caches belong to a branch, and the key lives in the cache of
+# claude/project-thread-nl3mkv, so test builds run on that branch and on pull
+# requests into it (which can read their base branch's cache), never on a
+# push to another branch.
 # Google Play's copy will be signed differently, so a test build has to be
 # removed from the phone before the store's is installed.
 # An installed test build updates itself from here: it reads version.json,
@@ -11,7 +18,14 @@ name: Android test build
 on:
   workflow_dispatch:
   push:
-    branches: ["claude/project-thread-nl3mkv", "main"]
+    branches: ["claude/project-thread-nl3mkv"]
+    paths:
+      - "app/**"
+      - "web/**"
+      - "gradle/**"
+      - ".github/workflows/test-apk.yml"
+  pull_request:
+    branches: ["claude/project-thread-nl3mkv"]
     paths:
       - "app/**"
       - "web/**"
@@ -37,14 +51,24 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
       # The same test key each time, so a newer test build installs over an older one.
-      - uses: actions/cache@v4
+      # Restore only: nothing here ever saves a key, so no branch can get a key of its own.
+      - uses: actions/cache/restore@v4
         with:
           path: test-key
           key: test-key-1
       - name: Test signing key
         run: |
-          mkdir -p test-key
-          [ -f test-key/t.jks ] || keytool -genkeypair -keystore test-key/t.jks -storepass android -keypass android -alias t -keyalg RSA -validity 3650 -dname "CN=Fantasy Sidekick test build"
+          if [ ! -f test-key/t.jks ]; then
+            echo "::error::The test signing key was not found. Not making a new one: phones with a test build could not update. Run this on claude/project-thread-nl3mkv or a pull request into it."
+            exit 1
+          fi
+          fp=$(keytool -exportcert -keystore test-key/t.jks -storepass android -alias t 2>/dev/null | sha256sum | cut -d' ' -f1)
+          echo "Test key certificate SHA-256: $fp"
+          # Builds 0.12 and 0.15 were signed by a key a pull-request branch made by mistake.
+          if [ "$fp" = "cd1e1c3e5600237881479e99632cb8701f181de521c2f441eb185d5d4dd04827" ]; then
+            echo "::error::This is the wrong test key (the one made by mistake for builds 0.12 and 0.15)."
+            exit 1
+          fi
       - name: Build
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/test-key/t.jks
