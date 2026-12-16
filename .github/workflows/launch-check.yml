@@ -35,7 +35,8 @@ jobs:
           KEY_PASSWORD: android
           VERSION_CODE: "99999"
           VERSION_NAME: "9.9.9"
-        run: ./gradlew :app:assembleRelease
+        # The plugin download now and then fails for a moment (a dropped connection, not the code): one more try.
+        run: ./gradlew :app:assembleRelease || (sleep 30 && ./gradlew :app:assembleRelease)
       # Only test builds may install their own updates (SelfUpdate.kt). This build is made
       # the way the store's is, so it must not carry the permission.
       - name: No install permission in the store build

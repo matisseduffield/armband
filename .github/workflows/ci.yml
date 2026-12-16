@@ -34,4 +34,5 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build and lint
-        run: ./gradlew :app:assembleDebug :app:lintDebug
+        # The plugin download now and then fails for a moment (a dropped connection, not the code): one more try.
+        run: ./gradlew :app:assembleDebug :app:lintDebug || (sleep 30 && ./gradlew :app:assembleDebug :app:lintDebug)
