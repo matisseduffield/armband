@@ -255,7 +255,7 @@
     const goal = (v, me) => `<i class="${way === 0 ? '' : way === me ? 'w' : 'l'}">${v}</i>`;
     const mid = f.started ? `<b class="sc${over ? '' : ' on'}">${goal(hs, 1)}<em>–</em>${goal(as, -1)}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : 'TBC'}</b>`;
     const side = me => way === 0 ? '' : way === me ? ' class="w"' : ' class="l"';
-    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i>${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i>${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}${o.odds ? odds(th, ta, o.odds) : ''}</a>`;
+    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i data-min=".66">${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i data-min=".66">${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}${o.odds ? odds(th, ta, o.odds) : ''}</a>`;
   }
   // Win chance in a thin bar under a fixture: home, draw, away, each in its share.
   function odds(th, ta, o) {
@@ -264,7 +264,7 @@
   }
 
   // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
-  const head = (title, o = {}) => `<div class="hd">${o.back || o.over || o.side ? `<div class="lg">${o.back ? `<a href="${o.back[0]}" data-act="back">‹ ${h(o.back[1])}</a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
+  const head = (title, o = {}) => `<div class="hd">${o.back || o.over || o.side ? `<div class="lg">${o.back ? `<a class="bk" href="${o.back[0]}" data-act="back" aria-label="${h(o.back[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
   const WORDS = {
     updating: 'FPL is updating the game. That usually takes under an hour after a deadline.',
     offline: 'No connection right now.',
@@ -328,16 +328,59 @@
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     if (was) counted(was);
     if (fresh && shown) moved(r);
+    requestAnimationFrame(() => { fit(view); pager(view); weeks(view); });
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
     // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
     view.classList.toggle('bare', tabs.hidden);
     view.classList.toggle('docked', !!view.querySelector('.dock'));
     tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
-    if (fresh) { scrollTo(0, 0); shown = location.hash; }
+    if (fresh) { scrollTo(0, 0); shown = location.hash; pager.at = 0; }
     tick();
     if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
   }
+  // ---- Text that would end in "…": a long name is drawn a little smaller until it
+  // fits (down to four fifths of its size); a line of several words wraps instead.
+  function fit(root) {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.scrollWidth <= el.clientWidth + 1 || !el.clientWidth) continue;
+      const cs = getComputedStyle(el);
+      if (cs.textOverflow !== 'ellipsis') continue;
+      const size = parseFloat(cs.fontSize), words = el.textContent.trim().split(/\s+/).length;
+      if (words >= 4 && size <= 13.5) { el.style.whiteSpace = 'normal'; continue; }
+      for (let f = size - .5; f >= size * (+el.dataset.min || .8) && el.scrollWidth > el.clientWidth + 1; f -= .5) el.style.fontSize = f + 'px';
+    }
+  }
+  if (document.fonts) document.fonts.ready.then(() => fit(view));
+
+  // ---- Rows of cards swiped a page at a time (.ms2), with dots (.msd) that follow.
+  function pager(root) {
+    for (const row of root.querySelectorAll('.ms2')) {
+      const dots = row.nextElementSibling && row.nextElementSibling.classList.contains('msd') ? [...row.nextElementSibling.children] : [];
+      const mark = () => { const at = Math.round(row.scrollLeft / Math.max(1, row.clientWidth + 8)); dots.forEach((d, i) => d.classList.toggle('on', i === Math.min(at, dots.length - 1))); };
+      if (pager.at) row.scrollLeft = pager.at; // a redraw keeps the page you were on
+      row.addEventListener('scroll', () => { pager.at = row.scrollLeft; mark(); }, { passive: true }); mark();
+    }
+  }
+  // ---- Week grids (.fgw > .fg): as many whole weeks as fit the screen, sharing its width, so no
+  // week is ever cut at the edge; a swipe moves a week at a time and a fade shows there is more.
+  function weeks(root) {
+    for (const w of root.querySelectorAll('.fgw')) {
+      const g = w.firstElementChild, heads = [...g.querySelectorAll('.h:not(.t)')], n = heads.length;
+      if (!n) continue;
+      g.style.gridTemplateColumns = `max-content repeat(${n}, min-content)`;
+      const team = g.querySelector('.t').offsetWidth, need = Math.max(51, ...heads.map(x => x.offsetWidth));
+      const room = w.clientWidth - team - 14, k = Math.max(1, Math.min(n, Math.floor(room / (need + 3))));
+      g.style.gridTemplateColumns = `max-content repeat(${n}, ${Math.floor(room / k - 3)}px)`;
+      w.style.scrollPaddingLeft = team + 3 + 'px';
+      const edge = () => w.classList.toggle('more', w.scrollLeft + w.clientWidth < w.scrollWidth - 4);
+      if (!w.dataset.on) { w.dataset.on = 1; w.addEventListener('scroll', edge, { passive: true }); }
+      edge();
+    }
+  }
+  let fitting;
+  addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => { fit(view); weeks(view); }, 150); });
+
   // ---- While a screen loads for the first time: grey shapes like the screen to come.
   const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
   function skeleton(name) {

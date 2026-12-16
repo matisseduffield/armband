@@ -125,6 +125,24 @@
 
   acts['team-signin'] = () => A.native.tell({ type: 'signin' });
 
+  // Dots on one line that would sit on each other (widths with their rings, on a line of about
+  // 320px) gather into a small stack, all on the line,
+  // overlapping a little like avatars, in score order. Returns [item, x%, dx px] with yours last (on top).
+  const stack = (list, x) => {
+    const w = r => r.id === S.entry ? 30 : 16, rows = list.map(r => [r, x(r)]).sort((p, q) => p[1] - q[1]), out = [];
+    for (let i = 0; i < rows.length;) {
+      let j = i + 1;
+      while (j < rows.length && (rows[j][1] - rows[j - 1][1]) * 3.2 < (w(rows[j][0]) + w(rows[j - 1][0])) / 2) j++;
+      const g = rows.slice(i, j), at = [0];
+      for (let k = 1; k < g.length; k++) at.push(at[k - 1] + (w(g[k - 1][0]) + w(g[k][0])) / 2 - 5);
+      const mid = g.reduce((t, p) => t + p[1], 0) / g.length, span = at[at.length - 1];
+      const from = mid < 6 ? 0 : mid > 94 ? -span : -span / 2;
+      g.forEach(([r], k) => out.push([r, g.length > 1 ? mid : g[0][1], g.length > 1 ? from + at[k] : 0]));
+      i = j;
+    }
+    return out.filter(p => p[0].id !== S.entry).concat(out.filter(p => p[0].id === S.entry));
+  };
+
   // ---- Live ------------------------------------------------------------------
   screens.live = async () => {
     const c = await core(), s = c.season;
@@ -136,27 +154,47 @@
     const me = have.find(r => r.id === S.entry);
 
     const games = c.f.filter(f => f.event === gw).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time));
-    const strip = `<div class="ms">${games.map(f => {
-      const over = f.finished_provisional || f.finished, at = f.kickoff_time ? parts(f.kickoff_time) : null;
-      return `<a class="m" href="#/match/${f.id}"><span>${Kits.shirt(c.teams[f.team_h].short_name)}${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}${Kits.shirt(c.teams[f.team_a].short_name)}</span><small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
-    }).join('')}</div>`;
-
-    const hero = me ? `<div class="tile glow" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b data-n="me">${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
+    // The week's matches, two to a page: a small scoreboard each (shirts, sides, goals, the
+    // winner bold), swiped a page at a time with dots under them.
+    const pages = Math.ceil(games.length / 2);
+    const strip = `<div class="ms2" data-pages="${pages}">${games.map(f => {
+      const over = f.finished_provisional || f.finished, at = f.kickoff_time ? parts(f.kickoff_time) : null, on = f.started && !over;
+      const side = (id, g, o) => `<span class="${f.started && g < o ? 'lost' : ''}">${Kits.shirt(c.teams[id].short_name)}${h(c.teams[id].short_name)}<b>${f.started ? g ?? 0 : ''}</b></span>`;
+      return `<a class="m2${on ? ' on' : ''}" href="#/match/${f.id}">${side(f.team_h, f.team_h_score, f.team_a_score)}${side(f.team_a, f.team_a_score, f.team_h_score)}<small>${over ? 'Full time' : on ? '● ' + (f.minutes || 0) + '′' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
+    }).join('')}</div>${pages > 1 ? `<div class="msd">${'<i></i>'.repeat(pages)}</div>` : ''}`;
 
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x && c.el[x.id] ? c.el[x.id] : null; };
-    const best = Math.max(...have.map(r => r.m.points - (r.m.hits || 0)));
-    const table = have.map((r, i) => {
-      const k = cap(r);
-      return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}</span>` : ''}${r.m.chip ? ' · ' + (CHIP[r.m.chip] || '') : ''}</div></div>`
-        + `<div class="ptsr"><div class="tot" data-n="t${r.id}">${num(r.total)}</div><div class="gw${g.over ? ' over' : ''}${have.length > 1 && r.m.points - (r.m.hits || 0) === best ? ' top' : ''}">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}<span data-n="g${r.id}">${r.m.points}</span></div></div></a>`;
-    }).join('') + gone.map(r => `<div class="row"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
+    const capPts = r => { const k = cap(r), x = k && r.m.lineup.find(l => l.id === k.id); return k ? (g.players[k.id] || { points: 0 }).points * Math.max(x.mult, 1) : 0; };
+    const net = r => r.m.points - (r.m.hits || 0);
+    const week = have.slice().sort((a, b) => net(b) - net(a)), best = week.length ? net(week[0]) : 0;
 
-    // The armband: what each manager's captain has brought in, doubled or tripled.
-    const caps = have.map(r => { const k = cap(r), x = r.m.lineup.find(l => l.id === (k && k.id)); const v = k ? (g.players[k.id] || { points: 0 }).points * Math.max(x.mult, 1) : 0; return { name: who(r.id), value: Math.max(v, 0), tip: `${v} ${k ? k.web_name : ''}`, color: colour(r.id), bold: r.id === S.entry }; });
-    const armband = have.length > 1 && caps.some(x => x.value > 0) ? `<div class="tile"><div class="ct">Captains</div>${Charts.bars(caps, { room: 96 })}</div>` : '';
-    const guess = !g.over && have.some(r => r.m.lineup.some(l => (g.players[l.id] || {}).provisional));
+    // You this week: the points and your place among the week's scores, and the group's week
+    // as dots on one line (yours ringed, the line filled up to you), then how far you are from
+    // the group's average and FPL's.
+    let hero = '';
+    if (me) {
+      const place = week.findIndex(r => r.id === S.entry) + 1, avg = Math.round(week.reduce((a, r) => a + net(r), 0) / week.length);
+      const fpl = Number(s.current.average_entry_score) || 0;
+      const vals = week.map(net).concat(fpl ? [fpl] : []), lo = Math.min(...vals), hi = Math.max(...vals), at = v => hi === lo ? 50 : (v - lo) / (hi - lo) * 100;
+      const marks = [['group', avg], fpl ? ['FPL', fpl] : null].filter(Boolean);
+      const line = week.length > 1 ? `<div class="lxr"><div class="lxk" style="--m:${colour(S.entry)}"><b class="lxm" style="width:${at(net(me))}%"></b>${stack(week, r => at(net(r))).map(([r, x, dx]) => `<i class="${r.id === S.entry ? 'me' : ''}" style="left:${x}%;--c:${colour(r.id)};--x:${dx}px"></i>`).join('')}</div>`
+        + `<div class="lxe">${marks.map(m => { const d = net(me) - m[1]; return `<span class="${d > 0 ? 'u' : d < 0 ? 'd' : ''}"><b>${d > 0 ? '+' + d : d < 0 ? '−' + -d : '0'}</b> on ${m[0]} average</span>`; }).join('')}</div></div>` : '';
+      hero = `<div class="tile glow lvx" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div>`
+        + `<div class="lxt"><div class="hero"><b data-n="me">${me.m.points}</b><span>${g.over ? 'points' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits}` : ''}</span></div>${week.length > 1 ? `<div class="lxp"><b>${FPL.ordinal(place)}</b><small>of ${week.length} this week</small></div>` : ''}</div>`
+        + line + `</div>`;
+    }
+
+    // The race: each manager a card filled in their colour as far as their points go this week.
+    const table = have.map((r, i) => {
+      const k = cap(r), fill = Math.max(4, Math.round(Math.max(0, net(r)) / Math.max(1, best) * 100));
+      return `<a class="brow${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="--c:${colour(r.id)}"><i class="bf" style="--f:${fill / 100}"></i>`
+        + `<div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div>`
+        + `<div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}<em>${capPts(r)}</em></span>` : ''}${r.m.chip ? `<span class="chp">${CHIP[r.m.chip] || ''}</span>` : ''}</div></div>`
+        + `<div class="bpt"><b class="${have.length > 1 && net(r) === best ? 'top' : g.over ? '' : 'on'}"><span data-n="g${r.id}">${r.m.points}</span>${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}</b><small data-n="t${r.id}">${num(r.total)}</small></div></a>`;
+    }).join('') + gone.map(r => `<div class="brow"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
+
     return head('Gameweek ' + gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
-      + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div>${armband}</div>`;
+      + `<div class="pad">${strip}${hero}${table ? `<div class="brows">${table}</div>` : '<div class="tile"><p class="lead" style="padding:8px 0">Nobody to show yet.</p></div>'}</div>`;
   };
 
   // ---- A match -------------------------------------------------------------------
@@ -429,7 +467,7 @@
     // The other way (and the only one in a browser) is a box that takes anything that says who
     // you are: a link to your team or league, an invite from your group, or the team ID itself.
     // While that box is empty its button pastes; once there is something in it, it carries on.
-    const top = `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1>`;
+    const top = `<div class="start">${S.entry ? `<a class="lg bk" href="#/settings" data-act="back" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>` : ''}${MARK}<h1>Fantasy Sidekick</h1>`;
     // In the phone app signing in comes first; a team link is the quiet way round (for anyone
     // who can't sign in inside an app). Without the sign-in, Team can't show this week's transfers.
     if (A.native.signin && st.way !== 'link') {
@@ -546,7 +584,7 @@
     // Already in this group: the link may only be bringing the group's house rules up to date.
     const mine = asked.rules && S.entry && S.league && S.league.id === asked.league && asked.ids.includes(S.entry);
     const rules = mine ? `<div class="tile"><div class="ct">House rules</div><p class="lead" style="padding:0 0 12px">This link carries your group’s house rules: ${asked.rules.ledger.length === 1 ? 'one entry' : asked.rules.ledger.length + ' entries'}.</p><button class="btn" data-act="join-rules">Use these house rules</button></div>` : '';
-    if (A.native.signin && !mine && !ui.joinList) return `<div class="start">${S.entry ? `<a class="lg" href="#/home" data-act="back">‹ Home</a>` : ''}${MARK}<h1>${h(name)}</h1><p>Sign in to FPL to join your group.</p>`
+    if (A.native.signin && !mine && !ui.joinList) return `<div class="start">${S.entry ? `<a class="lg bk" href="#/home" data-act="back" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>` : ''}${MARK}<h1>${h(name)}</h1><p>Sign in to FPL to join your group.</p>`
       + `<button class="btn" data-act="setup-signin">Sign in to FPL</button><button class="alt" data-act="join-list">Pick yourself instead</button><div class="foot"></div></div>`;
     return head(mine ? 'Your group' : 'Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })
       + `<div class="pad">${rules}${mine ? '<p class="lead">Or set this phone up again as someone else.</p>' : ''}<div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
