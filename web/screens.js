@@ -467,7 +467,7 @@
     // The other way (and the only one in a browser) is a box that takes anything that says who
     // you are: a link to your team or league, an invite from your group, or the team ID itself.
     // While that box is empty its button pastes; once there is something in it, it carries on.
-    const top = `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1>`;
+    const top = `<div class="start">${S.entry ? `<a class="lg bk" href="#/settings" data-act="back" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>` : ''}${MARK}<h1>Fantasy Sidekick</h1>`;
     // In the phone app signing in comes first; a team link is the quiet way round (for anyone
     // who can't sign in inside an app). Without the sign-in, Team can't show this week's transfers.
     if (A.native.signin && st.way !== 'link') {
@@ -584,7 +584,7 @@
     // Already in this group: the link may only be bringing the group's house rules up to date.
     const mine = asked.rules && S.entry && S.league && S.league.id === asked.league && asked.ids.includes(S.entry);
     const rules = mine ? `<div class="tile"><div class="ct">House rules</div><p class="lead" style="padding:0 0 12px">This link carries your group’s house rules: ${asked.rules.ledger.length === 1 ? 'one entry' : asked.rules.ledger.length + ' entries'}.</p><button class="btn" data-act="join-rules">Use these house rules</button></div>` : '';
-    if (A.native.signin && !mine && !ui.joinList) return `<div class="start">${S.entry ? `<a class="lg" href="#/home" data-act="back">‹ Home</a>` : ''}${MARK}<h1>${h(name)}</h1><p>Sign in to FPL to join your group.</p>`
+    if (A.native.signin && !mine && !ui.joinList) return `<div class="start">${S.entry ? `<a class="lg bk" href="#/home" data-act="back" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>` : ''}${MARK}<h1>${h(name)}</h1><p>Sign in to FPL to join your group.</p>`
       + `<button class="btn" data-act="setup-signin">Sign in to FPL</button><button class="alt" data-act="join-list">Pick yourself instead</button><div class="foot"></div></div>`;
     return head(mine ? 'Your group' : 'Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })
       + `<div class="pad">${rules}${mine ? '<p class="lead">Or set this phone up again as someone else.</p>' : ''}<div class="tile slim">${found.map(m => `<button class="pick" data-act="join-me" data-id="${m.id}"><span>${h(m.player)}<small>${h(m.team)}</small></span></button>`).join('')}</div><button class="btn quiet" data-act="join-other">I’m not on this list</button></div>`;
