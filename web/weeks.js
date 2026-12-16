@@ -91,17 +91,18 @@
   };
 
   const stats = m => `<div class="three"><div class="st"><b>${Math.round(m.mean)}</b><span>Expected</span></div><div class="st"><b>${m.low}–${m.high}</b><span>Likely range</span></div>`;
-  const foot = (rec, more) => `<p class="note">${more ? more + ' ' : ''}${NOTE} Played ${rec.res.runs.toLocaleString('en-AU')} times on ${parts(rec.at).day}, ${parts(rec.at).time}${rec.late ? ', after the gameweek had begun' : ''}.</p>`;
+  // Under every forecast: the spec's one line, and a word more only when the forecast was made late.
+  const foot = (rec, more) => `${more || ''}<p class="note">${NOTE}${rec.late ? ' Made after kick-off.' : ''}</p>`;
   const nameOf = (c, id) => (c.el[id] || { web_name: 'Player ' + id }).web_name;
 
   // Before the deadline: your own squad, player by player.
   function alone(c, rec) {
     const m = rec.res.managers[0], by = FPL.byId(rec.res.players);
     const rows = m.els.map((id, i) => ({ id, i, mean: (by[id] || { mean: 0 }).mean })).sort((a, b) => (a.i > 10) - (b.i > 10) || b.mean - a.mean);
-    const bars = Charts.bars(rows.map(r => ({ name: nameOf(c, r.id) + (r.id === m.captain ? ' (C)' : ''), value: r.mean, tip: r.mean.toFixed(1), color: r.i > 10 ? 'var(--faint)' : 'var(--m1)', bold: r.id === m.captain })), { x0: 104, rh: 24 });
+    const bars = Charts.bars(rows.map(r => ({ name: nameOf(c, r.id) + (r.id === m.captain ? ' (C)' : ''), value: r.mean, tip: r.mean.toFixed(1), color: 'var(--m1)', fade: r.i > 10, bold: r.id === m.captain })), { x0: 104, rh: 24 });
     return stats(m) + `<div class="st"><b>${nameOf(c, m.captain)}</b><span>Captain</span></div></div>`
-      + `<div class="tile"><div class="ct">Your players<span>expected points</span></div>${bars}</div>`
-      + foot(rec, `Your squad as it stood at the Gameweek ${rec.gw - 1} deadline, bench in grey. Everyone else’s teams show once the Gameweek ${rec.gw} deadline passes.`);
+      + `<div class="tile"><div class="ct">Your players<span>Gameweek ${rec.gw - 1} squad, bench faded</span></div>${bars}</div>`
+      + foot(rec);
   }
 
   // After the deadline: everyone you track.
@@ -133,7 +134,7 @@
       out += `<div class="cap" style="padding:4px 10px 0">What you need against</div><div class="fil">${rivals.map(m => `<button data-act="set" data-k="need" data-v="${m.id}" class="${m.id === rival.id ? 'on' : ''}">${h(who(m.id))}</button>`).join('')}</div>`
         + `<div class="tile">${need.length ? Charts.diverge(need.map(p => ({ name: nameOf(c, p.id), value: p.worth, color: p.worth >= 0 ? 'var(--m1)' : colour(rival.id) }))) + `<p class="key"><i style="background:var(--m1)"></i>Good for you<i style="background:${colour(rival.id)}"></i>Good for ${h(who(rival.id))}</p>` : `<p class="lead" style="padding:0">You and ${h(who(rival.id))} have the same team.</p>`}</div>`;
     }
-    const gone = lost.length ? `FPL has no squad yet for ${lost.map(id => who(id)).join(', ')}.` : '';
+    const gone = lost.length ? `<p class="note">Data missing for ${lost.map(id => h(who(id))).join(', ')}.</p>` : '';
     return out + foot(rec, gone);
   }
 
@@ -235,7 +236,7 @@
 
     // 5. Captains: what the armband brought, and in grey the best pick each had.
     const right = ms.filter(m => m.captain && m.best && m.captain.raw >= m.best.raw).length;
-    out.push(`<div class="tile"><div class="ct">Captains</div>${Charts.pairs(ms.filter(m => m.captain).map(m => { const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2; return { ...named(m.id), value: m.captain.pts, tip: `${m.captain.pts} ${(rec.players[m.captain.id] || {}).n || ''}`, ghost: m.best && m.best.raw > m.captain.raw ? { value: m.best.raw * twice, tip: `${m.best.raw * twice} ${(rec.players[m.best.id] || {}).n || ''}` } : null }; }))}${take(n > 1 ? `${right} of ${n} gave the armband to their top scorer. Grey is the best pick each had.` : right ? 'You gave the armband to your top scorer.' : 'Grey is the best pick you had.')}</div>`);
+    out.push(`<div class="tile"><div class="ct">Captains<span>grey is their best pick</span></div>${Charts.pairs(ms.filter(m => m.captain).map(m => { const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2; return { ...named(m.id), value: m.captain.pts, tip: `${m.captain.pts} ${(rec.players[m.captain.id] || {}).n || ''}`, ghost: m.best && m.best.raw > m.captain.raw ? { value: m.best.raw * twice, tip: `${m.best.raw * twice} ${(rec.players[m.best.id] || {}).n || ''}` } : null }; }))}${n > 1 ? take(`${right} of ${n} captained their top scorer.`) : ''}</div>`);
 
     // 6. Where the points came from: a part for each player, faded for the bench.
     const lazy = ms.slice().sort((a, b) => b.bench - a.bench)[0];
@@ -296,7 +297,7 @@
     // The official result, if you keep a screenshot of it with the report.
     const pic = await A.archive.get('shot/' + gw);
     const shot = `<div class="tile slim shot">${pic ? `<div class="ct" style="margin:8px 0 10px">Official result<button data-act="shot-drop" data-gw="${gw}">Remove</button></div><img src="${h(pic)}" alt="Your screenshot of the official result">` : `<label class="lr tall">Add a screenshot of the official result<input type="file" accept="image/*" hidden data-input="shot" data-gw="${gw}"></label>`}</div>`;
-    const gone = rec.lost && rec.lost.length ? `<p class="note">FPL has no answer for ${rec.lost.map(id => h(who(id))).join(', ')}, so this report leaves them out.</p>` : '';
+    const gone = rec.lost && rec.lost.length ? `<p class="note">Data missing for ${rec.lost.map(id => h(who(id))).join(', ')}.</p>` : '';
     return lead(`Gameweek ${gw} report`) + out.join('') + shot + list + gone + '</div>';
   };
 })();

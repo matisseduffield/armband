@@ -15,9 +15,29 @@
   screens.more = async () => head('More') + `<div class="pad"><div class="tile slim">${[['fixtures', 'Fixtures'], ['players', 'Players'], ['prices', 'Prices'], ['news', 'Team news']].map(([k, word]) => `<a class="lr tall" href="#/${k}">${word}</a>`).join('')}</div><div class="tile slim"><a class="lr tall" href="#/season">Your season</a></div><div class="tile slim"><a class="lr tall" href="#/settings">Settings</a></div></div>`;
 
   // ---- Fixtures --------------------------------------------------------------
-  // Every team's next eight gameweeks, coloured from easy to hard. The colours
-  // come from FPL's own rating, or from Sidekick's, worked out from results so far.
-  screens.fixtures = async () => {
+  // Two views. Matches: one gameweek's games day by day, with kick-off times in
+  // your time zone or the scores, each opening its match page; the arrows go week
+  // by week. Difficulty (#/fixtures/run): every team's next eight gameweeks,
+  // coloured from easy to hard by FPL's own rating or by Sidekick's, worked out
+  // from results so far.
+  const views = on => `<div class="seg">${[['week', 'Matches', '#/fixtures'], ['run', 'Difficulty', '#/fixtures/run']].map(([k, word, to]) => `<a href="${to}" data-act="week" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
+  screens.fixtures = async ([arg]) => {
+    if (arg === 'run') return run();
+    const c = await core(), s = c.season, all = [...new Set(c.f.map(f => f.event).filter(Boolean))].sort((a, b) => a - b);
+    const gw = all.includes(Number(arg)) ? Number(arg) : (c.playing && s.current ? s.current : s.next || s.current || { id: all[0] }).id, at = all.indexOf(gw);
+    const link = (to, mark) => to != null ? `<a href="#/fixtures/${to}" data-act="week">${mark}</a>` : '<i></i>';
+    const games = c.f.filter(f => f.event === gw).sort((a, b) => (Date.parse(a.kickoff_time) || 9e15) - (Date.parse(b.kickoff_time) || 9e15));
+    const days = [];
+    for (const f of games) { const day = f.kickoff_time ? parts(f.kickoff_time).day : 'To be set'; if (!days.length || days[days.length - 1][0] !== day) days.push([day, []]); days[days.length - 1][1].push(f); }
+    const row = f => {
+      const over = f.finished_provisional || f.finished;
+      const mid = f.started ? `<b class="${over ? '' : 'on'}">${f.team_h_score ?? 0}–${f.team_a_score ?? 0}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : ''}</b>`;
+      return `<a class="fx" href="#/match/${f.id}"><span>${h(c.teams[f.team_h].name)}</span>${mid}<span>${h(c.teams[f.team_a].name)}</span></a>`;
+    };
+    return head('Fixtures', { back }) + `<div class="pad">${views('week')}<div class="wk">${link(all[at - 1], '‹')}<b>Gameweek ${gw}</b>${link(all[at + 1], '›')}</div>`
+      + (days.map(([day, list]) => `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') + '</div>';
+  };
+  async function run() {
     const c = await core(), s = c.season, from = (s.next || s.current || { id: 1 }).id, gws = [];
     for (let g = from; g <= Math.min(38, from + 7); g++) gws.push(g);
     const mode = ui.fdr || 'fpl', easy = ui.fsort === 'easy';
@@ -31,8 +51,8 @@
     const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:44px repeat(${gws.length},minmax(51px,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
       + teams.map(t => `<div class="t">${h(t.short_name)}</div>` + gws.map(g => { const m = games(t, g); return m.length === 0 ? '<div></div>' : m.length === 1 ? `<div ${cell(m[0])}</div>` : `<div class="dbl">${m.map(x => `<i ${cell(x)}</i>`).join('')}</div>`; }).join('')).join('') + '</div></div>';
     const legend = `<div class="leg">Easy${[1, 2, 3, 4, 5].map(d => `<i style="background:var(--f${d})"></i>`).join('')}Hard</div>`;
-    return head('Fixtures', { back }) + `<div class="pad" style="margin-bottom:10px">${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button></div></div>${legend}${grid}<p class="note" style="margin-top:12px">${mode === 'form' ? 'Rated by Sidekick from this season’s results, with home advantage counted.' : 'Rated by FPL.'} H is home, A is away.</p>`;
-  };
+    return head('Fixtures', { back }) + `<div class="pad" style="margin-bottom:10px">${views('run')}${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button></div></div>${legend}${grid}`;
+  }
 
   // ---- Players ---------------------------------------------------------------
   const SORTS = [['now_cost', 'Price', e => FPL.money(e.now_cost)], ['form', 'Form', e => e.form], ['total_points', 'Points', e => e.total_points], ['selected_by_percent', 'Owned', e => e.selected_by_percent + '%']];
@@ -112,7 +132,7 @@
     const rows = all.filter(e => mode === 'rise' ? near(e) > 0 : near(e) < 0).sort((a, b) => Math.abs(near(b)) - Math.abs(near(a)) || b.now_cost - a.now_cost).slice(0, 30);
     const yours = all.filter(e => squad.includes(e.id) && (mode === 'rise' ? near(e) >= 50 : near(e) <= -50)).length;
     const bar = e => { const p = Math.min(100, Math.abs(near(e))); return `<a class="pr2" href="#/player/${e.id}">${who2(e)}<div class="trk"><i style="width:${p}%;background:var(--${mode === 'rise' ? 'accent' : 'down'})"></i></div><div style="text-align:right;font-size:14.5px;font-weight:700">${Math.round(p)}%</div></a>`; };
-    return top + `<div class="tile slim">${rows.map(bar).join('') || `<p class="lead" style="padding:10px 0">Nobody is close to a ${mode === 'rise' ? 'rise' : 'fall'}.</p>`}</div><p class="note">How far each player is towards a ${mode === 'rise' ? 'rise' : 'fall'}, as FPL reports it. 100% means a change is due.${yours ? ' Your players are in bold.' : ''}</p></div>`;
+    return top + `<div class="tile slim">${rows.map(bar).join('') || `<p class="lead" style="padding:10px 0">Nobody is close to a ${mode === 'rise' ? 'rise' : 'fall'}.</p>`}</div><p class="note">Estimates, from FPL’s own figures.</p></div>`;
   };
 
   // ---- Team news -------------------------------------------------------------
@@ -126,7 +146,7 @@
     const edge = pool.filter(e => (e.yellow_cards === 4 && gw < 19) || (e.yellow_cards === 9 && gw < 32) || e.yellow_cards === 14).sort((a, b) => b.total_points - a.total_points);
     return head('Team news', { back }) + `<div class="pad">${seg('news', scope, [['mine', 'My squad'], ['all', 'Everyone']])}`
       + `<div class="tile slim">${hurt.slice(0, n).map(e => row(e, flag(e), String(e.news || '').split(' - ')[0])).join('') || '<p class="lead" style="padding:10px 0">Everyone is fit, as far as FPL knows.</p>'}</div>${hurt.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}`
-      + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, e.yellow_cards, '')).join('')}</div>` : '') + `<p class="note">Fitness as FPL reports it.</p></div>`;
+      + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, e.yellow_cards, '')).join('')}</div>` : '') + `</div>`;
   };
   acts['news-more'] = () => { ui.newsN = (ui.newsN || 40) + 40; A.draw(); };
 
@@ -136,7 +156,7 @@
     let zones = [];
     try { zones = Intl.supportedValuesOf('timeZone'); } catch { /* an older phone: the device's own zone only */ }
     const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const people = A.everyone().map(id => { const p = id === S.entry ? S.me : S.people[id]; return `<label class="lr tall"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><span>${h(p ? p.player : '')}</span></label>`; }).join('');
+    const people = A.everyone().map(id => { const p = id === S.entry ? S.me : S.people[id]; return `<label class="lr tall"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><span>${h(p ? FPL.proper(p.player) : '')}</span></label>`; }).join('');
     return head('Settings', { back }) + `<div class="pad">`
       + `<div class="tile slim"><a class="lr tall" href="#/setup">${h(S.me ? S.me.team : 'Your team')}<span>ID ${S.entry}</span></a><a class="lr tall" href="#/setup/league">${h(S.league ? S.league.name : 'League')}<span>Change</span></a></div>`
       + `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Names on charts</div>${people}<a class="lr tall" href="#/setup/rivals">Who to track<span>${S.tracked.length} of 7</span></a>${S.league && S.tracked.length ? `<button class="lr tall" data-act="invite" style="width:100%">Invite your group<span>${ui.invited || 'Send link'}</span></button>` : ''}</div>`
@@ -144,7 +164,7 @@
       + `<div class="tile slim"><label class="lr tall">Time zone<select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`
       + (A.native && A.native.inApp ? `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Deadline reminders</div>${[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="pick${(S.remind || {})[k] ? ' on' : ''}" data-act="remind" data-k="${k}"><span>${word}</span><i class="box"></i></button>`).join('')}${A.native.allowed === false && ((S.remind || {}).day || (S.remind || {}).hours) ? '<button class="lr tall" data-act="notify-settings" style="width:100%;color:var(--warn)">Notifications are off for Sidekick<span>Turn on</span></button>' : ''}</div>` : '')
       + `<div class="seg">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
-      + `<p class="note">Fantasy Sidekick is unofficial and has no connection to the Premier League or Fantasy Premier League. It reads only what FPL shows publicly, and can’t change your team.<br><a href="https://sidekick.teloone.au/help.html">Help</a> · <a href="https://sidekick.teloone.au/privacy.html">Privacy</a>${A.native && A.native.version ? `<br>Version ${h(A.native.version)}` : ''}</p></div>`;
+      + `<p class="note">Unofficial. Not connected to the Premier League or FPL.<br><a href="https://sidekick.teloone.au/help.html">Help</a> · <a href="https://sidekick.teloone.au/privacy.html">Privacy</a>${A.native && A.native.version ? `<br>Version ${h(A.native.version)}` : ''}</p></div>`;
   };
   // ---- House rules -------------------------------------------------------------
   // A group's own penalties and bonuses: a ledger kept on this phone and sent
@@ -171,7 +191,7 @@
       + `<button class="btn" style="height:46px;margin:8px 0 6px" id="rule-add" data-act="rule-add"${Number(f.points) > 0 ? '' : ' disabled'}>Add</button></div>`;
     return head('House rules', { back: ['#/settings', 'Settings'] }) + `<div class="pad">${chart}`
       + `<div class="tile"><div class="ct">League table shows</div>${shows}<p class="take">${R.show === 'adjusted' ? 'Totals and places count these entries.' : R.show === 'both' ? 'FPL’s totals decide the places, with the adjusted total shown underneath.' : 'FPL’s totals only. The entries are kept but not counted.'}</p></div>`
-      + list + form + `<p class="note">Each entry counts once towards a season total. Gameweek scores stay as FPL has them. The ledger is kept on this phone, and Invite your group in Settings sends it with the link.</p></div>`;
+      + list + form + `<p class="note">Your invite link carries these to the group.</p></div>`;
   };
   typed['rule-who!'] = el => { ui.rule.who = Number(el.value); };
   typed['rule-points'] = el => { ui.rule.points = el.value.replace(/\D/g, '').slice(0, 3); if (el.value !== ui.rule.points) el.value = ui.rule.points; const b = document.getElementById('rule-add'); if (b) b.disabled = !(Number(ui.rule.points) > 0); };

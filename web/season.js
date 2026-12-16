@@ -30,8 +30,8 @@
     series.push({ name: 'You', values: pts, color: 'var(--m1)', bold: true, width: 3 });
     const beat = avg => weeks.filter((w, i) => avg[i] != null && w.points > avg[i]).length, counted = avg => avg.filter(v => v != null).length;
     const take = others.length > 1 && counted(groupAvg)
-      ? `Above the group’s average in ${beat(groupAvg)} of ${counted(groupAvg)} gameweeks, and above everyone’s in ${beat(gameAvg)}.`
-      : counted(gameAvg) ? `Above everyone’s average in ${beat(gameAvg)} of ${counted(gameAvg)} gameweeks.` : '';
+      ? `Beat the group in ${beat(groupAvg)} of ${counted(groupAvg)} weeks, everyone in ${beat(gameAvg)}.`
+      : counted(gameAvg) ? `Beat the average in ${beat(gameAvg)} of ${counted(gameAvg)} weeks.` : '';
     const points = `<div class="tile"><div class="ct">Points each gameweek<span>${num(last.total_points)} in all</span></div>${Charts.lines(series, { top: step * 3, bot: 0, ticks: [0, step, step * 2, step * 3], labels: gws, h: 160, gut: 62 })}${take ? `<p class="take">${take}</p>` : ''}</div>`;
 
     // ---- Overall rank, on a scale where each step is ten times the one before ----
@@ -74,7 +74,7 @@
           + `<div class="dv">${w ? `<i class="${m.gain > 0 ? 'p' : 'n'}" style="width:${w.toFixed(1)}%"></i>` : ''}</div><em>${!ok ? '–' : m.weeks ? signed(m.gain) : 'To come'}</em></div>`;
       };
       const n = ui.movesN || 8, bestMove = known.slice().sort((a, b) => b.gain - a.gain)[0];
-      const say = !list.length ? '' : `${list.length === 1 ? 'One move' : list.length + ' moves'}${cost ? `, with ${cost} points spent on extra ones` : ''}.${bestMove && bestMove.gain > 0 ? ` Best: ${name(bestMove.in)} for ${name(bestMove.out)}, ${signed(bestMove.gain)} over ${weeksWord(bestMove.weeks)}.` : ''}`;
+      const say = !list.length ? '' : bestMove && bestMove.gain > 0 ? `Best: ${name(bestMove.in)} for ${name(bestMove.out)}, ${signed(bestMove.gain)}.` : cost ? `${cost} points spent on extra moves.` : '';
       transfers = `<div class="tile"><div class="ct">Transfers${known.length ? `<span>${signed(sum)} against the players sold</span>` : ''}</div>`
         + (list.length ? list.slice(0, n).map(row).join('') + (list.length > n ? `<button class="btn quiet sm" data-act="moves-more">Show all ${list.length}</button>` : '') + `<p class="take">${say}</p>` : `<p class="lead" style="padding:0">No transfers made yet.</p>`) + `</div>`;
     }
@@ -104,7 +104,7 @@
 
     const grp = others.length > 1 ? FPL.places(others.filter(x => x.weeks.length).map(x => [x.id, x.weeks[x.weeks.length - 1].total_points]))[me] : null;
     const tiles = `<div class="three"><div class="st"><b>${num(last.total_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(last.overall_rank)}</b><span>Overall</span></div><div class="st"><b>${grp ? FPL.ordinal(grp) : last.points}</b><span>${grp ? 'In the group' : 'GW' + last.event}</span></div></div>`;
-    return top + `<div class="pad">${tiles}${points}${rank}${place}${transfers}${chips}<p class="note">A transfer is measured by what the player you bought scored while you kept him, against the player you sold over the same gameweeks.</p></div>`;
+    return top + `<div class="pad">${tiles}${points}${rank}${place}${transfers}${chips}</div>`;
   };
   acts['moves-more'] = () => { ui.movesN = 999; A.draw(); };
 })();

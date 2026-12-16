@@ -3,7 +3,7 @@
 // calls it, and calls it again when fresher data lands.
 (function () {
   'use strict';
-  const A = App, { S, ui, get, core, h, head, num, who, colour, parts, arrow, flag, screens, acts } = A;
+  const A = App, { S, ui, get, core, h, head, num, who, colour, parts, arrow, flag, screens, acts, typed } = A;
   const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
   const STATE = { locked: 'Locked', live: 'Live', provisional: 'Bonus pending' };
   const early = title => head(title) + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">The season hasn’t started. This fills in after the first deadline.</p></div></div>`;
@@ -88,13 +88,13 @@
     if (mode === 'pts') {
       tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
       field = pitch(c, me.m.lineup, scored(g.players));
-      foot = [me.m.hits ? `${me.m.hits} points taken off for extra transfers.` : '', me.m.chip ? `${CHIP[me.m.chip] || me.m.chip} played.` : '', me.m.lineup.some(r => r.in) ? 'Faded shirts did not play; the bench came on for them.' : ''].filter(Boolean).join(' ');
+      foot = me.m.hits ? `−${me.m.hits} for extra transfers` : '';
     } else {
       const raw = me.picks.picks.slice().sort((a, b) => a.position - b.position).map(p => ({ id: p.element, type: p.element_type || c.typeOf[p.element], role: p.is_captain ? 'C' : p.is_vice_captain ? 'V' : '', bench: p.position > 11 }));
       const free = FPL.freeTransfers(hist);
       tiles = `<div class="st s"><b>£${((eh.value - eh.bank) / 10).toFixed(1)}m</b><span>Value</span></div><div class="st s"><b>£${(eh.bank / 10).toFixed(1)}m</b><span>Bank</span></div><div class="st s"><b>${free == null ? '–' : free}</b><span>Transfers</span></div>`;
       field = pitch(c, raw, e => `<div class="pr">${FPL.money(e.now_cost)}${flag(e) ? ` <b>${flag(e)}</b>` : ''}</div>${s.next ? A.next(c, e.team, s.next.id) : ''}`);
-      foot = `Your squad as it stood at the Gameweek ${gw} deadline. FPL keeps later transfers hidden until the next deadline.`;
+      foot = `Squad as of the Gameweek ${gw} deadline`;
     }
     const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
     return head('Team', { over: S.me ? S.me.team : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}<div class="three">${tiles}</div></div>${field}<div class="chips">${chips}</div>${foot ? `<p class="note" style="margin-top:10px">${foot}</p>` : ''}`;
@@ -113,7 +113,7 @@
     const games = c.f.filter(f => f.event === gw).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time));
     const strip = `<div class="ms">${games.map(f => {
       const over = f.finished_provisional || f.finished, at = f.kickoff_time ? parts(f.kickoff_time) : null;
-      return `<div class="m">${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}<small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></div>`;
+      return `<a class="m" href="#/match/${f.id}">${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}<small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
     }).join('')}</div>`;
 
     const hero = me ? `<div class="tile"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
@@ -130,7 +130,49 @@
     const armband = have.length > 1 && caps.some(x => x.value > 0) ? `<div class="tile"><div class="ct">Captains</div>${Charts.bars(caps, { room: 96 })}</div>` : '';
     const guess = !g.over && have.some(r => r.m.lineup.some(l => (g.players[l.id] || {}).provisional));
     return head('Live', { over: 'Gameweek ' + gw, tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
-      + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div>${armband}${guess ? '<p class="note">Bonus points are counted as they stand. FPL confirms them after the day’s last match.</p>' : ''}</div>`;
+      + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div>${armband}${guess ? '<p class="note">Bonus points are provisional.</p>' : ''}</div>`;
+  };
+
+  // ---- A match -------------------------------------------------------------------
+  // #/match/<fixture>: one game as FPL scored it. Who in the group has whom, each
+  // side's points player by player, the bonus race, and what happened.
+  const EVENT = [['goals_scored', 'Goals'], ['assists', 'Assists'], ['own_goals', 'Own goals'], ['penalties_saved', 'Penalties saved'], ['penalties_missed', 'Penalties missed'], ['red_cards', 'Red cards'], ['yellow_cards', 'Yellow cards'], ['saves', 'Saves']];
+  screens.match = async ([raw]) => {
+    const c = await core(), s = c.season, f = c.f.find(x => x.id === Number(raw));
+    if (!f || !f.event || !s.current) throw { code: 'notfound' };
+    const gw = f.event, home = c.teams[f.team_h], away = c.teams[f.team_a], over = f.finished_provisional || f.finished;
+    const at = f.kickoff_time ? parts(f.kickoff_time) : null, name = id => (c.el[id] || { web_name: 'Player ' + id }).web_name;
+    const title = `${home.short_name} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${away.short_name}`;
+    const top = head(title, { back: [gw === s.current.id ? '#/live' : '#/fixtures/' + gw, 'Back'], tag: over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? `${at.weekday} ${at.time}` : 'To be set', live: f.started && !over });
+
+    // Who has whom. Squads are FPL's to show only once a gameweek's deadline has gone.
+    const owners = {};
+    const known = Math.min(gw, s.current.id);   // a gameweek still to come: the squads as they last stood
+    {
+      const g = await A.gameweek(known, A.everyone());
+      for (const r of g.rows) if (!r.missing) for (const p of r.picks.picks) if (c.el[p.element] && (c.el[p.element].team === f.team_h || c.el[p.element].team === f.team_a)) (owners[p.element] ||= []).push({ id: r.id, cap: p.multiplier > 1, bench: p.multiplier === 0 });
+    }
+    const said = list => list.slice().sort((a, b) => (b.id === S.entry) - (a.id === S.entry) || a.bench - b.bench).map(o => h(who(o.id)) + (o.cap ? ' (C)' : o.bench ? ' (bench)' : '')).join(', ');
+    const m = f.started ? FPL.match(c.b, f, await get(`event/${gw}/live/`, gw < s.current.id || !c.playing ? 3600 : 60)) : { players: [], events: {}, provisional: false };
+    const pts = FPL.byId(m.players);
+
+    const held = Object.keys(owners).map(Number).sort((a, b) => ((pts[b] || {}).points ?? -99) - ((pts[a] || {}).points ?? -99) || owners[b].length - owners[a].length);
+    const group = `<div class="tile"><div class="ct">Your group${f.started ? '<span>FPL points</span>' : known < gw ? `<span>Gameweek ${known} squads</span>` : ''}</div>${held.length
+      ? held.map(id => `<a class="mv chip" href="#/player/${id}"><div><b>${h(name(id))}</b><small>${said(owners[id])}</small></div><em>${f.started ? (pts[id] ? pts[id].points : 0) : ''}</em></a>`).join('')
+      : '<p class="lead" style="padding:0">Nobody has a player in this match.</p>'}</div>`;
+    if (!f.started) return top + `<div class="pad">${group}</div>`;
+
+    // Each side, everyone who played: yours in your colour, the group's in grey, the rest faint.
+    const tone = id => (owners[id] || []).some(o => o.id === S.entry) ? 'var(--m1)' : owners[id] ? 'var(--muted)' : 'var(--faint)';
+    const most = Math.max(...m.players.map(p => p.points), 1);   // both sides on one scale
+    const side = t => { const rows = m.players.filter(p => p.team === t.id && p.minutes > 0); return rows.length ? `<div class="tile"><div class="ct">${h(t.name)}<span>FPL points</span></div>${Charts.bars(rows.map(p => ({ name: name(p.id), value: Math.max(p.points, 0), tip: p.points, color: tone(p.id), fade: !owners[p.id], bold: !!owners[p.id] })), { x0: 104, rh: 24, max: most })}</div>` : ''; };
+    const key = held.length ? `<p class="key" style="margin:-2px 10px 12px"><i style="background:var(--m1)"></i>Yours<i style="background:var(--muted)"></i>In the group<i style="background:var(--faint);opacity:.45"></i>Nobody’s</p>` : '';
+
+    const race = m.players.filter(p => p.bps > 0).sort((a, b) => b.bps - a.bps).slice(0, 6);
+    const bonus = race.length ? `<div class="tile"><div class="ct">Bonus race<span>${m.provisional ? 'as it stands' : 'bonus points system'}</span></div>${Charts.bars(race.map(p => ({ name: name(p.id), value: p.bps, tip: p.bonus ? `${p.bps} · +${p.bonus}` : p.bps, color: tone(p.id), fade: !owners[p.id], bold: !!owners[p.id] })), { x0: 104, rh: 24, room: 70 })}</div>` : '';
+
+    const what = EVENT.map(([k, word]) => { const list = m.events[k] || []; return list.length ? `<div class="ev">${word}<span>${list.map(r => h(name(r.id)) + (r.value > 1 ? ' ' + r.value : '')).join(', ')}</span></div>` : ''; }).join('');
+    return top + `<div class="pad">${group}${side(home)}${side(away)}${key}${bonus}${what ? `<div class="tile"><div class="ct">In the match</div>${what}</div>` : ''}${!m.players.length ? lost('unavailable') : ''}</div>`;
   };
 
   // ---- League ----------------------------------------------------------------
@@ -149,7 +191,7 @@
     if (scope === 'all') {
       const pages = ui.pages || 1, got = [];
       for (let p = 1; p <= pages; p++) got.push(await get(`leagues-classic/${S.league.id}/standings/${p > 1 ? '?page_standings=' + p : ''}`));
-      rows = got.flatMap(x => x.standings.results).map(r => ({ id: r.entry, rank: r.rank, was: r.last_rank, name: ids.includes(r.entry) ? who(r.entry) : r.player_name, team: r.entry_name, gw: r.event_total, total: r.total }));
+      rows = got.flatMap(x => x.standings.results).map(r => ({ id: r.entry, rank: r.rank, was: r.last_rank, name: ids.includes(r.entry) ? who(r.entry) : FPL.proper(r.player_name), team: r.entry_name, gw: r.event_total, total: r.total }));
       if (got[got.length - 1].standings.has_next) more = `<button class="btn quiet" data-act="more-league">Show more</button>`;
     } else {
       // Places are counted among the people you track: nobody else in the league comes into it.
@@ -163,8 +205,8 @@
     const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${rows.map(r => r.lost
       ? `<div class="tr" style="${cols}"><div class="rk">–</div><div><div class="n">${h(r.name)}</div><div class="s">Data missing</div></div></div>`
       : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
-    const wait = c.playing ? '<p class="note">FPL updates league tables as matches finish. Live has the scores as they stand.</p>' : '';
-    const house = ruled ? `<p class="note">${show === 'both' ? 'The small figures are totals with your <a href="#/rules">house rules</a> counted.' : 'Totals count your <a href="#/rules">house rules</a>. The small figures are what they added or took off.'}</p>` : '';
+    const wait = c.playing ? '<p class="note">FPL updates this table as matches finish.</p>' : '';
+    const house = ruled ? `<p class="note">${show === 'both' ? 'Small figures count your <a href="#/rules">house rules</a>.' : 'Totals count your <a href="#/rules">house rules</a>.'}</p>` : '';
     return top + `<div class="pad">${seg}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${house}${wait}</div>`;
   };
   acts['more-league'] = () => { ui.pages = (ui.pages || 1) + 1; A.draw(); };
@@ -196,7 +238,7 @@
     const id = Number(raw), c = await core(), s = c.season;
     const [entry, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`)]);
     const weeks = hist.current || [], last = weeks[weeks.length - 1];
-    const name = A.everyone().includes(id) ? who(id) : `${entry.player_first_name} ${entry.player_last_name}`;
+    const name = A.everyone().includes(id) ? who(id) : FPL.proper(`${entry.player_first_name} ${entry.player_last_name}`);
     let body = `<div class="three"><div class="st"><b>${num(entry.summary_overall_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(entry.summary_overall_rank)}</b><span>Overall</span></div><div class="st"><b>${last ? last.points : '–'}</b><span>${last ? 'GW' + last.event : 'Gameweek'}</span></div></div></div>`;
     if (s.current) {
       const g = await A.gameweek(s.current.id, [id]), r = g.rows[0];
@@ -232,7 +274,7 @@
       const own = all.filter(l => l.league_type === 'x'), rest = all.filter(l => l.league_type !== 'x');
       const list = st.wide || !own.length ? own.concat(rest) : own;
       return head('Pick your league', { back: S.entry ? ['#/settings', 'Settings'] : ['#/setup', 'Back'], side: steps(2) })
-        + `<div class="pad"><a class="tile found" href="#/setup"><span><b>${h(e.name)}</b><small>${h(e.player_first_name)} ${h(e.player_last_name)}</small></span><em>Not you?</em></a>`
+        + `<div class="pad"><a class="tile found" href="#/setup"><span><b>${h(e.name)}</b><small>${h(FPL.proper(`${e.player_first_name} ${e.player_last_name}`))}</small></span><em>Not you?</em></a>`
         + (list.length ? `<div class="tile slim">${list.map(l => `<button class="pick" data-act="setup-league" data-id="${l.id}" data-name="${h(l.name)}" data-n="${l.rank_count || 0}"><span>${h(l.name)}<small>${num(l.rank_count)} managers</small></span><i class="go"></i></button>`).join('')}</div>` : '<p class="lead">This team isn’t in a league yet.</p>')
         + (list.length < all.length ? '<button class="btn quiet" data-act="setup-wide">Show public leagues</button>' : '') + `</div>`;
     }
@@ -243,33 +285,81 @@
       const rows = st.members.filter(r => r.entry !== st.entry);
       // Seven or fewer others: that is the whole group, so it comes ticked.
       if (st.fresh !== st.league.id) { st.fresh = st.league.id; if (!st.picked.length && rows.length <= 7 && !got[got.length - 1].standings.has_next) st.picked = rows.map(r => r.entry); }
-      return head('Pick your rivals', { back: ['#/setup/league', 'League'], side: steps(3) }) + `<div class="pad"><p class="lead">Up to seven.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}</div><div class="dock"><button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
+      return head('Pick your rivals', { back: ['#/setup/league', 'League'], side: steps(3) }) + `<div class="pad"><p class="lead">Up to seven.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(FPL.proper(r.player_name))}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}</div><div class="dock"><button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
     }
-    // Where the team ID is: one picture of the address, and the way there in three short steps.
+    // A league link was given: its members, to say which one you are.
+    if (step === 'who' && st.who) {
+      const pages = st.pages || 1, got = [];
+      for (let p = 1; p <= pages; p++) got.push(await get(`leagues-classic/${st.who}/standings/${p > 1 ? '?page_standings=' + p : ''}`));
+      st.whoName = got[0].league.name;
+      return head('Which one is you?', { back: ['#/setup', 'Back'], side: steps(2) }) + `<div class="pad"><p class="lead">${h(st.whoName)}</p><div class="tile slim">${got.flatMap(x => x.standings.results).map(r => `<button class="pick" data-act="setup-me" data-id="${r.entry}"><span>${h(FPL.proper(r.player_name))}<small>${h(r.entry_name)}</small></span><i class="go"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}</div>`;
+    }
+    // Where the link is: the address it comes from, and the way there in three short steps.
+    // The Android app is listed in the phone's share sheet, so there the page is simply shared to it.
     if (step === 'find') {
-      return head('Your team ID', { back: ['#/setup', 'Back'] }) + `<div class="pad"><div class="tile addr"><div class="bar"><span>fantasy.premierleague.com/entry/</span><b>1234567</b><span>/event/16</span></div><small>The number after entry/</small></div>`
-        + `<div class="tile slim">${['Sign in on the FPL website', 'Open Points', 'Copy the number from the address'].map((t, i) => `<div class="lr tall"><i class="n">${i + 1}</i>${t}</div>`).join('')}</div>`
+      const share = A.native.inApp && /Android/.test(navigator.userAgent);
+      return head('Your FPL link', { back: ['#/setup', 'Back'] }) + `<div class="pad"><div class="tile addr"><div class="bar"><span>fantasy.premierleague.com/entry/</span><b>1234567</b><span>/event/16</span></div><small>Your Points page</small></div>`
+        + `<div class="tile slim">${['Sign in on the FPL website', 'Open Points', share ? 'Share the page to Sidekick' : 'Copy the address and come back'].map((t, i) => `<div class="lr tall"><i class="n">${i + 1}</i>${t}</div>`).join('')}</div>`
         + `<a class="btn" href="https://fantasy.premierleague.com/" rel="noopener">Open the FPL website</a></div>`;
     }
-    const link = st.mode === 'link';
-    return `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1><p>${link ? 'Paste the link your group sent you.' : 'Start with your FPL team ID.'}</p>`
-      + `<div class="field"><input id="entry" ${link ? 'inputmode="url"' : 'inputmode="numeric"'} autocomplete="off" autocapitalize="off" placeholder="${link ? 'Invite link' : 'Team ID'}" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}`
-      + `<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button>`
-      + (link ? '<span class="alt">&nbsp;</span>' : `<a class="alt" href="#/setup/find">Where’s my team ID?</a>`)
-      + `<div class="foot"><button data-act="setup-mode" data-v="${link ? 'id' : 'link'}">${link ? 'Use my team ID instead' : 'I have an invite link'}</button></div></div>`;
+    // The first screen: one line, one box, one button. The box takes anything that says who you are:
+    // a link to your team or your league, an invite from your group, or the team ID itself.
+    // While the box is empty the button pastes; once there is something in it, it carries on.
+    const paste = canPaste() && !st.typed;
+    return `<div class="start">${S.entry ? `<a class="lg" href="#/settings" data-act="back">‹ Settings</a>` : ''}${MARK}<h1>Fantasy Sidekick</h1><p>Paste your FPL link or a group invite.</p>`
+      + `<div class="field"><input id="entry" data-input="setup-entry" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="FPL link or team ID" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}`
+      + `<button class="btn" id="setup-go" data-act="setup-find">${st.busy ? 'Looking' : paste ? 'Paste link' : 'Continue'}</button>`
+      + `<a class="alt" href="#/setup/find">Where’s my link?</a><div class="foot"></div></div>`;
+  };
+  // Whether a tap can read the clipboard: through the phone app, or a browser that allows it.
+  const canPaste = () => A.native.inApp || !!(navigator.clipboard && navigator.clipboard.readText);
+  typed['setup-entry'] = el => {
+    const st = setup(), was = !!st.typed;
+    st.typed = el.value;
+    const go = document.getElementById('setup-go');
+    if (go && was !== !!st.typed && !st.busy) go.textContent = canPaste() && !st.typed ? 'Paste link' : 'Continue';
   };
   acts['setup-wide'] = () => { setup().wide = true; A.draw(); };
-  acts['setup-mode'] = el => { const st = setup(); st.mode = el.dataset.v; st.typed = ''; st.err = ''; A.draw(); };
+  // What was typed, pasted or shared, read as whichever it is. quiet: it was only found on the
+  // clipboard, so text that isn't one of ours is passed over without a word.
+  async function take(text, quiet) {
+    const st = setup();
+    const asked = FPL.inviteFrom(text);
+    if (asked) { st.typed = ''; location.hash = FPL.invite(asked.league, asked.ids, asked.rules); return; }
+    const id = FPL.entryId(text), league = id ? null : FPL.leagueId(text);
+    if (league) { st.typed = ''; st.err = ''; st.who = league; st.pages = 1; location.hash = '#/setup/who'; return; }
+    if (!id) { if (!quiet) { st.err = String(text || '').trim() ? 'That isn’t an FPL link or a team ID.' : 'Copy your FPL link first.'; A.draw(); } return; }
+    st.typed = String(text).trim().slice(0, 200); st.err = ''; st.busy = true;
+    if (location.hash.replace(/^#\/?/, '') !== 'setup') location.hash = '#/setup'; else A.draw();
+    try { await A.pull(`entry/${id}/`); st.entry = id; st.busy = false; if (id !== S.entry && !st.invited) { st.league = null; st.picked = []; } location.hash = st.invited ? '#/setup/rivals' : '#/setup/league'; }
+    catch (e) { st.busy = false; st.err = e.code === 'notfound' ? 'FPL has no team with that ID.' : A.missing(e.code); A.draw(); }
+  }
   acts['setup-find'] = async () => {
     const st = setup(), box = document.getElementById('entry');
     st.typed = box ? box.value : '';
-    const asked = FPL.inviteFrom(st.typed);
-    if (asked) { location.hash = FPL.invite(asked.league, asked.ids); return; }
-    const id = FPL.entryId(st.typed);
-    if (!id) { st.err = st.mode === 'link' ? 'That isn’t an invite link.' : 'That isn’t a team ID.'; return A.draw(); }
-    st.err = ''; st.busy = true; A.draw();
-    try { await A.pull(`entry/${id}/`); st.entry = id; st.busy = false; if (id !== S.entry && !st.invited) { st.league = null; st.picked = []; } location.hash = st.invited ? '#/setup/rivals' : '#/setup/league'; }
-    catch (e) { st.busy = false; st.err = e.code === 'notfound' ? 'FPL has no team with that ID.' : A.missing(e.code); A.draw(); }
+    if (st.typed.trim()) return take(st.typed);
+    if (!canPaste()) { if (box) box.focus(); return; }
+    // The phone app reads its clipboard and answers through A.given; a browser asks the person itself.
+    if (A.native.inApp) return A.native.tell({ type: 'clip' });
+    try { take(await navigator.clipboard.readText()); } catch { if (box) box.focus(); }
+  };
+  // From the phone app. shared: a page sent to Sidekick from the share sheet. clip: the clipboard,
+  // after a tap on Paste, or (quiet) looked at when set-up's first screen comes to the front.
+  A.given = (text, how) => {
+    text = String(text || '').slice(0, 600);
+    const first = !S.entry && location.hash.replace(/^#\/?/, '').replace(/^setup$/, '') === '';
+    if (how.type === 'clip' && how.quiet) { const st = setup(); if (first && !st.busy && !st.typed && text !== st.seen && FPL.isLink(text)) { st.seen = text; take(text, true); } return; }
+    if (how.type === 'clip') return take(text);
+    // Shared in: an invite always opens. A team or league link sets a new phone up; on one already set up it waits in the box.
+    if (FPL.inviteFrom(text) || !S.entry) return FPL.isLink(text) ? take(text) : undefined;
+    if (FPL.isLink(text)) { ui.setup = null; setup().typed = text.trim().slice(0, 200); location.hash = '#/setup'; A.draw(); }
+  };
+  // On set-up's first screen, a link already on the clipboard is picked up without a tap (the app decides whether it may look).
+  A.wantsClip = () => !S.entry && location.hash.replace(/^#\/?/, '').replace(/^setup$/, '') === '' && !setup().typed;
+  acts['setup-me'] = el => {
+    const st = setup(), id = Number(el.dataset.id);
+    st.entry = id; st.league = { id: st.who, name: st.whoName || 'Your league' }; st.picked = []; st.pages = 1;
+    location.hash = '#/setup/rivals';
   };
   acts['setup-league'] = el => {
     const st = setup(), id = Number(el.dataset.id);
@@ -287,8 +377,8 @@
   acts['setup-more'] = () => { setup().pages = (setup().pages || 1) + 1; A.draw(); };
   acts['setup-done'] = async () => {
     const st = setup(), e = await get(`entry/${st.entry}/`);
-    S.entry = st.entry; S.me = { player: `${e.player_first_name} ${e.player_last_name}`, team: e.name }; S.league = st.league; S.tracked = st.picked.filter(id => id !== st.entry);
-    for (const r of st.members || []) if (S.tracked.includes(r.entry)) S.people[r.entry] = { player: r.player_name, team: r.entry_name };
+    S.entry = st.entry; S.me = { player: FPL.proper(`${e.player_first_name} ${e.player_last_name}`), team: e.name }; S.league = st.league; S.tracked = st.picked.filter(id => id !== st.entry);
+    for (const r of st.members || []) if (S.tracked.includes(r.entry)) S.people[r.entry] = { player: FPL.proper(r.player_name), team: r.entry_name };
     A.save(); ui.setup = null; ui.pages = 1;
     location.hash = '#/home';
   };
@@ -299,7 +389,7 @@
   screens.join = async ([league, list, packed]) => {
     const asked = FPL.inviteFrom(`#/join/${league}/${list}${packed ? '/' + packed : ''}`);
     if (!asked) { location.replace(S.entry ? '#/home' : '#/setup'); return ''; }
-    const found = (await Promise.all(asked.ids.map(id => get(`entry/${id}/`).then(e => ({ id, player: `${e.player_first_name} ${e.player_last_name}`, team: e.name, league: ((e.leagues || {}).classic || []).find(l => l.id === asked.league) }), () => null)))).filter(Boolean);
+    const found = (await Promise.all(asked.ids.map(id => get(`entry/${id}/`).then(e => ({ id, player: FPL.proper(`${e.player_first_name} ${e.player_last_name}`), team: e.name, league: ((e.leagues || {}).classic || []).find(l => l.id === asked.league) }), () => null)))).filter(Boolean);
     if (!found.length) throw { code: 'unavailable' };
     const name = (found.find(m => m.league) || { league: { name: 'Your league' } }).league.name;
     ui.join = { league: { id: asked.league, name }, people: found, rules: asked.rules || null };

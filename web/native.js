@@ -1,7 +1,8 @@
 // Sidekick inside its phone app. The Android and iPhone apps are thin shells
 // around this page; here the page tells the shell what it needs done natively:
 // the bar colours, Back, the home screen widgets, the deadline reminders and
-// the share sheet for an invite.
+// the share sheet for an invite. The shell also hands the page a link: one shared
+// to the app from another app, or one found on the clipboard during set-up.
 // In a browser there is no shell and none of this runs.
 (function () {
   'use strict';
@@ -17,6 +18,10 @@
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'info') { N.version = m.version || ''; N.allowed = m.notifications; bars(m); }
     if (m.type === 'bars') bars(m);
+    // A link for set-up: shared to the app, pasted on a tap, or noticed on the clipboard (screens.js decides what it is).
+    if ((m.type === 'shared' || m.type === 'clip') && A.given) A.given(m.text, m);
+    // The app has come to the front: on set-up's first screen, a link copied a moment ago is picked up.
+    if ((m.type === 'front' || m.type === 'info') && A.wantsClip && A.wantsClip()) tell({ type: 'clip', quiet: true });
     if (m.type === 'notifications') { const was = N.allowed; N.allowed = m.allowed; if (was !== m.allowed && location.hash.startsWith('#/settings')) A.draw(); remind(); }
   };
   tell({ type: 'hello' });

@@ -9,6 +9,19 @@
   const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${o.s || 11}" font-weight="${o.w || 600}" fill="${o.f || 'var(--muted)'}" text-anchor="${o.a || 'start'}">${esc(s)}</text>`;
   const topRound = (x, y, w, h, r = 4) => { r = Math.min(r, w / 2, Math.max(h, 0)); return `M${x} ${y + h}V${y + r}a${r} ${r} 0 0 1 ${r}-${r}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}V${y + h}z`; };
   const endRound = (x, y, w, h, r = 4) => w < r ? `M${x} ${y}h${Math.max(w, 1)}v${h}H${x}z` : `M${x} ${y}h${w - r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1-${r} ${r}H${x}z`;
+  // Roughly how wide a name is drawn, in the chart's own units (capitals and m/w are wide, i/l/t narrow).
+  const wide = (text, size = 13.5, bold) => [...String(text)].reduce((a, ch) => a + (/[MW@]/.test(ch) ? .9 : /[mw]/.test(ch) ? .82 : /[A-ZÀ-Þ]/.test(ch) ? .68 : /[iljI.,'’:;|!]/.test(ch) ? .27 : /[ftr()\- ]/.test(ch) ? .36 : .56), 0) * size * (bold ? 1.05 : 1);
+  // The names' column: wide enough for the longest name, at most 124 across; a longer name is cut with "…".
+  // Answers where the marks start, and adds .shown (the name as it fits) to each row.
+  function names(rows, least, o = {}) {
+    const most = o.most || 124, need = Math.max(...rows.map(r => wide(r.name, 13.5, r.bold)), 0) + 9, x0 = Math.min(most, Math.max(o.x0 || least, Math.ceil(need)));
+    for (const r of rows) {
+      let t = String(r.name);
+      while (t.length > 2 && wide(t + '…', 13.5, r.bold) > x0 - 6 && wide(r.name, 13.5, r.bold) > x0 - 6) t = t.slice(0, -1);
+      r.shown = t === String(r.name) ? t : t.trimEnd() + '…';
+    }
+    return x0;
+  }
   const svg = (h, body) => `<div class="chart"><svg viewBox="0 0 ${W} ${h}" role="img">${body}</svg></div>`;
   // Axis ticks under a run of gameweeks: the first, every fifth, and the last.
   const gwTicks = labels => { const n = labels.length; return labels.map((l, i) => (i === 0 || i === n - 1 || (l % 5 === 0 && n - 1 - i > 1 && i > 1)) ? i : -1).filter(i => i >= 0); };
@@ -16,7 +29,7 @@
 
   // Upright bars, one per gameweek. o: { labels, color, hi (index drawn solid), label (show the value on it), ref: [name, value], h }
   function columns(vals, o = {}) {
-    const H = o.h || 124, gl = 24, pr = o.ref ? 46 : 0, pw = W - pr, n = Math.max(vals.length, 1), band = (pw - gl) / Math.max(n, 8), bw = Math.min(11, band - 3);
+    const H = o.h || 124, top = nice(Math.max(...vals, o.ref ? o.ref[1] : 0, 1)).pop(), gl = 12 + String(top).length * 6.5, pr = o.ref ? 46 : 0, pw = W - pr, n = Math.max(vals.length, 1), band = (pw - gl) / Math.max(n, 8), bw = Math.min(11, band - 3);
     const ticks = nice(Math.max(...vals, o.ref ? o.ref[1] : 0, 1)), max = ticks[ticks.length - 1], y0 = H - 20, sy = v => y0 - v / max * (y0 - 12);
     const labels = o.labels || vals.map((_, i) => i + 1);
     let s = ticks.map(v => `<line x1="${gl}" x2="${pw}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--grid)"/>` + T(gl - 7, sy(v) + 4, v, { a: 'end' })).join('');
@@ -52,13 +65,13 @@
 
   // Sideways bars, one row each. rows: [{ name, value, color, bold, label (text instead of a bar), cut (red part at the end), tail }]
   function bars(rows, o = {}) {
-    const x0 = o.x0 || 62, rh = o.rh || 26, max = Math.max(...rows.map(r => r.value || 0), 1), sc = (W - x0 - (o.room || 34)) / max;
+    const x0 = names(rows, 62, o), rh = o.rh || 26, max = o.max || Math.max(...rows.map(r => r.value || 0), 1), sc = (W - x0 - (o.room || 34)) / max;
     return svg(rows.length * rh, rows.map((r, i) => {
       const y = i * rh + rh / 2, w = r.value * sc;
-      let s = T(0, y + 4.5, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' });
+      let s = T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' });
       if (r.label) return s + `<rect x="${x0}" y="${y - 6}" width="3" height="12" rx="1.5" fill="${r.color}"/>` + T(x0 + 10, y + 4.5, r.label, { s: 13, w: 650 });
       if (r.cut) { const cw = r.cut * sc; s += `<path d="M${x0} ${y - 6}h${Math.max(w - cw - 2, 1)}v12H${x0}z" fill="${r.color}"/><path d="${endRound(x0 + w - cw, y - 6, cw, 12)}" fill="var(--down)"/>`; }
-      else s += `<path d="${endRound(x0, y - 6, w, 12)}" fill="${r.color}"/>`;
+      else s += `<path d="${endRound(x0, y - 6, w, 12)}" fill="${r.color}"${r.fade ? ' opacity=".38"' : ''}/>`;
       s += T(x0 + w + 7, y + 4.5, r.tip != null ? r.tip : r.value, { s: 13, w: 700, f: 'var(--ink)' });
       if (r.tail) s += T(x0 + w + 7 + String(r.tip != null ? r.tip : r.value).length * 8 + 6, y + 4.5, r.tail, { s: 12, w: 650, f: 'var(--down)' });
       return s;
@@ -66,24 +79,24 @@
   }
 
   // League position by gameweek: one row per manager, one cell per week, the place written in it.
-  function heat(names, grid, labels) {
-    const x0 = 62, n = Math.max(...grid.map(r => r.length), 1), cw = (W - x0) / Math.max(n, 10), rh = 21, shades = 6;
+  function heat(names_, grid, labels) {
+    const x0 = names(names_, 62, { most: 96 }), n = Math.max(...grid.map(r => r.length), 1), cw = (W - x0) / Math.max(n, 10), rh = 21, shades = 6;
     const tone = (p, of) => Math.min(shades, Math.max(1, Math.round(1 + (p - 1) * (shades - 1) / Math.max(of - 1, 1))));
-    let s = names.map((nm, r) => T(0, r * rh + 14, nm.name, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((p, i) => p == null ? '' : `<rect x="${x0 + i * cw}" y="${r * rh}" width="${cw - 2}" height="${rh - 2}" rx="4" fill="var(--q${tone(p, names.length)})"/>` + T(x0 + i * cw + (cw - 2) / 2, r * rh + 13.5, p, { a: 'middle', s: cw < 15 ? 9 : 10.5, w: 700, f: `var(--q${tone(p, names.length)}t)` })).join('')).join('');
-    s += gwTicks(labels).map(i => T(x0 + (i + .5) * cw - 1, names.length * rh + 12, labels[i], { a: 'middle' })).join('');
-    return svg(names.length * rh + 16, s);
+    let s = names_.map((nm, r) => T(0, r * rh + 14, nm.shown, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((p, i) => p == null ? '' : `<rect x="${x0 + i * cw}" y="${r * rh}" width="${cw - 2}" height="${rh - 2}" rx="4" fill="var(--q${tone(p, names_.length)})"/>` + T(x0 + i * cw + (cw - 2) / 2, r * rh + 13.5, p, { a: 'middle', s: cw < 15 ? 9 : 10.5, w: 700, f: `var(--q${tone(p, names_.length)}t)` })).join('')).join('');
+    s += gwTicks(labels).map(i => T(x0 + (i + .5) * cw - 1, names_.length * rh + 12, labels[i], { a: 'middle' })).join('');
+    return svg(names_.length * rh + 16, s);
   }
 
   // A likely range each: a soft bar from low to high, a dot at the middle, the middle's value at the end.
   // rows: [{ name, lo, hi, mid, color, bold, dot (a second, hollow mark: what really happened) }]
   function ranges(rows, o = {}) {
-    const x0 = o.x0 || 62, x1 = W - 34, rh = 28, lo = Math.min(...rows.map(r => Math.min(r.lo, r.dot ?? r.lo))), hi = Math.max(...rows.map(r => Math.max(r.hi, r.dot ?? r.hi)));
+    const x0 = names(rows, 62, o), x1 = W - 34, rh = 28, lo = Math.min(...rows.map(r => Math.min(r.lo, r.dot ?? r.lo))), hi = Math.max(...rows.map(r => Math.max(r.hi, r.dot ?? r.hi)));
     const step = [5, 10, 20, 25, 50].find(st => (hi - lo) / st <= 5) || 100, a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, sx = v => x0 + (v - a) / Math.max(b - a, 1) * (x1 - x0), H = rows.length * rh;
     let s = '';
     for (let v = a; v <= b; v += step) s += `<line x1="${sx(v)}" x2="${sx(v)}" y1="0" y2="${H}" stroke="var(--grid)"/>` + T(sx(v), H + 14, v, { a: 'middle' });
     s += rows.map((r, i) => {
       const y = i * rh + rh / 2;
-      return T(0, y + 4.5, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
+      return T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
         + `<rect x="${sx(r.lo)}" y="${y - 3}" width="${Math.max(sx(r.hi) - sx(r.lo), 2)}" height="6" rx="3" fill="${r.color}" opacity=".38"/>`
         + `<circle cx="${sx(r.mid)}" cy="${y}" r="5.5" fill="${r.color}" stroke="var(--card)" stroke-width="2"/>`
         + (r.dot != null ? `<circle cx="${sx(r.dot)}" cy="${y}" r="4.5" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>` : '')
@@ -94,38 +107,38 @@
 
   // Bars either side of a middle line. rows: [{ name, value (above or below nothing), color, bold }]
   function diverge(rows, o = {}) {
-    const x0 = o.x0 || 92, room = 44, rh = 26, neg = Math.max(0, ...rows.map(r => -r.value)), pos = Math.max(0, ...rows.map(r => r.value));
+    const x0 = names(rows, 92, o), room = 44, rh = 26, neg = Math.max(0, ...rows.map(r => -r.value)), pos = Math.max(0, ...rows.map(r => r.value));
     const sc = (W - x0 - (neg ? room : 0) - (pos ? room : 0)) / Math.max(neg + pos, 0.1), mid = x0 + (neg ? room : 0) + neg * sc, H = rows.length * rh;
     const fmt = o.fmt || (v => (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1));
     return svg(H, `<line x1="${mid}" x2="${mid}" y1="2" y2="${H - 2}" stroke="var(--grid)" stroke-width="1.5"/>` + rows.map((r, i) => {
       const y = i * rh + rh / 2, w = Math.max(Math.abs(r.value) * sc, 2);
       const bar = r.value >= 0 ? `<path d="${endRound(mid + 1, y - 6, w, 12)}" fill="${r.color}"/>` : `<path d="${endRound(mid - 1, y - 6, w, 12)}" transform="translate(${2 * (mid - 1)} 0) scale(-1 1)" fill="${r.color}"/>`;
-      return T(0, y + 4.5, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' }) + bar
+      return T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' }) + bar
         + T(r.value >= 0 ? mid + w + 7 : mid - w - 7, y + 4.5, fmt(r.value), { s: 12.5, w: 700, f: 'var(--ink)', a: r.value >= 0 ? 'start' : 'end' });
     }).join(''));
   }
 
   // A chance in each cell: one row per manager, one column per place. grid: rows of shares from 0 to 1.
-  function chances(names, grid, heads) {
-    const x0 = 62, n = Math.max(...grid.map(r => r.length), 1), cw = (W - x0) / n, rh = 27, top = 18;
+  function chances(names_, grid, heads) {
+    const x0 = names(names_, 62, { most: 96 }), n = Math.max(...grid.map(r => r.length), 1), cw = (W - x0) / n, rh = 27, top = 18;
     const tone = p => p >= .6 ? 1 : p >= .4 ? 2 : p >= .25 ? 3 : p >= .12 ? 4 : p >= .05 ? 5 : 6;
     const pct = p => p >= .995 ? '100' : p < .01 ? '<1' : String(Math.round(p * 100));
     let s = heads.map((w, i) => T(x0 + i * cw + (cw - 2) / 2, 11, w, { a: 'middle' })).join('');
-    s += names.map((nm, r) => T(0, top + r * rh + 17, nm.name, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((p, i) => {
+    s += names_.map((nm, r) => T(0, top + r * rh + 17, nm.shown, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((p, i) => {
       const x = x0 + i * cw, y = top + r * rh;
       if (p < .002) return `<rect x="${x}" y="${y}" width="${cw - 2}" height="${rh - 2}" rx="5" fill="var(--raised)" opacity=".5"/>`;
       return `<rect x="${x}" y="${y}" width="${cw - 2}" height="${rh - 2}" rx="5" fill="var(--q${tone(p)})"/>` + T(x + (cw - 2) / 2, y + 16.5, pct(p), { a: 'middle', s: cw < 30 ? 10.5 : 12, w: 700, f: `var(--q${tone(p)}t)` });
     }).join('')).join('');
-    return svg(top + names.length * rh, s);
+    return svg(top + names_.length * rh, s);
   }
 
   // Two bars a row: what was, and under it in grey what could have been.
   // rows: [{ name, value, tip, color, bold, ghost: { value, tip } }]
   function pairs(rows, o = {}) {
-    const x0 = o.x0 || 62, rh = 40, max = Math.max(...rows.map(r => Math.max(r.value || 0, r.ghost ? r.ghost.value : 0)), 1), sc = (W - x0 - (o.room || 96)) / max;
+    const x0 = names(rows, 62, o), rh = 40, max = Math.max(...rows.map(r => Math.max(r.value || 0, r.ghost ? r.ghost.value : 0)), 1), sc = (W - x0 - (o.room || 96)) / max;
     return svg(rows.length * rh, rows.map((r, i) => {
       const y = i * rh, w = Math.max(r.value, 0) * sc, gw = r.ghost ? Math.max(r.ghost.value, 0) * sc : 0;
-      return T(0, y + 18, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
+      return T(0, y + 18, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
         + `<path d="${endRound(x0, y + 7, w, 12)}" fill="${r.color}"/>` + T(x0 + Math.max(w, 1) + 7, y + 17.5, r.tip, { s: 13, w: 700, f: 'var(--ink)' })
         + (r.ghost ? `<path d="${endRound(x0, y + 24, gw, 6, 3)}" fill="var(--faint)" opacity=".7"/>` + T(x0 + Math.max(gw, 1) + 7, y + 31, r.ghost.tip, { s: 11.5, w: 600 }) : '');
     }).join(''));
@@ -134,10 +147,10 @@
   // One bar a row, cut into its parts with a gap between, and a faded part at the end for what was left out.
   // rows: [{ name, parts: [numbers], rest (the faded part), color, bold, tip }]
   function stack(rows, o = {}) {
-    const x0 = o.x0 || 62, rh = 28, max = Math.max(...rows.map(r => r.parts.reduce((a, v) => a + Math.max(v, 0), 0) + Math.max(r.rest || 0, 0)), 1), sc = (W - x0 - (o.room || 34)) / max;
+    const x0 = names(rows, 62, o), rh = 28, max = Math.max(...rows.map(r => r.parts.reduce((a, v) => a + Math.max(v, 0), 0) + Math.max(r.rest || 0, 0)), 1), sc = (W - x0 - (o.room || 34)) / max;
     return svg(rows.length * rh, rows.map((r, i) => {
       const y = i * rh + rh / 2;
-      let x = x0, s = T(0, y + 4.5, r.name, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' });
+      let x = x0, s = T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' });
       for (const v of r.parts.filter(v => v > 0)) { const w = v * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}"/>`; x += w; }
       if (r.rest > 0) { const w = r.rest * sc; s += `<rect x="${(x + 2).toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}" opacity=".3"/>`; x += w + 2; }
       return s + T(x + 6, y + 4.5, r.tip, { s: 13, w: 700, f: 'var(--ink)' });

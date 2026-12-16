@@ -229,6 +229,12 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
             sheet.popoverPresentationController?.sourceView = view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1)
             if presentedViewController == nil { present(sheet, animated: true) }
+        case "clip":
+            // Set-up's Paste button. Only on a tap (iOS asks the person each time); the page's
+            // own quiet look at the clipboard is an Android thing and is passed over here.
+            if msg["quiet"] as? Bool != true {
+                send(["type": "clip", "text": String((UIPasteboard.general.string ?? "").prefix(600)), "quiet": false])
+            }
         case "haptic":
             // A light tap by default, a tick for a small change, and the phone's own "done" and "no".
             switch msg["kind"] as? String {

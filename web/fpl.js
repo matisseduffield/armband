@@ -370,6 +370,78 @@
     return m ? Number(m[1]) : null;
   }
 
+  // One match as FPL scored it, from the gameweek's live feed. Answers {
+  //   players: everyone FPL has a line for in this match, most points first:
+  //     { id, team, points, minutes, bps, bonus, parts: { goals_scored: { points, value }, ... } },
+  //   provisional: bonus is worked out from the bonus points system, not yet confirmed (it is in points),
+  //   events: { goals_scored: [{ id, value }], assists, own_goals, penalties_saved, penalties_missed, yellow_cards, red_cards, saves } }.
+  const EVENTS = ['goals_scored', 'assists', 'own_goals', 'penalties_saved', 'penalties_missed', 'yellow_cards', 'red_cards', 'saves'];
+  function match(bootstrap, f, live) {
+    const stat = key => { const s = (f.stats || []).find(x => x.identifier === key); return s ? [...s.h, ...s.a] : []; };
+    const bps = {};
+    for (const r of stat('bps')) bps[r.element] = r.value;
+    const teamOf = {};
+    for (const el of bootstrap.elements || []) teamOf[el.id] = el.team;
+    const players = [];
+    for (const l of (live && live.elements) || []) {
+      const x = (l.explain || []).find(e => e.fixture === f.id);
+      if (!x || (teamOf[l.id] !== f.team_h && teamOf[l.id] !== f.team_a)) continue;
+      const parts = {};
+      let points = 0;
+      for (const s of x.stats) { parts[s.identifier] = { points: s.points, value: s.value }; points += s.points; }
+      players.push({ id: l.id, team: teamOf[l.id], points, minutes: parts.minutes ? parts.minutes.value : 0, bps: bps[l.id] || 0, bonus: parts.bonus ? parts.bonus.points : 0, parts });
+    }
+    let provisional = false;
+    if (f.started && !f.finished && !players.some(p => p.bonus) && stat('bps').length) {
+      const awarded = bonusFromBps(stat('bps').map(r => ({ element: r.element, bps: r.value })));
+      for (const p of players) if (awarded[p.id]) { p.bonus = awarded[p.id]; p.points += awarded[p.id]; }
+      provisional = true;
+    }
+    players.sort((a, b) => b.points - a.points || b.bps - a.bps);
+    const events = {};
+    for (const key of EVENTS) events[key] = stat(key).filter(r => r.value > 0).map(r => ({ id: r.element, value: r.value })).sort((a, b) => b.value - a.value);
+    return { players, provisional, events };
+  }
+
+  // An FPL league link: "fantasy.premierleague.com/leagues/314/standings/c".
+  function leagueId(text) {
+    const m = String(text || '').match(/leagues\/(\d{1,9})\/standings/);
+    return m ? Number(m[1]) : null;
+  }
+  // Whether a piece of text holds a link Sidekick can start from (a bare number does not count).
+  const isLink = text => !!(inviteFrom(text) || leagueId(text) || /entry\/\d{1,9}/.test(String(text || '')));
+
+  // A manager's name as people write names. FPL shows whatever was typed at sign-up,
+  // so some arrive in capitals ("MITCHELL") or all lower case. Only those words are
+  // changed; a name already in mixed case is left exactly as it is.
+  // Kept: Mc (McDonald), O' and D' (O'Brien), each half of a double-barrelled name,
+  // initials (JJ, AJ) and numerals (III). A nickname in Settings overrides all of it.
+  function proper(name) {
+    const text = String(name || '').trim().replace(/\s+/g, ' ');
+    const letters = text.replace(/[^\p{L}]/gu, '');
+    if (!letters) return text;
+    const allUp = letters === letters.toLocaleUpperCase() && letters !== letters.toLocaleLowerCase(), allLow = letters === letters.toLocaleLowerCase() && letters !== letters.toLocaleUpperCase();
+    const cap = w => w ? w[0].toLocaleUpperCase() + w.slice(1).toLocaleLowerCase() : w;
+    const piece = w => {
+      if (/^(II|III|IV|VI|VII|VIII|IX)$/.test(w)) return w;
+      if (/^\p{Lu}{2}$/u.test(w) && (/^.J$|^J.$/.test(w) || !/[AEIOUY]/.test(w)) && w !== 'NG') return w;   // initials
+      const up = w.toLocaleUpperCase();
+      if (/^MC\p{L}{3,}$/u.test(up)) return 'Mc' + cap(w.slice(2));
+      const q = w.match(/^(\p{L})(['’])(\p{L}{2,})$/u);
+      if (q) return q[1].toLocaleUpperCase() + q[2] + cap(q[3]);
+      return cap(w);
+    };
+    return text.split(' ').map(word => {
+      const l = word.replace(/[^\p{L}]/gu, '');
+      if (!l) return word;
+      const up = l === l.toLocaleUpperCase() && l !== l.toLocaleLowerCase(), low = l === l.toLocaleLowerCase() && l !== l.toLocaleUpperCase();
+      // A word in capitals is put right when it is three letters or more, or the whole name is in capitals;
+      // a lower-case word only when the whole name is (so "van" and "de" stay).
+      if (!((up && (l.length >= 3 || allUp)) || (low && allLow))) return word;
+      return word.split('-').map(piece).join('-');
+    }).join(' ');
+  }
+
   // An invite: the league and the group's team IDs. invite() is the screen's
   // own address, "#/join/314/11.22.33"; inviteLink() is what gets sent,
   // "https://sidekick.teloone.au/join/314/11.22.33", which the site turns into
@@ -410,5 +482,5 @@
     return out;
   }
 
-  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, entryId, byId, transferGains, chipWorth, adjustments };
+  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, entryId, leagueId, isLink, proper, byId, transferGains, chipWorth, adjustments };
 });

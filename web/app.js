@@ -153,14 +153,14 @@
   }
   // What house rules add to a season total wherever one is shown: nothing unless the table is set to adjusted totals.
   const adj = id => S.rules && S.rules.show === 'adjusted' ? FPL.adjustments(S.rules.ledger)[id] || 0 : 0;
-  const first = full => String(full || '').trim().split(/\s+/)[0] || 'Manager';
+  const first = full => FPL.proper(full).split(' ')[0] || 'Manager';   // MITCHELL arrives from FPL in capitals: shown as Mitchell
   function who(id) {
     if (S.nick[id]) return S.nick[id];
     const p = id === S.entry ? S.me : S.people[id];
     if (!p) return 'Manager';
     // Two people with the same first name get the first letter of their surname too.
     const mine = first(p.player), same = everyone().filter(x => { const q = x === S.entry ? S.me : S.people[x]; return q && !S.nick[x] && first(q.player) === mine; });
-    return same.length > 1 ? mine + ' ' + (String(p.player).trim().split(/\s+/).pop()[0] || '') : mine;
+    return same.length > 1 ? mine + ' ' + (FPL.proper(p.player).split(' ').pop()[0] || '') : mine;
   }
   // One fixed colour each: yours first, then your rivals in the order you ticked them.
   const colour = id => id === S.entry ? 'var(--m1)' : S.tracked.includes(id) ? `var(--m${S.tracked.indexOf(id) + 2})` : 'var(--faint)';
@@ -210,7 +210,7 @@
     more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   };
   const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
-  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league' };
+  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league', match: 'live' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
   // trail: the screens opened one from another, so Back knows whether there is

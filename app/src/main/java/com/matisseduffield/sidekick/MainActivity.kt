@@ -1,6 +1,8 @@
 package com.matisseduffield.sidekick
 
 import android.annotation.SuppressLint
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -10,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.view.textclassifier.TextClassifier
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -51,6 +54,9 @@ class MainActivity : ComponentActivity() {
         // The page's sidekickBack() goes back a screen and says whether it did.
         const val BACK_JS = "(() => typeof sidekickBack === 'function' && sidekickBack() === true)()"
         val ROUTE = Regex("^[a-z]+$")
+        // The only links set-up starts from: a page of the FPL website, or a group's invite.
+        val LINK = Regex("fantasy\\.premierleague\\.com/|sidekick\\.teloone\\.au/join/", RegexOption.IGNORE_CASE)
+        val TEXT_KINDS = listOf(ClipDescription.MIMETYPE_TEXT_PLAIN, ClipDescription.MIMETYPE_TEXT_HTML, ClipDescription.MIMETYPE_TEXT_URILIST)
     }
 
     private lateinit var web: WebView
@@ -60,6 +66,11 @@ class MainActivity : ComponentActivity() {
     // The bars' heights, in the page's own units, as last measured.
     private var barTop = 0
     private var barBottom = 0
+    // Text shared to the app before its page was ready to hear it.
+    private var shared: String? = null
+    // The clipboard as last looked at without being asked, so the same copy is only looked at once.
+    private var clipSeen = -1L
+    private var clipWhenFocused = false
 
     // Back is only intercepted while the page has somewhere to go back to (it
     // says so), so the system's predictive back gesture works on Home.
@@ -184,6 +195,7 @@ class MainActivity : ComponentActivity() {
         // A theme or font change, or Android ending the app in the background,
         // rebuilds the screen: carry on with the page that was open. A widget's
         // tap opens the screen it stands for.
+        if (savedInstanceState == null) shared = sharedIn(intent)
         val route = if (savedInstanceState == null) Widgets.routeIn(intent) else null
         if (route != null) web.loadUrl("$START_URL#/$route")
         else if (savedInstanceState?.let { web.restoreState(it) } == null) web.loadUrl(START_URL)
@@ -215,9 +227,48 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    // A widget tapped while the app is running, in front or behind.
+    // The app is in front and can be typed into: the page may want what was just copied (set-up only).
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        if (clipWhenFocused) { clipWhenFocused = false; clip(true) } else send(JSONObject().put("type", "front"))
+    }
+
+    // Text sent to Sidekick from another app's share sheet (never when reopened from the recent apps list).
+    private fun sharedIn(intent: Intent?): String? = intent
+        ?.takeIf { it.action == Intent.ACTION_SEND && it.type == "text/plain" && it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+        ?.getStringExtra(Intent.EXTRA_TEXT)?.take(600)?.takeIf { it.isNotBlank() }
+
+    /**
+     * The clipboard, for set-up's box. Asked for by a tap on Paste, it is read as it is.
+     * [quiet] is the page looking for itself on its first screen: then the clipboard is
+     * only read when Android says it holds a link (Android 12 and later tell the person
+     * each time an app reads it), each copy once, and only an FPL or invite link is
+     * passed on. Anything else never reaches the page.
+     */
+    private fun clip(quiet: Boolean) {
+        if (quiet && !hasWindowFocus()) { clipWhenFocused = true; return }   // Android only lets the app in front read it
+        val board = getSystemService(ClipboardManager::class.java) ?: return
+        val about = runCatching { board.primaryClipDescription }.getOrNull()
+        var text = ""
+        if (about != null && TEXT_KINDS.any { about.hasMimeType(it) }) {
+            if (quiet) {
+                if (about.timestamp == clipSeen) return
+                if (Build.VERSION.SDK_INT >= 31 &&
+                    !(about.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE && about.getConfidenceScore(TextClassifier.TYPE_URL) >= 0.5f)
+                ) return
+                clipSeen = about.timestamp
+            }
+            text = runCatching { board.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull().orEmpty()
+        }
+        if (quiet && !LINK.containsMatchIn(text)) return
+        send(JSONObject().put("type", "clip").put("text", text.take(600)).put("quiet", quiet))
+    }
+
+    // A widget tapped, or something shared to the app, while it is running, in front or behind.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        sharedIn(intent)?.let { if (page != null) send(JSONObject().put("type", "shared").put("text", it)) else shared = it }
         Widgets.routeIn(intent)?.takeIf { ROUTE.matches(it) }?.let { web.evaluateJavascript("location.hash = '#/$it'", null) }
     }
 
@@ -231,8 +282,11 @@ class MainActivity : ComponentActivity() {
                         .put("top", barTop).put("bottom", barBottom)
                         .put("notifications", Reminders.allowed(this)),
                 )
+                shared?.let { send(JSONObject().put("type", "shared").put("text", it)) }
+                shared = null
             }
             "back" -> pageBack.isEnabled = msg.optBoolean("enabled")
+            "clip" -> clip(msg.optBoolean("quiet"))
             "theme" -> showBars(msg.optString("mode"))
             // System touch feedback; Android skips it if touch feedback is off.
             "haptic" -> web.performHapticFeedback(

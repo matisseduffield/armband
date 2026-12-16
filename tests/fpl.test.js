@@ -180,3 +180,42 @@ test('an invite link can carry the house rules, and they read back the same', ()
   assert.deepStrictEqual(FPL.inviteFrom('#/join/314/11.22/not-a-ledger-at-all'), { league: 314, ids: [11, 22] }, 'a part that does not read as rules is ignored');
   assert.equal(FPL.invite(314, [11, 22, 33], rules), '#' + link.slice('https://sidekick.teloone.au'.length));
 });
+test('a league link, and what counts as a link to start from', () => {
+  assert.equal(FPL.leagueId('https://fantasy.premierleague.com/leagues/41522/standings/c'), 41522);
+  assert.equal(FPL.leagueId('https://fantasy.premierleague.com/entry/123456/event/15'), null);
+  assert.equal(FPL.isLink('123456'), false, 'a bare number on the clipboard is not picked up');
+  assert.equal(FPL.isLink('my password is hunter2'), false);
+  assert.equal(FPL.isLink('look https://fantasy.premierleague.com/entry/123456/event/15'), true);
+  assert.equal(FPL.isLink('https://fantasy.premierleague.com/leagues/41522/standings/c'), true);
+  assert.equal(FPL.isLink(FPL.inviteLink(314, [11, 22])), true);
+});
+test('names typed in capitals are shown as names', () => {
+  const same = n => assert.equal(FPL.proper(n), n);
+  assert.equal(FPL.proper('MITCHELL SMITH'), 'Mitchell Smith');
+  assert.equal(FPL.proper('MITCHELL Smith'), 'Mitchell Smith');
+  assert.equal(FPL.proper('  matisse   duffield '), 'Matisse Duffield');
+  assert.equal(FPL.proper('RONAN MCDONALD'), 'Ronan McDonald');
+  assert.equal(FPL.proper("SHAUN O'BRIEN"), "Shaun O'Brien");
+  assert.equal(FPL.proper('ANNA SMITH-JONES'), 'Anna Smith-Jones');
+  assert.equal(FPL.proper('ÉMILE ÁLVAREZ'), 'Émile Álvarez');
+  assert.equal(FPL.proper('WEI NG'), 'Wei Ng');
+  assert.equal(FPL.proper('JJ OKOCHA'), 'JJ Okocha', 'initials stay');
+  assert.equal(FPL.proper('JOHN SMITH III'), 'John Smith III');
+  for (const n of ['Ronan McDonald', 'Robin van Persie', 'DeAndre Yedlin', 'AJ Styles', 'Zach T', '']) same(n); // already written as names: left alone
+});
+test('a match: points by player, bonus as it stands, and what happened', () => {
+  const line = (id, stats) => ({ id, explain: [{ fixture: 9, stats: stats.map(([identifier, points, value]) => ({ identifier, points, value })) }, { fixture: 10, stats: [{ identifier: 'minutes', points: 2, value: 90 }] }] });
+  const boot = { elements: [{ id: 1, team: 1 }, { id: 2, team: 1 }, { id: 3, team: 2 }, { id: 4, team: 3 }] };
+  const live = { elements: [line(1, [['minutes', 2, 90], ['goals_scored', 8, 2]]), line(2, [['minutes', 1, 30]]), line(3, [['minutes', 2, 90], ['yellow_cards', -1, 1]]), line(4, [['minutes', 2, 90]])] };
+  const stats = [{ identifier: 'goals_scored', h: [{ element: 1, value: 2 }], a: [] }, { identifier: 'yellow_cards', h: [], a: [{ element: 3, value: 1 }] }, { identifier: 'bps', h: [{ element: 1, value: 40 }, { element: 2, value: 5 }], a: [{ element: 3, value: 12 }] }];
+  const on = FPL.match(boot, { id: 9, team_h: 1, team_a: 2, started: true, finished: false, stats }, live);
+  assert.equal(on.provisional, true);
+  assert.deepStrictEqual(on.players.map(p => [p.id, p.points, p.bonus]), [[1, 13, 3], [3, 3, 2], [2, 2, 1]], 'only this match counts, and only its two teams');
+  assert.deepStrictEqual(on.events.goals_scored, [{ id: 1, value: 2 }]);
+  assert.deepStrictEqual(on.events.yellow_cards, [{ id: 3, value: 1 }]);
+  // Once FPL has given bonus out, it is FPL's that counts.
+  live.elements[0] = line(1, [['minutes', 2, 90], ['goals_scored', 8, 2], ['bonus', 3, 3]]);
+  const done = FPL.match(boot, { id: 9, team_h: 1, team_a: 2, started: true, finished: true, stats }, live);
+  assert.equal(done.provisional, false);
+  assert.deepStrictEqual(done.players.map(p => [p.id, p.points, p.bonus]), [[1, 13, 3], [3, 1, 0], [2, 1, 0]], 'level on points: the bonus points system decides the order');
+});
