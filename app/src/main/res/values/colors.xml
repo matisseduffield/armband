@@ -8,6 +8,9 @@
     <color name="widget_muted">#626867</color>
     <color name="widget_live">#12894A</color>
     <color name="widget_row">#ECEEEA</color>
+    <color name="widget_down">#B8402F</color>
+    <color name="widget_up_bg">#DDF2E5</color>
+    <color name="widget_down_bg">#F6E1DD</color>
     <color name="widget_line">#E4E6E2</color>
     <dimen name="widget_radius">24dp</dimen>
 </resources>

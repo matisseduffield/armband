@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small pill behind a number that went up (Widgets.kt): the app's green, faint. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_up_bg" />
+    <corners android:radius="99dp" />
+</shape>

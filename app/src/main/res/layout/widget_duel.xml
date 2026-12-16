@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Head to head, 4 by 1: you against the nearest rival. Made by scripts/widget-layouts.py. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:baselineAligned="false"
+    android:orientation="horizontal"
+    android:padding="14dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView android:id="@+id/hhMeDot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" android:textColor="@color/widget_live" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="●" android:layout_marginEnd="6dp" />
+                <TextView android:id="@+id/hhMeName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="You" android:ellipsize="end" android:maxWidth="110dp" />
+                
+            </LinearLayout>
+            <TextView android:id="@+id/hhMePts" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="32sp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="66" android:layout_marginTop="5dp" android:letterSpacing="-0.03" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.2" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/hhGap" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_live" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="19 behind" android:background="@drawable/widget_pill_down" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="3dp" android:paddingBottom="3dp" />
+            <ProgressBar android:id="@+id/hhBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="8dp" android:layout_marginBottom="7dp" android:max="1000" android:progress="440" android:progressDrawable="@drawable/widget_duel" />
+            <TextView android:id="@+id/hhSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="GW15 · Live" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical|end">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                
+                <TextView android:id="@+id/hhRivalName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="Ben" android:ellipsize="end" android:maxWidth="110dp" />
+                <TextView android:id="@+id/hhRivalDot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" android:textColor="@color/widget_live" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="●" android:layout_marginStart="6dp" />
+            </LinearLayout>
+            <TextView android:id="@+id/hhRivalPts" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="32sp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="85" android:layout_marginTop="5dp" android:letterSpacing="-0.03" />
+        </LinearLayout>
+</LinearLayout>

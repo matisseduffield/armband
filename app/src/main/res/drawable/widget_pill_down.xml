@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A small pill behind a number that went down, or a gap you are behind by (Widgets.kt). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_down_bg" />
+    <corners android:radius="99dp" />
+</shape>

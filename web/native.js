@@ -110,7 +110,7 @@
       }
       for (const r of rows) delete r.id;
       const prev = c.b.events.filter(e => Date.parse(e.deadline_time) <= Date.now()).pop();
-      const text = JSON.stringify({ type: 'widget', deadlines, from: prev ? Date.parse(prev.deadline_time) : 0, zone: S.tz || '', gw: s.current ? s.current.id : 0, state: !s.current ? '' : s.status === 'live' ? 'live' : c.playing ? '' : 'final', rows, me });
+      const text = JSON.stringify({ type: 'widget', deadlines, from: prev ? Date.parse(prev.deadline_time) : 0, zone: S.tz || '', gw: s.current ? s.current.id : 0, league: S.league && S.league.name || '', state: !s.current ? '' : s.status === 'live' ? 'live' : c.playing ? '' : 'final', rows, me });
       if (text !== sent) { sent = text; app.postMessage(text); }
       live(c);
     } catch { /* no fresh figures: the widgets keep what they had */ }

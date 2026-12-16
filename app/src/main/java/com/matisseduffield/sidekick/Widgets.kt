@@ -23,16 +23,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The home screen widgets: the time left until the next deadline, and where you
- * stand among the managers you track. The page works both out (web/native.js)
- * and sends them whenever it has fresh figures; they are kept here as sent.
+ * The home screen widgets: the next deadline (2 by 1), My week (your points and
+ * place), Group race (the first five of your group) and Head to head (you against
+ * the nearest rival). The page works them out (web/native.js) and sends them
+ * whenever it has fresh figures; they are kept here as sent.
  *
  * The page sends every deadline left in the season, so the countdown moves on
  * to the next gameweek by itself. The league rows are as they stood when the
  * app was last open.
  *
- *   { deadlines: [{ gw, at }], zone, gw, state: "live" | "final" | "",
- *     rows: [{ name, total, gw, me }] }      rows are in order, first place first
+ *   { deadlines: [{ gw, at }], zone, gw, state: "live" | "final" | "", league,
+ *     rows: [{ name, total, gw, me, color, move }],      in order, first place first
+ *     me: { gw, total, place, of, move, rival: { name, gw, total, color } } }
  */
 object Widgets {
     private const val PREFS = "widget"
@@ -41,13 +43,12 @@ object Widgets {
     private const val ROUTE = "route"
     private const val DAY = 86_400_000L
     private const val HOUR = 3_600_000L
-    private const val ROWS = 4
 
-    enum class Kind(val layout: Int, val provider: Class<out AppWidgetProvider>, val countdown: Boolean, val table: Boolean, val route: String, val bar: Boolean = countdown) {
-        COUNTDOWN(R.layout.widget_countdown, CountdownWidget::class.java, true, false, "team"),
-        DEADLINE(R.layout.widget_deadline, DeadlineWidget::class.java, true, false, "team", bar = false),
-        TABLE(R.layout.widget_table, TableWidget::class.java, false, true, "live"),
-        WIDE(R.layout.widget_wide, WideWidget::class.java, true, true, "live"),
+    enum class Kind(val layout: Int, val provider: Class<out AppWidgetProvider>, val route: String, val countdown: Boolean = false) {
+        DEADLINE(R.layout.widget_deadline, DeadlineWidget::class.java, "team", countdown = true),
+        WEEK(R.layout.widget_week, CountdownWidget::class.java, "live"),
+        RACE(R.layout.widget_race, TableWidget::class.java, "league"),
+        DUEL(R.layout.widget_duel, WideWidget::class.java, "live"),
     }
 
     /** What the page sent: kept, and every widget drawn again if it changed. */
@@ -90,49 +91,39 @@ object Widgets {
     /** A widget's face at [now], from what the page last sent ([saved], or null before it has). */
     fun views(context: Context, saved: JSONObject?, now: Long, kind: Kind): RemoteViews {
         val views = RemoteViews(context.packageName, kind.layout)
-        val said = mutableListOf<String>()
-        if (kind.countdown) said += countdown(context, views, saved, now, kind)
-        if (kind.table) said += table(context, views, saved, wide = kind == Kind.WIDE)
-        views.setContentDescription(android.R.id.background, said.joinToString(". "))
+        val said = when (kind) {
+            Kind.DEADLINE -> countdown(context, views, saved, now)
+            Kind.WEEK -> week(context, views, saved)
+            Kind.RACE -> race(context, views, saved)
+            Kind.DUEL -> duel(context, views, saved)
+        }
+        views.setContentDescription(android.R.id.background, said)
         views.setOnClickPendingIntent(android.R.id.background, open(context, kind.route))
         return views
     }
 
-    // "3d 11h" while more than a day is left; inside the last day a clock that
+    // "3d 2h" while more than a day is left; inside the last day a clock that
     // runs down by itself to the second, so it is right without being redrawn.
-    private fun countdown(context: Context, views: RemoteViews, saved: JSONObject?, now: Long, kind: Kind): String {
+    private fun countdown(context: Context, views: RemoteViews, saved: JSONObject?, now: Long): String {
         val next = deadline(saved, now)
-        val small = kind == Kind.DEADLINE
-        if (kind.bar) views.setViewVisibility(R.id.cdBar, if (next == null) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.cdBar, if (next == null) View.GONE else View.VISIBLE)
         if (next == null) {
-            views.setTextViewText(R.id.cdTitle, if (small) "Deadline" else "Next deadline")
-            views.setTextViewText(R.id.cdWhen, "Open Sidekick")
-            views.setViewVisibility(R.id.cdCount, View.GONE)
+            views.setTextViewText(R.id.cdTitle, "Deadline")
+            views.setTextViewText(R.id.cdCount, "Open Sidekick")
+            views.setViewVisibility(R.id.cdCount, View.VISIBLE)
             views.setViewVisibility(R.id.cdClock, View.GONE)
             return "No deadline yet"
         }
         val (gw, at) = next
         val left = at - now
         val zone = runCatching { ZoneId.of(saved?.optString("zone").orEmpty()) }.getOrDefault(ZoneId.systemDefault())
-        // The 2 by 1 has room for the time alone once the clock is running.
-        val whenText = DateTimeFormatter.ofPattern(if (small && left <= DAY) "h:mm" else "EEE h:mm", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)) +
+        val whenText = DateTimeFormatter.ofPattern(if (left <= DAY) "h:mm" else "EEE h:mm", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)) +
             " " + DateTimeFormatter.ofPattern("a", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)).lowercase(Locale.ENGLISH)
-        views.setTextViewText(R.id.cdTitle, if (small) "GW$gw" else "Gameweek $gw")
-        views.setTextViewText(R.id.cdWhen, whenText)
+        views.setTextViewText(R.id.cdTitle, "GW$gw · $whenText")
         // The bar fills as the week before the deadline goes by.
-        if (kind.bar) views.setProgressBar(R.id.cdBar, 1000, (1000 - left * 1000 / (7 * DAY)).coerceIn(30, 1000).toInt(), false)
+        views.setProgressBar(R.id.cdBar, 1000, (1000 - left * 1000 / (7 * DAY)).coerceIn(30, 1000).toInt(), false)
         if (left > DAY) {
-            val muted = context.getColor(R.color.widget_muted)
-            val text = SpannableStringBuilder()
-            for ((n, unit) in listOf(left / DAY to "d", left % DAY / HOUR to "h")) {
-                if (text.isNotEmpty()) text.append(" ")
-                text.append(n.toString())
-                val from = text.length
-                text.append(unit)
-                text.setSpan(RelativeSizeSpan(0.58f), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                text.setSpan(ForegroundColorSpan(muted), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            views.setTextViewText(R.id.cdCount, text)
+            views.setTextViewText(R.id.cdCount, small(context, listOf(left / DAY to "d", left % DAY / HOUR to "h")))
             views.setViewVisibility(R.id.cdCount, View.VISIBLE)
             views.setViewVisibility(R.id.cdClock, View.GONE)
         } else {
@@ -144,40 +135,124 @@ object Widgets {
         return "Gameweek $gw deadline $whenText"
     }
 
-    private class Row(val place: Int, val name: String, val total: Int, val gw: Int, val me: Boolean)
+    /** "3d 2h", the units smaller and quieter. */
+    private fun small(context: Context, parts: List<Pair<Long, String>>): CharSequence {
+        val muted = context.getColor(R.color.widget_muted)
+        val text = SpannableStringBuilder()
+        for ((n, unit) in parts) {
+            if (text.isNotEmpty()) text.append(" ")
+            text.append(n.toString())
+            val from = text.length
+            text.append(unit)
+            text.setSpan(RelativeSizeSpan(0.55f), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(ForegroundColorSpan(muted), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return text
+    }
 
-    // Four rows: everyone when that is all there are, otherwise the four around you.
-    private fun table(context: Context, views: RemoteViews, saved: JSONObject?, wide: Boolean): String {
+    private fun ordinal(n: Int): String {
+        val s = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+        return "$n$s"
+    }
+
+    private fun colour(hex: String?, fallback: Int): Int = runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(fallback)
+
+    /** A place that moved: ▲ 1 in green, ▼ 2 in red, or nothing. */
+    private fun move(context: Context, views: RemoteViews, id: Int, by: Int) {
+        views.setViewVisibility(id, if (by == 0) View.GONE else View.VISIBLE)
+        if (by == 0) return
+        views.setTextViewText(id, (if (by > 0) "▲ " else "▼ ") + kotlin.math.abs(by))
+        views.setTextColor(id, context.getColor(if (by > 0) R.color.widget_live else R.color.widget_down))
+        views.setInt(id, "setBackgroundResource", if (by > 0) R.drawable.widget_pill_up else R.drawable.widget_pill_down)
+    }
+
+    private fun stateWord(saved: JSONObject?) = when (saved?.optString("state")) { "live" -> "● Live"; "final" -> "Final"; else -> "" }
+
+    // My week: this gameweek's points large, your place in the group, and how it moved.
+    private fun week(context: Context, views: RemoteViews, saved: JSONObject?): String {
+        val me = saved?.optJSONObject("me")
+        val gw = saved?.optInt("gw") ?: 0
+        views.setTextViewText(R.id.wkTitle, if (gw > 0) "GW$gw" else "My week")
+        views.setTextViewText(R.id.wkState, stateWord(saved))
+        views.setTextColor(R.id.wkState, context.getColor(if (saved?.optString("state") == "live") R.color.widget_live else R.color.widget_muted))
+        if (me == null) {
+            views.setTextViewText(R.id.wkPoints, "–")
+            views.setTextViewText(R.id.wkUnit, "Open Sidekick")
+            views.setTextViewText(R.id.wkPlace, "")
+            views.setTextViewText(R.id.wkOf, "")
+            views.setViewVisibility(R.id.wkMove, View.GONE)
+            return "My week: open Sidekick"
+        }
+        views.setTextViewText(R.id.wkPoints, me.optInt("gw").toString())
+        views.setTextViewText(R.id.wkUnit, "points")
+        views.setTextViewText(R.id.wkPlace, ordinal(me.optInt("place")))
+        views.setTextViewText(R.id.wkOf, "of ${me.optInt("of")}")
+        move(context, views, R.id.wkMove, me.optInt("move"))
+        return "Gameweek $gw, ${me.optInt("gw")} points, ${ordinal(me.optInt("place"))} of ${me.optInt("of")}"
+    }
+
+    private class Row(val place: Int, val name: String, val total: Int, val me: Boolean, val color: String)
+
+    // Group race: five rows, the first five or, if you are further down, the five around you.
+    private fun race(context: Context, views: RemoteViews, saved: JSONObject?): String {
         val list = saved?.optJSONArray("rows")
         val rows = (0 until (list?.length() ?: 0)).mapNotNull { i ->
             val r = list?.optJSONObject(i) ?: return@mapNotNull null
-            Row(i + 1, r.optString("name"), r.optInt("total"), r.optInt("gw"), r.optBoolean("me"))
+            Row(i + 1, r.optString("name"), r.optInt("total"), r.optBoolean("me"), r.optString("color"))
         }
-        val live = saved?.optString("state") == "live"
-        val gw = saved?.optInt("gw") ?: 0
-        views.setTextViewText(R.id.tbTitle, if (gw > 0) "GW$gw" else "League")
-        views.setTextViewText(R.id.tbState, when (saved?.optString("state")) { "live" -> "● Live"; "final" -> "Final"; else -> "" })
-        views.setTextColor(R.id.tbState, context.getColor(if (live) R.color.widget_live else R.color.widget_muted))
-        // On the wide widget the countdown beside it already says to open the app.
-        views.setViewVisibility(R.id.tbEmpty, if (rows.isEmpty() && !wide) View.VISIBLE else View.GONE)
-
+        views.setTextViewText(R.id.rcTitle, saved?.optString("league")?.takeIf { it.isNotEmpty() } ?: "Your group")
+        views.setViewVisibility(R.id.rcEmpty, if (rows.isEmpty()) View.VISIBLE else View.GONE)
         val mine = rows.indexOfFirst { it.me }.coerceAtLeast(0)
-        val from = if (rows.size <= ROWS) 0 else (mine - 2).coerceIn(0, rows.size - ROWS)
+        val from = if (rows.size <= RACE_ROWS || mine < RACE_ROWS) 0 else (mine - 2).coerceIn(0, rows.size - RACE_ROWS)
         val number = NumberFormat.getIntegerInstance(Locale.ENGLISH)
-        for (slot in 0 until ROWS) {
+        val ink = context.getColor(R.color.widget_ink)
+        val live = context.getColor(R.color.widget_live)
+        for (slot in 0 until RACE_ROWS) {
             val row = rows.getOrNull(from + slot)
             views.setViewVisibility(ROW[slot], if (row == null) View.INVISIBLE else View.VISIBLE)
             if (row == null) continue
             views.setTextViewText(RANK[slot], row.place.toString())
+            views.setTextColor(DOT[slot], colour(row.color, live))
             views.setTextViewText(NAME[slot], row.name)
+            views.setTextColor(NAME[slot], if (row.me) live else ink)
             views.setTextViewText(TOTAL[slot], number.format(row.total))
-            views.setInt(ROW[slot], "setBackgroundResource", if (row.me) R.drawable.widget_row_me else 0)
-            if (wide) {
-                views.setTextViewText(GW[slot], row.gw.toString())
-                views.setTextColor(GW[slot], context.getColor(if (live) R.color.widget_live else R.color.widget_muted))
-            }
         }
-        return rows.drop(from).take(ROWS).joinToString(", ") { "${it.place} ${it.name} ${it.total}" }
+        return rows.drop(from).take(RACE_ROWS).joinToString(", ") { "${it.place} ${it.name} ${it.total}" }
+    }
+
+    // Head to head: you against the rival just above you (or just below, when you lead).
+    private fun duel(context: Context, views: RemoteViews, saved: JSONObject?): String {
+        val me = saved?.optJSONObject("me")
+        val rival = me?.optJSONObject("rival")
+        val live = context.getColor(R.color.widget_live)
+        if (me == null || rival == null) {
+            views.setTextViewText(R.id.hhMePts, "–")
+            views.setTextViewText(R.id.hhRivalPts, "–")
+            views.setTextViewText(R.id.hhRivalName, "Rival")
+            views.setTextViewText(R.id.hhGap, "Open Sidekick")
+            views.setTextColor(R.id.hhGap, context.getColor(R.color.widget_muted))
+            views.setInt(R.id.hhGap, "setBackgroundResource", R.drawable.widget_pill_level)
+            views.setProgressBar(R.id.hhBar, 1000, 500, false)
+            views.setTextViewText(R.id.hhSub, "")
+            return "Head to head: open Sidekick"
+        }
+        val mine = me.optInt("gw"); val theirs = rival.optInt("gw")
+        // The gap that matters is in the table: totals.
+        val gap = me.optInt("total") - rival.optInt("total")
+        views.setTextViewText(R.id.hhMeName, "You")
+        views.setTextColor(R.id.hhMeDot, colour(saved.optJSONArray("rows")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { it.optBoolean("me") }?.optString("color") }, live))
+        views.setTextViewText(R.id.hhMePts, mine.toString())
+        views.setTextViewText(R.id.hhRivalName, rival.optString("name"))
+        views.setTextColor(R.id.hhRivalDot, colour(rival.optString("color"), live))
+        views.setTextViewText(R.id.hhRivalPts, theirs.toString())
+        views.setTextViewText(R.id.hhGap, when { gap > 0 -> "$gap ahead"; gap < 0 -> "${-gap} behind"; else -> "Level" })
+        views.setTextColor(R.id.hhGap, context.getColor(when { gap > 0 -> R.color.widget_live; gap < 0 -> R.color.widget_down; else -> R.color.widget_muted }))
+        views.setInt(R.id.hhGap, "setBackgroundResource", when { gap > 0 -> R.drawable.widget_pill_up; gap < 0 -> R.drawable.widget_pill_down; else -> R.drawable.widget_pill_level })
+        val both = (mine + theirs).coerceAtLeast(1)
+        views.setProgressBar(R.id.hhBar, 1000, if (mine + theirs == 0) 500 else mine * 1000 / both, false)
+        val gw = saved.optInt("gw")
+        views.setTextViewText(R.id.hhSub, listOf(if (gw > 0) "GW$gw" else "", stateWord(saved).removePrefix("● ")).filter { it.isNotEmpty() }.joinToString(" · "))
+        return "You $mine, ${rival.optString("name")} $theirs, ${if (gap >= 0) "$gap ahead" else "${-gap} behind"} in the table"
     }
 
     fun open(context: Context, route: String): PendingIntent {
@@ -214,17 +289,18 @@ object Widgets {
         alarms.setWindow(AlarmManager.RTC, now + wait + 1_000, 60_000, pending)
     }
 
-    private val ROW = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3)
-    private val RANK = intArrayOf(R.id.rank0, R.id.rank1, R.id.rank2, R.id.rank3)
-    private val NAME = intArrayOf(R.id.name0, R.id.name1, R.id.name2, R.id.name3)
-    private val TOTAL = intArrayOf(R.id.total0, R.id.total1, R.id.total2, R.id.total3)
-    private val GW = intArrayOf(R.id.gw0, R.id.gw1, R.id.gw2, R.id.gw3)
+    private const val RACE_ROWS = 5
+    private val ROW = intArrayOf(R.id.row0, R.id.row1, R.id.row2, R.id.row3, R.id.row4)
+    private val RANK = intArrayOf(R.id.rank0, R.id.rank1, R.id.rank2, R.id.rank3, R.id.rank4)
+    private val DOT = intArrayOf(R.id.dot0, R.id.dot1, R.id.dot2, R.id.dot3, R.id.dot4)
+    private val NAME = intArrayOf(R.id.name0, R.id.name1, R.id.name2, R.id.name3, R.id.name4)
+    private val TOTAL = intArrayOf(R.id.total0, R.id.total1, R.id.total2, R.id.total3, R.id.total4)
 }
 
-/** The small deadline widget, 2 by 2. It also hears the countdown's alarm and a change of time or zone, and redraws all three. */
+/** My week, 2 by 2. (Named for the countdown it once was, so widgets already placed stay.) It also hears the deadline's alarm and a change of time or zone, and redraws them all. */
 class CountdownWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        Widgets.draw(context, manager, ids, Widgets.Kind.COUNTDOWN)
+        Widgets.draw(context, manager, ids, Widgets.Kind.WEEK)
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Widgets.TICK || intent.action == Intent.ACTION_TIME_CHANGED ||
@@ -233,20 +309,20 @@ class CountdownWidget : AppWidgetProvider() {
     }
 }
 
-/** The smallest deadline widget, 2 by 1: the gameweek and when, beside the time left. */
+/** The deadline, 2 by 1: the gameweek and when, the time left, and the week's bar. */
 class DeadlineWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
         Widgets.draw(context, manager, ids, Widgets.Kind.DEADLINE)
 }
 
-/** The small league widget, 2 by 2. */
+/** Group race, 2 by 2. */
 class TableWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        Widgets.draw(context, manager, ids, Widgets.Kind.TABLE)
+        Widgets.draw(context, manager, ids, Widgets.Kind.RACE)
 }
 
-/** The wide widget, 4 by 2: the deadline beside the league. */
+/** Head to head, 4 by 1. */
 class WideWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        Widgets.draw(context, manager, ids, Widgets.Kind.WIDE)
+        Widgets.draw(context, manager, ids, Widgets.Kind.DUEL)
 }

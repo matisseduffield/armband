@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- My week, 2 by 2: this gameweek's points and your place in the group. Made by scripts/widget-layouts.py. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:baselineAligned="false"
+    android:orientation="horizontal"
+    android:padding="16dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_marginEnd="6dp" android:src="@drawable/ic_notify" android:tint="@color/widget_live" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/wkTitle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="GW15" />
+            <TextView android:id="@+id/wkState" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_live" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="● Live" />
+        </LinearLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        <TextView android:id="@+id/wkPoints" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="56sp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="66" android:letterSpacing="-0.04" />
+        <TextView android:id="@+id/wkUnit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="points" android:layout_marginTop="2dp" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/wkPlace" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="22sp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="2nd" />
+            <TextView android:id="@+id/wkOf" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="of 8" android:layout_marginStart="6dp" />
+            <TextView android:id="@+id/wkMove" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/widget_live" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="▲ 1" android:background="@drawable/widget_pill_up" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="3dp" android:paddingBottom="3dp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
