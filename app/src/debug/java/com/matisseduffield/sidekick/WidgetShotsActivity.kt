@@ -38,7 +38,7 @@ class WidgetShotsActivity : Activity() {
         for ((name, saved) in cases) for (kind in Widgets.Kind.entries) {
             val face = Widgets.views(this, saved, now, kind).apply(this, FrameLayout(this))
             val w = dp(if (kind == Widgets.Kind.WIDE) 352f else 170f)
-            val h = dp(170f)
+            val h = dp(if (kind == Widgets.Kind.DEADLINE) 76f else 170f)
             val margin = dp(24f)
             face.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             face.layout(0, 0, w, h)

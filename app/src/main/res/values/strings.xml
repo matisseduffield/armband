@@ -3,6 +3,8 @@
     <string name="sign_in_close">Close</string>
     <string name="widget_countdown_name">Deadline</string>
     <string name="widget_table_name">League</string>
+    <string name="widget_deadline_name">Next deadline</string>
+    <string name="widget_deadline">The next deadline in one line</string>
     <string name="widget_wide_name">Deadline and league</string>
     <string name="widget_countdown">Time left until the next deadline</string>
     <string name="widget_table">Where you stand among your rivals</string>

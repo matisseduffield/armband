@@ -43,8 +43,9 @@ object Widgets {
     private const val HOUR = 3_600_000L
     private const val ROWS = 4
 
-    enum class Kind(val layout: Int, val provider: Class<out AppWidgetProvider>, val countdown: Boolean, val table: Boolean, val route: String) {
+    enum class Kind(val layout: Int, val provider: Class<out AppWidgetProvider>, val countdown: Boolean, val table: Boolean, val route: String, val bar: Boolean = countdown) {
         COUNTDOWN(R.layout.widget_countdown, CountdownWidget::class.java, true, false, "team"),
+        DEADLINE(R.layout.widget_deadline, DeadlineWidget::class.java, true, false, "team", bar = false),
         TABLE(R.layout.widget_table, TableWidget::class.java, false, true, "live"),
         WIDE(R.layout.widget_wide, WideWidget::class.java, true, true, "live"),
     }
@@ -90,7 +91,7 @@ object Widgets {
     fun views(context: Context, saved: JSONObject?, now: Long, kind: Kind): RemoteViews {
         val views = RemoteViews(context.packageName, kind.layout)
         val said = mutableListOf<String>()
-        if (kind.countdown) said += countdown(context, views, saved, now)
+        if (kind.countdown) said += countdown(context, views, saved, now, kind)
         if (kind.table) said += table(context, views, saved, wide = kind == Kind.WIDE)
         views.setContentDescription(android.R.id.background, said.joinToString(". "))
         views.setOnClickPendingIntent(android.R.id.background, open(context, kind.route))
@@ -99,10 +100,12 @@ object Widgets {
 
     // "3d 11h" while more than a day is left; inside the last day a clock that
     // runs down by itself to the second, so it is right without being redrawn.
-    private fun countdown(context: Context, views: RemoteViews, saved: JSONObject?, now: Long): String {
+    private fun countdown(context: Context, views: RemoteViews, saved: JSONObject?, now: Long, kind: Kind): String {
         val next = deadline(saved, now)
+        val small = kind == Kind.DEADLINE
+        if (kind.bar) views.setViewVisibility(R.id.cdBar, if (next == null) View.GONE else View.VISIBLE)
         if (next == null) {
-            views.setTextViewText(R.id.cdTitle, "Next deadline")
+            views.setTextViewText(R.id.cdTitle, if (small) "Deadline" else "Next deadline")
             views.setTextViewText(R.id.cdCount, "–")
             views.setTextViewText(R.id.cdWhen, "Open Sidekick")
             views.setViewVisibility(R.id.cdCount, View.VISIBLE)
@@ -114,8 +117,10 @@ object Widgets {
         val zone = runCatching { ZoneId.of(saved?.optString("zone").orEmpty()) }.getOrDefault(ZoneId.systemDefault())
         val whenText = DateTimeFormatter.ofPattern("EEE h:mm", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)) +
             " " + DateTimeFormatter.ofPattern("a", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)).lowercase(Locale.ENGLISH)
-        views.setTextViewText(R.id.cdTitle, "Gameweek $gw")
+        views.setTextViewText(R.id.cdTitle, if (small) "GW$gw" else "Gameweek $gw")
         views.setTextViewText(R.id.cdWhen, whenText)
+        // The bar fills as the week before the deadline goes by.
+        if (kind.bar) views.setProgressBar(R.id.cdBar, 1000, (1000 - left * 1000 / (7 * DAY)).coerceIn(30, 1000).toInt(), false)
         if (left > DAY) {
             val muted = context.getColor(R.color.widget_muted)
             val text = SpannableStringBuilder()
@@ -151,7 +156,7 @@ object Widgets {
         val live = saved?.optString("state") == "live"
         val gw = saved?.optInt("gw") ?: 0
         views.setTextViewText(R.id.tbTitle, if (gw > 0) "GW$gw" else "League")
-        views.setTextViewText(R.id.tbState, when (saved?.optString("state")) { "live" -> "Live"; "final" -> "Final"; else -> "" })
+        views.setTextViewText(R.id.tbState, when (saved?.optString("state")) { "live" -> "● Live"; "final" -> "Final"; else -> "" })
         views.setTextColor(R.id.tbState, context.getColor(if (live) R.color.widget_live else R.color.widget_muted))
         // On the wide widget the countdown beside it already says to open the app.
         views.setViewVisibility(R.id.tbEmpty, if (rows.isEmpty() && !wide) View.VISIBLE else View.GONE)
@@ -226,6 +231,12 @@ class CountdownWidget : AppWidgetProvider() {
             intent.action == Intent.ACTION_TIMEZONE_CHANGED
         ) Widgets.refresh(context) else super.onReceive(context, intent)
     }
+}
+
+/** The smallest deadline widget, 2 by 1: the gameweek and when, beside the time left. */
+class DeadlineWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
+        Widgets.draw(context, manager, ids, Widgets.Kind.DEADLINE)
 }
 
 /** The small league widget, 2 by 2. */

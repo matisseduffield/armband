@@ -12,6 +12,32 @@ struct SidekickWidgets: WidgetBundle {
         CountdownWidget()
         TableWidget()
         WideWidget()
+        LockWidget()
+    }
+}
+
+/// The deadline on the Lock Screen: a short block, or one line above the clock.
+struct LockWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "lock", provider: Provider(ticks: true)) { entry in
+            LockCard(family: nil) { family in LockFace(state: entry.state, date: entry.date, inline: family == .accessoryInline) }
+        }
+        .configurationDisplayName("Deadline")
+        .description("The next gameweek deadline on your Lock Screen.")
+        .supportedFamilies([.accessoryRectangular, .accessoryInline])
+    }
+}
+
+/// A Lock Screen face: no card of its own; a tap opens the team.
+struct LockCard<Face: View>: View {
+    let family: WidgetFamily?
+    @ViewBuilder let face: (WidgetFamily) -> Face
+    @Environment(\.widgetFamily) private var shown
+
+    var body: some View {
+        face(family ?? shown)
+            .containerBackground(for: .widget) { Color.clear }
+            .widgetURL(URL(string: "sidekick-widget://open/team"))
     }
 }
 

@@ -32,13 +32,27 @@ struct CountdownFace: View {
     var body: some View {
         let next = state?.deadline(after: date)
         VStack(alignment: .leading, spacing: 0) {
-            Text(next.map { "Gameweek \($0.gw)" } ?? "Next deadline")
-                .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
+            HStack(spacing: 6) {
+                Mark(colors: colors)
+                Text(next.map { "Gameweek \($0.gw)" } ?? "Next deadline")
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
+            }
             Spacer(minLength: 4)
             count(next)
             Text(next.map { CountdownFace.when($0.date, zone: state?.zone ?? "") } ?? "Open Sidekick")
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
                 .padding(.top, 4)
+            if let next {
+                // How much of the week before the deadline has gone.
+                let gone = min(1, max(0.03, 1 - next.date.timeIntervalSince(date) / (7 * 86400)))
+                GeometryReader { box in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(colors.row)
+                        Capsule().fill(colors.live).frame(width: box.size.width * gone)
+                    }
+                }
+                .frame(height: 4).padding(.top, 10)
+            }
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -100,9 +114,10 @@ struct TableFace: View {
         let live = state?.state == "live"
         VStack(spacing: 0) {
             HStack(spacing: 0) {
+                Mark(colors: colors).padding(.trailing, 6)
                 Text((state?.gw ?? 0) > 0 ? "GW\(state?.gw ?? 0)" : "League")
                 Spacer(minLength: 4)
-                Text(live ? "Live" : state?.state == "final" ? "Final" : "").foregroundStyle(live ? colors.live : colors.muted)
+                Text(live ? "● Live" : state?.state == "final" ? "Final" : "").foregroundStyle(live ? colors.live : colors.muted)
             }
             .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
             .padding(.horizontal, 6).padding(.bottom, 4)
@@ -135,7 +150,7 @@ struct TableFace: View {
                 .layoutPriority(1)
             if wide {
                 Text("\(row.gw)").font(.system(size: 13, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(live ? colors.live : colors.muted)
+                    .foregroundStyle(colors.live)
                     .frame(width: 34, alignment: .trailing)
                     .layoutPriority(1)
             }
@@ -160,5 +175,53 @@ struct WideFace: View {
             Rectangle().fill(WidgetColors(dark: scheme == .dark).line).frame(width: 1).padding(.horizontal, 10)
             TableFace(state: state, wide: true)
         }
+    }
+}
+
+/// The app's shirt, small and in its green, before a widget's heading.
+struct Mark: View {
+    let colors: WidgetColors
+    var body: some View {
+        Image(systemName: "tshirt.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(colors.live)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The Lock Screen deadline: a line of words beside the clock, or a small block of three lines.
+/// Drawn in the phone's own Lock Screen colours, so no card and no colours of its own.
+struct LockFace: View {
+    let state: WidgetState?
+    let date: Date
+    let inline: Bool
+
+    var body: some View {
+        let next = state?.deadline(after: date)
+        if inline {
+            if let next { Text("GW\(next.gw) · \(LockFace.left(next.date, from: date))") } else { Text("Sidekick") }
+        } else {
+            VStack(alignment: .leading, spacing: 1) {
+                Label(next.map { "GW\($0.gw) deadline" } ?? "Next deadline", systemImage: "tshirt.fill")
+                    .font(.system(size: 13, weight: .semibold)).labelStyle(.titleAndIcon)
+                if let next {
+                    if next.date.timeIntervalSince(date) > 86400 {
+                        Text(LockFace.left(next.date, from: date)).font(.system(size: 24, weight: .heavy)).monospacedDigit()
+                    } else {
+                        Text(next.date, style: .timer).font(.system(size: 22, weight: .heavy)).monospacedDigit()
+                    }
+                    Text(CountdownFace.when(next.date, zone: state?.zone ?? "")).font(.system(size: 13, weight: .medium)).opacity(0.75)
+                } else {
+                    Text("Open Sidekick").font(.system(size: 15, weight: .semibold))
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// "3d 11h", or "5h 42m" in the last day.
+    static func left(_ deadline: Date, from now: Date) -> String {
+        let mins = max(0, Int(deadline.timeIntervalSince(now) / 60))
+        return mins >= 1440 ? "\(mins / 1440)d \(mins % 1440 / 60)h" : "\(mins / 60)h \(mins % 60)m"
     }
 }
