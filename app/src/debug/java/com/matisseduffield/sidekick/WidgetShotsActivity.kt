@@ -1,4 +1,4 @@
-package com.matisseduffield.armband
+package com.matisseduffield.sidekick
 
 import android.app.Activity
 import android.content.res.Configuration

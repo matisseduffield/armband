@@ -1,4 +1,4 @@
-// Armband on this computer: the real Worker in front of the pages in web/.
+// Sidekick on this computer: the real Worker in front of the pages in web/.
 //   node dev.mjs [port]            asks the real FPL API (kept in memory as the Worker would)
 //   node dev.mjs [port] --demo     answers from demo/, a made-up league over a saved snapshot: no network
 //   node dev.mjs [port] --save     as the first, and also writes every FPL answer into fixtures-local/
@@ -54,4 +54,4 @@ http.createServer(async (req, res) => {
   if (!full.startsWith(path.join(here, 'web')) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); return res.end('Not found'); }
   res.writeHead(200, { 'Content-Type': TYPES[file.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   res.end(fs.readFileSync(full));
-}).listen(port, () => console.log(`Armband at http://localhost:${port}${demo ? ' (demo league)' : ''}`));
+}).listen(port, () => console.log(`Sidekick at http://localhost:${port}${demo ? ' (demo league)' : ''}`));

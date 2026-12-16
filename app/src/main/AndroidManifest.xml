@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Reading the public FPL data through Armband's own server. -->
+    <!-- Reading the public FPL data through Sidekick's own server. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Deadline reminders, only once they are turned on in Settings. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -14,7 +14,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Armband">
+        android:theme="@style/Theme.Sidekick">
         <!-- The WebView sends Google no usage statistics. -->
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
 

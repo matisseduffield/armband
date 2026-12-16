@@ -42,9 +42,9 @@ jobs:
           disable-animations: true
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell cmd uimode night no && sleep 2 && adb shell am start -W -n com.matisseduffield.armband/.WidgetShotsActivity && sleep 6
-            adb shell cmd uimode night yes && sleep 2 && adb shell am start -W -n com.matisseduffield.armband/.WidgetShotsActivity && sleep 6
-            mkdir -p shots && adb pull /sdcard/Android/data/com.matisseduffield.armband/files/. shots/ && ls shots
+            adb shell cmd uimode night no && sleep 2 && adb shell am start -W -n com.matisseduffield.sidekick/.WidgetShotsActivity && sleep 6
+            adb shell cmd uimode night yes && sleep 2 && adb shell am start -W -n com.matisseduffield.sidekick/.WidgetShotsActivity && sleep 6
+            mkdir -p shots && adb pull /sdcard/Android/data/com.matisseduffield.sidekick/files/. shots/ && ls shots
       # Also in the log, for a reader that can't download artifacts: one line a picture.
       - name: Print the pictures
         run: for f in shots/widget-*.png; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done

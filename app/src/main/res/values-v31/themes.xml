@@ -1,7 +1,7 @@
 <resources>
     <!-- Android 12+ launch screen: the app's own background with the icon, so
-         opening Armband goes straight from the icon to the page's colours. -->
-    <style name="Theme.Armband" parent="android:Theme.Material.Light.NoActionBar">
+         opening Sidekick goes straight from the icon to the page's colours. -->
+    <style name="Theme.Sidekick" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/page_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

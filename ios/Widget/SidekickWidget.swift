@@ -7,7 +7,7 @@ import WidgetKit
 /// for a redraw when it changes. The countdown also draws itself again whenever its
 /// words change.
 @main
-struct ArmbandWidgets: WidgetBundle {
+struct SidekickWidgets: WidgetBundle {
     var body: some Widget {
         CountdownWidget()
         TableWidget()
@@ -57,7 +57,7 @@ struct Card<Face: View>: View {
     var body: some View {
         face()
             .containerBackground(WidgetColors(dark: scheme == .dark).card, for: .widget)
-            .widgetURL(URL(string: "armband-widget://open/\(screen)"))
+            .widgetURL(URL(string: "sidekick-widget://open/\(screen)"))
     }
 }
 

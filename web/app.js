@@ -1,14 +1,14 @@
-// Armband, the app: what is kept on the phone, how FPL's data is fetched and
+// Sidekick, the app: what is kept on the phone, how FPL's data is fetched and
 // kept, and which screen is showing. The screens themselves are in
 // screens.js and more.js; the football sums are in fpl.js.
 //
 // Nothing here signs in to FPL. Every request is a public page of the FPL API,
-// asked through Armband's own server (worker/worker.js), which keeps a short copy.
+// asked through Sidekick's own server (worker/worker.js), which keeps a short copy.
 (function () {
   'use strict';
-  const KEY = 'armband.v1';
+  const KEY = 'sidekick.v1';
   const shell = location.protocol === 'app:' || location.hostname === 'appassets.androidplatform.net';
-  const API = (shell ? 'https://armband.teloone.au' : '') + '/api/fpl/';
+  const API = (shell ? 'https://sidekick.teloone.au' : '') + '/api/fpl/';
   const view = document.getElementById('view'), tabs = document.getElementById('tabs');
   const h = Charts.esc;
 
@@ -36,7 +36,7 @@
   let usedStale = 0;
   const store = new Promise(done => {
     try {
-      const open = indexedDB.open('armband', 1);
+      const open = indexedDB.open('sidekick', 1);
       open.onupgradeneeded = () => open.result.createObjectStore('kept');
       open.onsuccess = () => done(open.result);
       open.onerror = () => done(null);
@@ -162,7 +162,7 @@
     unavailable: 'FPL isn’t answering right now.',
   };
   const missing = code => WORDS[code] || WORDS.unavailable;
-  const problem = (e, title) => head(title || 'Armband') + `<div class="pad"><div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${missing(e && e.code)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
+  const problem = (e, title) => head(title || 'Fantasy Sidekick') + `<div class="pad"><div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${missing(e && e.code)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
 
   // ---- Which screen ----------------------------------------------------------
   const screens = {}, acts = {}, typed = {};
@@ -192,7 +192,7 @@
     trail = []; location.replace('#/' + (r.arg.length || !TABS.some(t => t[0] === r.name) ? UNDER[r.name] || 'home' : 'home'));
     return true;
   }
-  window.armbandBack = goBack;
+  window.sidekickBack = goBack;
   async function draw() {
     const my = ++turn, r = where(), fresh = location.hash !== shown;
     if (!S.entry && r.name !== 'setup') { location.replace('#/setup'); return; }

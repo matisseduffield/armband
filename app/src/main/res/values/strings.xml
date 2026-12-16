@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Armband</string>
+    <string name="app_name">Sidekick</string>
     <string name="widget_countdown_name">Deadline</string>
     <string name="widget_table_name">League</string>
     <string name="widget_wide_name">Deadline and league</string>

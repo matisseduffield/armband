@@ -1,13 +1,18 @@
-# Armband's Worker on Cloudflare: the short copy of the public FPL API that the
-# apps read (worker.js), at https://armband.teloone.au. Free tier: no database,
+# Sidekick's Worker on Cloudflare: the short copy of the public FPL API that the
+# apps read (worker.js), at https://sidekick.teloone.au. Free tier: no database,
 # only Cloudflare's own cache.
 #
 # Deploy from this folder: npx --yes wrangler@4 deploy
-name = "armband"
+name = "sidekick"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = false
 
+[[routes]]
+pattern = "sidekick.teloone.au"
+custom_domain = true
+
+# The address the app first had, kept working for anyone who was sent it.
 [[routes]]
 pattern = "armband.teloone.au"
 custom_domain = true

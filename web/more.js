@@ -16,7 +16,7 @@
 
   // ---- Fixtures --------------------------------------------------------------
   // Every team's next eight gameweeks, coloured from easy to hard. The colours
-  // come from FPL's own rating, or from Armband's, worked out from results so far.
+  // come from FPL's own rating, or from Sidekick's, worked out from results so far.
   screens.fixtures = async () => {
     const c = await core(), s = c.season, from = (s.next || s.current || { id: 1 }).id, gws = [];
     for (let g = from; g <= Math.min(38, from + 7); g++) gws.push(g);
@@ -31,7 +31,7 @@
     const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:44px repeat(${gws.length},minmax(51px,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
       + teams.map(t => `<div class="t">${h(t.short_name)}</div>` + gws.map(g => { const m = games(t, g); return m.length === 0 ? '<div></div>' : m.length === 1 ? `<div ${cell(m[0])}</div>` : `<div class="dbl">${m.map(x => `<i ${cell(x)}</i>`).join('')}</div>`; }).join('')).join('') + '</div></div>';
     const legend = `<div class="leg">Easy${[1, 2, 3, 4, 5].map(d => `<i style="background:var(--f${d})"></i>`).join('')}Hard</div>`;
-    return head('Fixtures', { back }) + `<div class="pad" style="margin-bottom:10px">${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button></div></div>${legend}${grid}<p class="note" style="margin-top:12px">${mode === 'form' ? 'Rated by Armband from this season’s results, with home advantage counted.' : 'Rated by FPL.'} H is home, A is away.</p>`;
+    return head('Fixtures', { back }) + `<div class="pad" style="margin-bottom:10px">${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button></div></div>${legend}${grid}<p class="note" style="margin-top:12px">${mode === 'form' ? 'Rated by Sidekick from this season’s results, with home advantage counted.' : 'Rated by FPL.'} H is home, A is away.</p>`;
   };
 
   // ---- Players ---------------------------------------------------------------
@@ -97,7 +97,7 @@
   };
 
   // ---- Prices ----------------------------------------------------------------
-  // FPL publishes how near each player is to a price change. Armband shows that
+  // FPL publishes how near each player is to a price change. Sidekick shows that
   // figure as it is given and makes no forecast of its own.
   screens.prices = async () => {
     const c = await core(), mode = ui.prices || 'rise', squad = await mine(c);
@@ -141,9 +141,9 @@
       + `<div class="tile slim"><a class="lr tall" href="#/setup">${h(S.me ? S.me.team : 'Your team')}<span>ID ${S.entry}</span></a><a class="lr tall" href="#/setup/league">${h(S.league ? S.league.name : 'League')}<span>Change</span></a></div>`
       + `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Names on charts</div>${people}<a class="lr tall" href="#/setup/rivals">Who to track<span>${S.tracked.length} of 7</span></a></div>`
       + `<div class="tile slim"><label class="lr tall">Time zone<select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`
-      + (A.native && A.native.inApp ? `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Deadline reminders</div>${[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="pick${(S.remind || {})[k] ? ' on' : ''}" data-act="remind" data-k="${k}"><span>${word}</span><i class="box"></i></button>`).join('')}${A.native.allowed === false && ((S.remind || {}).day || (S.remind || {}).hours) ? '<button class="lr tall" data-act="notify-settings" style="width:100%;color:var(--warn)">Notifications are off for Armband<span>Turn on</span></button>' : ''}</div>` : '')
+      + (A.native && A.native.inApp ? `<div class="tile slim"><div class="ct" style="margin:8px 0 2px">Deadline reminders</div>${[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="pick${(S.remind || {})[k] ? ' on' : ''}" data-act="remind" data-k="${k}"><span>${word}</span><i class="box"></i></button>`).join('')}${A.native.allowed === false && ((S.remind || {}).day || (S.remind || {}).hours) ? '<button class="lr tall" data-act="notify-settings" style="width:100%;color:var(--warn)">Notifications are off for Sidekick<span>Turn on</span></button>' : ''}</div>` : '')
       + `<div class="seg">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</div>`
-      + `<p class="note">Armband is unofficial and has no connection to the Premier League or Fantasy Premier League. It reads only what FPL shows publicly, and can’t change your team.</p></div>`;
+      + `<p class="note">Fantasy Sidekick is unofficial and has no connection to the Premier League or Fantasy Premier League. It reads only what FPL shows publicly, and can’t change your team.</p></div>`;
   };
   typed['nick!'] = el => { const v = el.value.trim(); if (v) S.nick[el.dataset.id] = v; else delete S.nick[el.dataset.id]; A.save(); A.draw(); };
   typed['tz!'] = el => { S.tz = el.value; A.save(); A.draw(); };

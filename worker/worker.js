@@ -1,4 +1,4 @@
-// Armband's server: a Cloudflare Worker that keeps a short copy of the public
+// Sidekick's server: a Cloudflare Worker that keeps a short copy of the public
 // Fantasy Premier League API, so a group of phones asks FPL once, not once each.
 //
 //   GET /api/fpl/<path>   the same answer FPL gives for /api/<path>, for the
@@ -32,7 +32,7 @@ const ROUTES = [
 
 // The pages, read from GitHub: web/ as it stood at one commit, so what a browser
 // gets changes only when this line does. From the first release on this becomes
-// the public armband-releases repository, as in the other apps.
+// the public sidekick-releases repository, as in the other apps.
 const WEB = 'https://raw.githubusercontent.com/matisseduffield/armband/78c703d02855a5c64058429eea34b11b992f3413/web/';
 const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', woff2: 'font/woff2', txt: 'text/plain; charset=utf-8', json: 'application/json' };
 // Not for search engines: the app is unofficial and has not been released.

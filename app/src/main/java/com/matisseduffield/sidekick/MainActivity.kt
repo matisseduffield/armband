@@ -1,4 +1,4 @@
-package com.matisseduffield.armband
+package com.matisseduffield.sidekick
 
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -44,9 +44,9 @@ class MainActivity : ComponentActivity() {
         const val APP_HOST = WebViewAssetLoader.DEFAULT_DOMAIN
         const val APP_ORIGIN = "https://$APP_HOST"
         const val START_URL = "$APP_ORIGIN/assets/index.html"
-        const val BRIDGE_NAME = "armbandApp"
-        // The page's armbandBack() goes back a screen and says whether it did.
-        const val BACK_JS = "(() => typeof armbandBack === 'function' && armbandBack() === true)()"
+        const val BRIDGE_NAME = "sidekickApp"
+        // The page's sidekickBack() goes back a screen and says whether it did.
+        const val BACK_JS = "(() => typeof sidekickBack === 'function' && sidekickBack() === true)()"
         val ROUTE = Regex("^[a-z]+$")
     }
 

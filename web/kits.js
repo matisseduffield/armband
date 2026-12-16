@@ -1,4 +1,4 @@
-// Shirts for the pitch. These are Armband's own drawings: a club's colours and
+// Shirts for the pitch. These are Sidekick's own drawings: a club's colours and
 // pattern only, with no badge, sponsor or maker's mark. Keyed by the short team
 // name FPL uses; a team not listed here gets a plain grey shirt.
 (function (root) {

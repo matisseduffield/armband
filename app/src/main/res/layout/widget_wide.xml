@@ -40,6 +40,6 @@
             <TextView android:id="@+id/total3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="987" />
             <TextView android:id="@+id/gw3" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="62" android:layout_width="34dp" android:gravity="end" />
         </LinearLayout>
-        <TextView android:id="@+id/tbEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="Open Armband to set up" android:visibility="gone" android:paddingStart="6dp" />
+        <TextView android:id="@+id/tbEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="Open Sidekick to set up" android:visibility="gone" android:paddingStart="6dp" />
     </LinearLayout>
 </LinearLayout>

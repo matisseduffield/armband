@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.matisseduffield.armband"
+    namespace = "com.matisseduffield.sidekick"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.matisseduffield.armband"
+        applicationId = "com.matisseduffield.sidekick"
         minSdk = 27
         targetSdk = 36
         // CI sets these from the release tag (VERSION_NAME / VERSION_CODE), so

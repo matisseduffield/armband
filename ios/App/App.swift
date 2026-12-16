@@ -1,12 +1,12 @@
 import UIKit
 import WidgetKit
 
-/// Armband on iPhone: the pages in web/, kept in the app and shown at app://armband/.
+/// Sidekick on iPhone: the pages in web/, kept in the app and shown at app://sidekick/.
 @MainActor
 enum App {
     static let config = ShellConfig(
-        bridge: "armbandApp",
-        host: "armband",
+        bridge: "sidekickApp",
+        host: "sidekick",
         root: "/",
         start: "/index.html",
         background: UIColor(named: "Page") ?? .systemBackground
@@ -30,9 +30,9 @@ enum App {
     /// A tapped deadline reminder opens the squad.
     static func openedReminder() { open("team") }
 
-    /// A home screen widget tapped: armband-widget://open/<screen>.
+    /// A home screen widget tapped: sidekick-widget://open/<screen>.
     static func opened(link: URL) {
-        guard link.scheme == "armband-widget", link.host == "open",
+        guard link.scheme == "sidekick-widget", link.host == "open",
               let screen = link.pathComponents.first(where: { $0 != "/" }) else { return }
         open(screen)
     }

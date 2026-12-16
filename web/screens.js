@@ -59,7 +59,7 @@
     const hurt = squad.map(id => c.el[id]).filter(e => e && flag(e));
     const news = hurt.length ? `<a class="tile" href="#/news"><div class="ct">Your squad</div>${hurt.map(e => `<div class="lr">${h(e.web_name)}<span class="clip">${h(String(e.news || '').split(' - ')[0])}</span><em style="color:var(--warn)">${flag(e)}</em></div>`).join('')}</a>` : '';
 
-    return head(S.me ? S.me.team : 'Armband', { over: S.league ? S.league.name : '' }) + `<div class="pad">${top}${tiles}${chart}${kicks}${news}</div>`;
+    return head(S.me ? S.me.team : 'Fantasy Sidekick', { over: S.league ? S.league.name : '' }) + `<div class="pad">${top}${tiles}${chart}${kicks}${news}</div>`;
   };
 
   // ---- Team ------------------------------------------------------------------
@@ -214,7 +214,7 @@
       const rows = st.members.filter(r => r.entry !== st.entry);
       return head('Who to track', { over: st.league.name, back: ['#/setup/league', 'League'] }) + `<div class="pad"><p class="lead">Tick up to seven rivals. Each gets a colour that stays theirs on every chart.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(r.player_name)}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}<button class="btn" data-act="setup-done">Done</button></div>`;
     }
-    return head('Armband', S.entry ? { back: ['#/settings', 'Settings'] } : {}) + `<div class="pad"><p class="lead">Enter your FPL team ID, or paste the link to your team.</p><div class="field"><input id="entry" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="Team ID or link" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button><p class="note" style="text-align:left;padding:4px 10px">On the FPL site, open Points. Your ID is the number after “entry/” in the address. Armband only reads what FPL shows publicly and never asks for your password.</p></div>`;
+    return head('Fantasy Sidekick', S.entry ? { back: ['#/settings', 'Settings'] } : {}) + `<div class="pad"><p class="lead">Enter your FPL team ID, or paste the link to your team.</p><div class="field"><input id="entry" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="Team ID or link" value="${h(st.typed || '')}"></div>${st.err ? `<p class="err">${st.err}</p>` : ''}<button class="btn" data-act="setup-find">${st.busy ? 'Looking' : 'Continue'}</button><p class="note" style="text-align:left;padding:4px 10px">On the FPL site, open Points. Your ID is the number after “entry/” in the address. Sidekick only reads what FPL shows publicly and never asks for your password.</p></div>`;
   };
   acts['setup-find'] = async () => {
     const st = setup(), box = document.getElementById('entry');

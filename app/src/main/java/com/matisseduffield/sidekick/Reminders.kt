@@ -1,4 +1,4 @@
-package com.matisseduffield.armband
+package com.matisseduffield.sidekick
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -57,7 +57,7 @@ object Reminders {
             val at = item.optLong("at")
             if (at <= System.currentTimeMillis()) continue
             val intent = Intent(context, Receiver::class.java)
-                .putExtra("title", item.optString("title", "Armband"))
+                .putExtra("title", item.optString("title", "Fantasy Sidekick"))
                 .putExtra("body", item.optString("body"))
             val pending = PendingIntent.getBroadcast(context, i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             alarms.setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW_MS, pending)
@@ -87,7 +87,7 @@ object Reminders {
             )
             val note = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(intent.getStringExtra("title") ?: "Armband")
+                .setContentTitle(intent.getStringExtra("title") ?: "Fantasy Sidekick")
                 .setContentText(intent.getStringExtra("body") ?: "")
                 .setContentIntent(open)
                 .setAutoCancel(true)

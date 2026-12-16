@@ -86,4 +86,4 @@ for (const name of names) {
 const state = { entry: ME, me: { player: CAST[ME].slice(0, 2).join(' '), team: CAST[ME][2] }, league: { id: LEAGUE, name: 'Sunday League' }, tracked: cast.filter(id => id !== ME && CAST[id]).slice(0, 7), people: {}, nick: {}, tz: '', theme: 'system' };
 for (const id of state.tracked) state.people[id] = { player: CAST[id].slice(0, 2).join(' '), team: CAST[id][2] };
 fs.writeFileSync(path.join(to, 'state.json'), JSON.stringify(state));
-console.log(`demo/ made from ${names.length} saved answers${live ? ', part-way through Gameweek ' + gw : ''}.\nTo open the app on it, run this in the browser console and reload:\n  localStorage.setItem('armband.v1', ${JSON.stringify(JSON.stringify(state))})`);
+console.log(`demo/ made from ${names.length} saved answers${live ? ', part-way through Gameweek ' + gw : ''}.\nTo open the app on it, run this in the browser console and reload:\n  localStorage.setItem('sidekick.v1', ${JSON.stringify(JSON.stringify(state))})`);

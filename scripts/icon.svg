@@ -1,4 +1,4 @@
-<!-- The app icon: a captain's armband, green with a C, tilted a little. Armband's own drawing.
+<!-- The app icon: a captain's armband, green with a C, tilted a little. Sidekick's own drawing.
      The same shapes as the Android icon (app/src/main/res/drawable/ic_launcher_foreground.xml).
      The iPhone icon (ios/App/Assets.xcassets/AppIcon.appiconset/icon.png) is this file drawn at 1024 pixels, with no transparency. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="18 18 72 72">

@@ -11,8 +11,8 @@ on:
 permissions:
   contents: read
 env:
-  APP: Armband
-  BUNDLE: com.matisseduffield.armband
+  APP: Sidekick
+  BUNDLE: com.matisseduffield.sidekick
 jobs:
   simulator:
     runs-on: xcode-27

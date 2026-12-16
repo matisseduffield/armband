@@ -36,7 +36,7 @@ struct CountdownFace: View {
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
             Spacer(minLength: 4)
             count(next)
-            Text(next.map { CountdownFace.when($0.date, zone: state?.zone ?? "") } ?? "Open Armband")
+            Text(next.map { CountdownFace.when($0.date, zone: state?.zone ?? "") } ?? "Open Sidekick")
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
                 .padding(.top, 4)
         }
@@ -108,7 +108,7 @@ struct TableFace: View {
             .padding(.horizontal, 6).padding(.bottom, 4)
             if rows.isEmpty {
                 // On the wide widget the countdown beside it already says to open the app.
-                Text(wide ? "" : state == nil ? "Open Armband to set up" : "Open Armband")
+                Text(wide ? "" : state == nil ? "Open Sidekick to set up" : "Open Sidekick")
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(colors.muted)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)

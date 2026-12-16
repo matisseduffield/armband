@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Armband"
+rootProject.name = "Sidekick"
 include(":app")

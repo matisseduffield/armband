@@ -47,7 +47,7 @@ struct WidgetState: Codable, Equatable {
     let state: String
     let rows: [Row]
 
-    static let group = "group.com.matisseduffield.armband"
+    static let group = "group.com.matisseduffield.sidekick"
     private static let key = "widget"
 
     static func load() -> WidgetState? {

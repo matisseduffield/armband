@@ -1,12 +1,12 @@
-// Armband inside its phone app. The Android and iPhone apps are thin shells
+// Sidekick inside its phone app. The Android and iPhone apps are thin shells
 // around this page; here the page tells the shell what it needs done natively:
 // the bar colours, Back, the home screen widgets and the deadline reminders.
 // In a browser there is no shell and none of this runs.
 (function () {
   'use strict';
-  const A = App, { S, get, core } = A, app = window.armbandApp;
+  const A = App, { S, get, core } = A, app = window.sidekickApp;
   const tell = msg => { if (app) try { app.postMessage(JSON.stringify(msg)); } catch { /* the shell has gone: nothing to tell */ } };
-  // allowed: whether the phone lets Armband send notifications (null until the shell has said).
+  // allowed: whether the phone lets Sidekick send notifications (null until the shell has said).
   const N = A.native = { inApp: !!app, allowed: null, version: '', tell };
   if (!app) return;
 

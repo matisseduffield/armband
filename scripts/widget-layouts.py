@@ -47,7 +47,7 @@ def table(with_gw, weight="1"):
             {text("tbState", 13, "widget_live", sample="Live")}
         </LinearLayout>
         {"".join(rows)}
-        {text("tbEmpty", 13, "widget_muted", sample="Open Armband to set up", extra='android:visibility="gone" android:paddingStart="6dp" ')}
+        {text("tbEmpty", 13, "widget_muted", sample="Open Sidekick to set up", extra='android:visibility="gone" android:paddingStart="6dp" ')}
     </LinearLayout>'''
 
 

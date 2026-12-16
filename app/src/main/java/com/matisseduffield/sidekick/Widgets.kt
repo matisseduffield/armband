@@ -1,4 +1,4 @@
-package com.matisseduffield.armband
+package com.matisseduffield.sidekick
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -37,7 +37,7 @@ import java.util.Locale
 object Widgets {
     private const val PREFS = "widget"
     private const val KEY = "state"
-    const val TICK = "com.matisseduffield.armband.WIDGET_TICK"
+    const val TICK = "com.matisseduffield.sidekick.WIDGET_TICK"
     private const val ROUTE = "route"
     private const val DAY = 86_400_000L
     private const val HOUR = 3_600_000L
@@ -104,7 +104,7 @@ object Widgets {
         if (next == null) {
             views.setTextViewText(R.id.cdTitle, "Next deadline")
             views.setTextViewText(R.id.cdCount, "–")
-            views.setTextViewText(R.id.cdWhen, "Open Armband")
+            views.setTextViewText(R.id.cdWhen, "Open Sidekick")
             views.setViewVisibility(R.id.cdCount, View.VISIBLE)
             views.setViewVisibility(R.id.cdClock, View.GONE)
             return "No deadline yet"
@@ -178,7 +178,7 @@ object Widgets {
     private fun open(context: Context, route: String): PendingIntent {
         // A different address for each screen, so each has a PendingIntent of its own.
         val intent = Intent(context, MainActivity::class.java)
-            .setAction(ROUTE).setData(Uri.parse("armband-widget://open/$route")).putExtra(ROUTE, route)
+            .setAction(ROUTE).setData(Uri.parse("sidekick-widget://open/$route")).putExtra(ROUTE, route)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
