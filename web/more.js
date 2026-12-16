@@ -45,7 +45,7 @@
       const rank = me.summary_overall_rank, all = c.b.total_players || 0, top = rank && all ? Math.max(0.001, rank / all) : null;
       const pct = top == null ? null : top < 0.01 ? '<1' : String(Math.ceil(top * 100));
       const R = 25, L = 2 * Math.PI * R, fill = top == null ? 0 : Math.max(0.03, 1 - top);
-      const ring = `<svg class="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="rt"/><circle cx="32" cy="32" r="${R}" class="rf" stroke-dasharray="${(L * fill).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`;
+      const ring = `<svg class="yring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="rt"/><circle cx="32" cy="32" r="${R}" class="rf" stroke-dasharray="${(L * fill).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`;
       const ringBox = `<div class="ringb">${ring}<div><small>${pct == null ? '' : 'Top'}</small><b>${pct == null ? '–' : pct + '%'}</b></div></div>`;
       const mine2 = rows && rows.find(r => r.id === S.entry && !r.lost), of = rows ? rows.filter(r => !r.lost).length : 0;
       const stats = [[rank ? short(rank) : '–', 'Rank'], [num(me.summary_overall_points), 'Points'], mine2 && mine2.place ? [th(mine2.place), `Of ${of} in group`] : [num(me.summary_event_points), 'This week']];
@@ -287,7 +287,7 @@
       ...[['day', 'A day before'], ['hours', 'Two hours before']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${ic('remind', k === 'day' ? 'm4' : 'm7')}${word}<i class="tog"></i></button>`),
       A.native.allowed === false && (want.day || want.hours) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">${ic('remind', 'warn')}Notifications are off<span>Turn on</span></button>` : '',
     ]) : '';
-    const look = `<div class="sl">Look</div><div class="tile lst themes">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}"><i class="tp ${v}"><u></u><u></u><u></u></i><span>${word}</span></button>`).join('')}</div>`
+    const look = `<div class="sl">Look</div><div class="tile lst themes">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}"><i class="thp ${v}"><u></u><u></u><u></u></i><span>${word}</span></button>`).join('')}</div>`
       + `<div class="tile slim lst"><label class="lr tall">${ic('zone', 'm1')}<span class="nm" style="margin:0;white-space:nowrap">Time zone</span><select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`;
     const about = sec('About', [
       `<a class="lr tall go" href="https://sidekick.teloone.au/help.html">${ic('help', 'm6')}Help<span></span></a>`,

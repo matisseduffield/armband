@@ -700,11 +700,11 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .lst .lr.go span { margin-left: auto; }
 .lst .lr.go span.nm { margin-left: 0; color: inherit; font-size: inherit; text-align: left; }
 .youc { display: grid; grid-template-columns: 64px 1fr; gap: 6px 14px; align-items: center; padding: 16px 18px; border-radius: 20px; text-decoration: none; color: inherit; margin-bottom: 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--m1) 18%, var(--card)), var(--card) 66%); }
-.youc .ring { width: 64px; height: 64px; grid-row: span 1; }
-.ring .rt { fill: none; stroke: var(--raised); stroke-width: 6; }
-.ring .rf { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
-.ring text { font-size: 10px; font-weight: 650; fill: var(--muted); }
-.ring text.big { font-size: 14.5px; font-weight: 800; fill: var(--ink); }
+.youc .yring { width: 64px; height: 64px; grid-row: span 1; }
+.yring .rt { fill: none; stroke: var(--raised); stroke-width: 6; }
+.yring .rf { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
+.yring text { font-size: 10px; font-weight: 650; fill: var(--muted); }
+.yring text.big { font-size: 14.5px; font-weight: 800; fill: var(--ink); }
 .youc .yn { min-width: 0; }
 .youc .yn b { display: block; font-size: 19px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .youc .yn span { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--muted); margin-top: 3px; }
@@ -735,14 +735,14 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px; margin-bottom: 10px; }
 .themes button { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; font-weight: 650; color: var(--muted); padding: 4px 0 2px; }
 .themes button.on { color: var(--ink); }
-.tp { display: flex; flex-direction: column; gap: 4px; width: 62px; height: 78px; border-radius: 12px; padding: 9px 8px; box-shadow: 0 0 0 1px var(--line); }
-.themes button.on .tp { box-shadow: 0 0 0 2.5px var(--accent); }
-.tp u { display: block; height: 11px; border-radius: 4px; }
-.tp u:first-child { width: 60%; height: 7px; margin-bottom: 3px; }
-.tp.dark { background: #0E1012; } .tp.dark u { background: #24282C; }
-.tp.light { background: #F2F3F0; } .tp.light u { background: #fff; box-shadow: 0 0 0 1px #E4E6E2; }
-.tp.system { background: linear-gradient(90deg, #F2F3F0 50%, #0E1012 50%); }
-.tp.system u { background: linear-gradient(90deg, #fff 50%, #24282C 50%); }
+.thp { display: flex; flex-direction: column; gap: 4px; width: 62px; height: 78px; border-radius: 12px; padding: 9px 8px; box-shadow: 0 0 0 1px var(--line); }
+.themes button.on .thp { box-shadow: 0 0 0 2.5px var(--accent); }
+.thp u { display: block; height: 11px; border-radius: 4px; }
+.thp u:first-child { width: 60%; height: 7px; margin-bottom: 3px; }
+.thp.dark { background: #0E1012; } .thp.dark u { background: #24282C; }
+.thp.light { background: #F2F3F0; } .thp.light u { background: #fff; box-shadow: 0 0 0 1px #E4E6E2; }
+.thp.system { background: linear-gradient(90deg, #F2F3F0 50%, #0E1012 50%); }
+.thp.system u { background: linear-gradient(90deg, #fff 50%, #24282C 50%); }
 .lr.nick { gap: 12px; }
 .lr.nick .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .lr.nick .who { flex: 1; min-width: 0; margin: 0; display: flex; flex-direction: column; text-align: left; color: inherit; font-size: inherit; }
@@ -759,8 +759,8 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .tile.glow { background: linear-gradient(150deg, color-mix(in srgb, var(--t) 17%, var(--card)), var(--card) 64%); }
 .dl .cap { color: color-mix(in srgb, var(--t) 70%, var(--ink)); }
 .dl .cd s { color: color-mix(in srgb, var(--t) 75%, var(--muted)); }
-.wk { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--t) 14%, var(--raised)); margin-top: 14px; overflow: hidden; }
-.wk i { display: block; height: 100%; border-radius: 3px; background: var(--t); }
+.wkb { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--t) 14%, var(--raised)); margin-top: 14px; overflow: hidden; }
+.wkb i { display: block; height: 100%; border-radius: 3px; background: var(--t); }
 .rep { background: linear-gradient(150deg, color-mix(in srgb, var(--m4) 15%, var(--card)), var(--card) 60%); }
 .rep .lr { gap: 12px; }
 .rep .lr.tall { min-height: 58px; }

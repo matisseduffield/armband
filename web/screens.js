@@ -56,9 +56,9 @@
     if (s.next && s.deadline) {
       const at = parts(s.deadline);
       // A bar that fills as the time between the last deadline and this one runs out.
-      const end = Date.parse(s.deadline), from = s.current && Date.parse(s.current.deadline_time) < end ? Date.parse(s.current.deadline_time) : end - 7 * 864e5;
+      const end = new Date(s.deadline).getTime(), from = s.current && Date.parse(s.current.deadline_time) < end ? Date.parse(s.current.deadline_time) : end - 7 * 864e5;
       const gone = Math.min(1, Math.max(0.03, (Date.now() - from) / (end - from)));
-      top += `<a class="tile glow dl" style="--t:var(--accent)" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div><div class="wk"><i style="width:${(gone * 100).toFixed(1)}%"></i></div></a>`;
+      top += `<a class="tile glow dl" style="--t:var(--accent)" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div><div class="wkb"><i style="width:${(gone * 100).toFixed(1)}%"></i></div></a>`;
     }
     // Between gameweeks: the report on the one just gone.
     if (!c.playing && s.current && s.current.finished) {
@@ -116,7 +116,7 @@
       foot = '';
       if (s.next && !now) said = A.native.signin
         ? `<button class="said act" data-act="team-signin">${live && live.expired ? 'Sign in to FPL again to see your transfers' : A.native.kept === S.entry ? 'Getting your transfers from FPL' : 'Sign in to FPL to see your transfers'}</button>`
-        : `<div class="said">Your Gameweek ${gw} squad. New transfers show after the deadline.</div>`;
+        : `<div class="said">Squad as of Gameweek ${gw}</div>`;
       else if (live && live.expired) said = `<button class="said act" data-act="team-signin">Sign in to FPL again to update this</button>`;
     }
     const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
