@@ -328,14 +328,14 @@
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     if (was) counted(was);
     if (fresh && shown) moved(r);
-    requestAnimationFrame(() => fit(view));
+    requestAnimationFrame(() => { fit(view); pager(view); });
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
     // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
     view.classList.toggle('bare', tabs.hidden);
     view.classList.toggle('docked', !!view.querySelector('.dock'));
     tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
-    if (fresh) { scrollTo(0, 0); shown = location.hash; }
+    if (fresh) { scrollTo(0, 0); shown = location.hash; pager.at = 0; }
     tick();
     if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
   }
@@ -352,6 +352,16 @@
     }
   }
   if (document.fonts) document.fonts.ready.then(() => fit(view));
+
+  // ---- Rows of cards swiped a page at a time (.ms2), with dots (.msd) that follow.
+  function pager(root) {
+    for (const row of root.querySelectorAll('.ms2')) {
+      const dots = row.nextElementSibling && row.nextElementSibling.classList.contains('msd') ? [...row.nextElementSibling.children] : [];
+      const mark = () => { const at = Math.round(row.scrollLeft / Math.max(1, row.clientWidth + 8)); dots.forEach((d, i) => d.classList.toggle('on', i === Math.min(at, dots.length - 1))); };
+      if (pager.at) row.scrollLeft = pager.at; // a redraw keeps the page you were on
+      row.addEventListener('scroll', () => { pager.at = row.scrollLeft; mark(); }, { passive: true }); mark();
+    }
+  }
   let fitting;
   addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => fit(view), 150); });
 
