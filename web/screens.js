@@ -137,10 +137,11 @@
     const hero = me ? `<div class="tile"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
 
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x && c.el[x.id] ? c.el[x.id] : null; };
+    const best = Math.max(...have.map(r => r.m.points - (r.m.hits || 0)));
     const table = have.map((r, i) => {
       const k = cap(r);
-      return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? h(k.web_name) + ' (C)' : ''}${r.m.chip ? ' · ' + (CHIP[r.m.chip] || '') : ''}</div></div>`
-        + `<div class="ptsr"><div class="tot">${num(r.total)}</div><div class="gw${g.over ? ' over' : ''}">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}${r.m.points}</div></div></a>`;
+      return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}</span>` : ''}${r.m.chip ? ' · ' + (CHIP[r.m.chip] || '') : ''}</div></div>`
+        + `<div class="ptsr"><div class="tot">${num(r.total)}</div><div class="gw${g.over ? ' over' : ''}${have.length > 1 && r.m.points - (r.m.hits || 0) === best ? ' top' : ''}">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}${r.m.points}</div></div></a>`;
     }).join('') + gone.map(r => `<div class="row"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
 
     // The armband: what each manager's captain has brought in, doubled or tripled.
@@ -178,7 +179,9 @@
       ? held.map(id => `<a class="own" href="#/player/${id}">${Kits.shirt(c.teams[c.el[id].team].short_name, c.el[id].element_type === 1)}<div><b>${h(name(id))}</b><small>${said(owners[id])}</small></div><em>${f.started ? (pts[id] ? pts[id].points : 0) : ''}</em></a>`).join('')
       : '<p class="lead" style="padding:0">Nobody has a player in this match.</p>'}</div>`;
     // The scoreboard: both shirts, the names, the score or the kick-off.
-    const board = `<div class="tile sb"><div>${Kits.shirt(home.short_name)}<b>${h(home.name)}</b></div><strong class="${f.started && !over ? 'on' : ''}">${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : at ? at.time : 'TBC'}<small>${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.day : ''}</small></strong><div>${Kits.shirt(away.short_name)}<b>${h(away.name)}</b></div></div>`;
+    // Winner's goals green, loser's red, as on the fixture rows.
+    const hs = f.team_h_score ?? 0, as = f.team_a_score ?? 0, res = (a, b) => !f.started || a === b ? '' : a > b ? 'w' : 'l';
+    const board = `<div class="tile sb"><div class="${res(hs, as)}">${Kits.shirt(home.short_name)}<b>${h(home.name)}</b></div><strong class="${f.started && !over ? 'on' : ''}">${f.started ? `<i class="${res(hs, as)}">${hs}</i>–<i class="${res(as, hs)}">${as}</i>` : at ? at.time : 'TBC'}<small>${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.day : ''}</small></strong><div class="${res(as, hs)}">${Kits.shirt(away.short_name)}<b>${h(away.name)}</b></div></div>`;
     if (!f.started) return top + `<div class="pad">${board}${group}</div>`;
 
     // Each side, everyone who played: yours in your colour, the group's in grey, the rest faint.
@@ -223,9 +226,10 @@
     // House rules: under a total, what was added or taken off (adjusted totals) or the adjusted total (both).
     const show = scope === 'tracked' && (S.rules || {}).show, ruled = show && show !== 'official' && rows.some(r => r.plus);
     const under = r => !ruled || !r.plus ? '' : `<small>${show === 'both' ? num(r.official + r.plus) : (r.plus > 0 ? '+' : '−') + Math.abs(r.plus)}</small>`;
+    const bestGw = rows.length > 1 ? Math.max(...rows.filter(r => !r.lost && r.gw != null).map(r => r.gw)) : null;
     const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${rows.map(r => r.lost
       ? `<div class="tr" style="${cols}"><div class="rk">–</div><div><div class="n">${h(r.name)}</div><div class="s">Data missing</div></div></div>`
-      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
+      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n">${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
     const wait = c.playing ? '<p class="note">FPL updates this table as matches finish.</p>' : '';
     const house = ruled ? `<p class="note">${show === 'both' ? 'Small figures count your <a href="#/rules">house rules</a>.' : 'Totals count your <a href="#/rules">house rules</a>.'}</p>` : '';
     return top + `<div class="pad">${seg}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${house}${wait}</div>`;

@@ -12,7 +12,7 @@
     try { return (await get(`entry/${S.entry}/event/${c.season.current.id}/picks/`, c.playing ? 120 : 3600)).picks.map(p => p.element); } catch { return []; }
   }
 
-  screens.more = async () => `<div class="pad" style="padding-top:14px"><div class="tile slim">${[['fixtures', 'Fixtures'], ['players', 'Players'], ['prices', 'Prices'], ['news', 'Team news']].map(([k, word]) => `<a class="lr tall" href="#/${k}">${word}</a>`).join('')}</div><div class="tile slim"><a class="lr tall" href="#/season">Your season</a></div><div class="tile slim"><a class="lr tall" href="#/settings">Settings</a></div></div>`;
+  screens.more = async () => `<div class="pad" style="padding-top:14px"><div class="tile slim">${[['fixtures', 'Fixtures'], ['players', 'Players'], ['prices', 'Prices'], ['news', 'Team news']].map(([k, word]) => `<a class="lr tall go" href="#/${k}">${word}</a>`).join('')}</div><div class="tile slim"><a class="lr tall go" href="#/season">Your season</a></div><div class="tile slim"><a class="lr tall go" href="#/settings">Settings</a></div></div>`;
 
   // ---- Fixtures --------------------------------------------------------------
   // Two views. Matches: one gameweek's games day by day, with kick-off times in

@@ -231,8 +231,12 @@
     const th = c.teams[f.team_h] || {}, ta = c.teams[f.team_a] || {}, over = f.finished_provisional || f.finished;
     // Names short enough for a phone row: "Coventry City" is Coventry, "Crystal Palace" Palace.
     const nm = t => h(o.short ? t.short_name : String(t.name || '').replace(/^Crystal /, '').replace(/^Nott'm /, '').replace(/^(?!Man )(.+) (City|Town|United|Athletic)$/, '$1'));
-    const mid = f.started ? `<b class="${over ? '' : 'on'}">${f.team_h_score ?? 0}–${f.team_a_score ?? 0}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : 'TBC'}</b>`;
-    return `<a class="fx" href="#/match/${f.id}"><span><i>${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span>${Kits.shirt(ta.short_name)}<i>${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}</a>`;
+    // A result: the score in a pill, the winner's goals green and the loser's red; the winner's name bold, the loser's muted.
+    const hs = f.team_h_score ?? 0, as = f.team_a_score ?? 0, way = !f.started ? 0 : hs > as ? 1 : hs < as ? -1 : 0;
+    const goal = (v, me) => `<i class="${way === 0 ? '' : way === me ? 'w' : 'l'}">${v}</i>`;
+    const mid = f.started ? `<b class="sc${over ? '' : ' on'}">${goal(hs, 1)}<em>–</em>${goal(as, -1)}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : 'TBC'}</b>`;
+    const side = me => way === 0 ? '' : way === me ? ' class="w"' : ' class="l"';
+    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i>${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i>${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}</a>`;
   }
 
   // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
