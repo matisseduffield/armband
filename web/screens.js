@@ -137,26 +137,39 @@
 
     const games = c.f.filter(f => f.event === gw).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time));
     const strip = `<div class="ms">${games.map(f => {
-      const over = f.finished_provisional || f.finished, at = f.kickoff_time ? parts(f.kickoff_time) : null;
-      return `<a class="m" href="#/match/${f.id}"><span>${Kits.shirt(c.teams[f.team_h].short_name)}${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}${Kits.shirt(c.teams[f.team_a].short_name)}</span><small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
+      const over = f.finished_provisional || f.finished, at = f.kickoff_time ? parts(f.kickoff_time) : null, on = f.started && !over;
+      const hs = c.teams[f.team_h].short_name, as = c.teams[f.team_a].short_name;
+      return `<a class="m${on ? ' on' : ''}" href="#/match/${f.id}"><span>${Kits.shirt(hs)}${h(hs)}<b class="sc">${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'}</b>${h(as)}${Kits.shirt(as)}</span><small class="${on ? 'on' : ''}">${over ? 'Full time' : on ? '● ' + (f.minutes || 0) + '′' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
     }).join('')}</div>`;
 
-    const hero = me ? `<div class="tile glow" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b data-n="me">${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
-
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x && c.el[x.id] ? c.el[x.id] : null; };
-    const best = Math.max(...have.map(r => r.m.points - (r.m.hits || 0)));
+    const capPts = r => { const k = cap(r), x = k && r.m.lineup.find(l => l.id === k.id); return k ? (g.players[k.id] || { points: 0 }).points * Math.max(x.mult, 1) : 0; };
+    const net = r => r.m.points - (r.m.hits || 0);
+    const week = have.slice().sort((a, b) => net(b) - net(a)), best = week.length ? net(week[0]) : 0;
+
+    // You this week: the points, your place among the group's scores this week, how far
+    // from the group's average, and everyone's week as a row of columns in their colours.
+    let hero = '';
+    if (me) {
+      const place = week.findIndex(r => r.id === S.entry) + 1, avg = Math.round(week.reduce((a, r) => a + net(r), 0) / week.length), diff = net(me) - avg;
+      const k = cap(me), top = Math.max(1, best);
+      const low = Math.min(...week.map(net)), floor = Math.max(0, low - (top - low) * .6);
+      const cols = week.length > 1 ? `<div class="lvb">${week.map(r => `<div class="${r.id === S.entry ? 'me' : ''}"><small>${net(r)}</small><i style="--c:${colour(r.id)};height:${Math.max(10, Math.round((net(r) - floor) / Math.max(1, top - floor) * 100))}%"></i></div>`).join('')}</div>` : '';
+      hero = `<div class="tile glow lvh" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div>`
+        + `<div class="lvt"><div class="hero"><b data-n="me">${me.m.points}</b><span>${g.over ? 'points' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits}` : ''}</span></div>`
+        + (week.length > 1 ? `<div class="lvp"><b>${FPL.ordinal(place)}</b><small>this week</small></div>` : '') + `</div>`
+        + cols
+        + `<div class="lvf">${week.length > 1 ? `<span class="lvd ${diff > 0 ? 'u' : diff < 0 ? 'd' : ''}">${diff > 0 ? '+' + diff : diff < 0 ? '−' + -diff : '±0'} on group average</span>` : ''}${k ? `<span class="lvc">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}<b>${capPts(me)}</b></span>` : ''}</div></div>`;
+    }
+
     const table = have.map((r, i) => {
       const k = cap(r);
-      return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}</span>` : ''}${r.m.chip ? ' · ' + (CHIP[r.m.chip] || '') : ''}</div></div>`
-        + `<div class="ptsr"><div class="tot" data-n="t${r.id}">${num(r.total)}</div><div class="gw${g.over ? ' over' : ''}${have.length > 1 && r.m.points - (r.m.hits || 0) === best ? ' top' : ''}">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}<span data-n="g${r.id}">${r.m.points}</span></div></div></a>`;
+      return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}<em>${capPts(r)}</em></span>` : ''}${r.m.chip ? `<span class="chp">${CHIP[r.m.chip] || ''}</span>` : ''}</div></div>`
+        + `<div class="ptsr lv">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}<span class="gwp${g.over ? '' : ' on'}${have.length > 1 && net(r) === best ? ' top' : ''}" data-n="g${r.id}">${r.m.points}</span><b class="tot" data-n="t${r.id}">${num(r.total)}</b></div></a>`;
     }).join('') + gone.map(r => `<div class="row"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
 
-    // The armband: what each manager's captain has brought in, doubled or tripled.
-    const caps = have.map(r => { const k = cap(r), x = r.m.lineup.find(l => l.id === (k && k.id)); const v = k ? (g.players[k.id] || { points: 0 }).points * Math.max(x.mult, 1) : 0; return { name: who(r.id), value: Math.max(v, 0), tip: `${v} ${k ? k.web_name : ''}`, color: colour(r.id), bold: r.id === S.entry }; });
-    const armband = have.length > 1 && caps.some(x => x.value > 0) ? `<div class="tile"><div class="ct">Captains</div>${Charts.bars(caps, { room: 96 })}</div>` : '';
-    const guess = !g.over && have.some(r => r.m.lineup.some(l => (g.players[l.id] || {}).provisional));
     return head('Gameweek ' + gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
-      + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div>${armband}</div>`;
+      + `<div class="pad">${strip}${hero}<div class="tile slim">${table || '<p class="lead" style="padding:8px 0">Nobody to show yet.</p>'}</div></div>`;
   };
 
   // ---- A match -------------------------------------------------------------------
