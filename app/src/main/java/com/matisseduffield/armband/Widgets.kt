@@ -104,7 +104,7 @@ object Widgets {
         if (next == null) {
             views.setTextViewText(R.id.cdTitle, "Next deadline")
             views.setTextViewText(R.id.cdCount, "–")
-            views.setTextViewText(R.id.cdWhen, if (saved == null) "Open Armband to set up" else "Open Armband")
+            views.setTextViewText(R.id.cdWhen, "Open Armband")
             views.setViewVisibility(R.id.cdCount, View.VISIBLE)
             views.setViewVisibility(R.id.cdClock, View.GONE)
             return "No deadline yet"
@@ -153,7 +153,8 @@ object Widgets {
         views.setTextViewText(R.id.tbTitle, if (gw > 0) "GW$gw" else "League")
         views.setTextViewText(R.id.tbState, when (saved?.optString("state")) { "live" -> "Live"; "final" -> "Final"; else -> "" })
         views.setTextColor(R.id.tbState, context.getColor(if (live) R.color.widget_live else R.color.widget_muted))
-        views.setViewVisibility(R.id.tbEmpty, if (rows.isEmpty()) View.VISIBLE else View.GONE)
+        // On the wide widget the countdown beside it already says to open the app.
+        views.setViewVisibility(R.id.tbEmpty, if (rows.isEmpty() && !wide) View.VISIBLE else View.GONE)
 
         val mine = rows.indexOfFirst { it.me }.coerceAtLeast(0)
         val from = if (rows.size <= ROWS) 0 else (mine - 2).coerceIn(0, rows.size - ROWS)

@@ -7,7 +7,9 @@ Armband is unofficial. It is not affiliated with or endorsed by the Premier Leag
 ## Layout
 
 - `web/` the whole app: one page, plain JavaScript, no build step. `fpl.js` holds the football sums and has no page or network in it; `app.js` fetches and keeps FPL's data and picks the screen; `screens.js` and `more.js` are the screens; `charts.js` and `kits.js` draw the charts and shirts.
-- `worker/` the Cloudflare Worker: a small cache in front of the public FPL API.
+- `worker/` the Cloudflare Worker: a small cache in front of the public FPL API, at armband.teloone.au.
+- `app/` the Android app: a small Kotlin shell around `web/`, the deadline reminders and three home screen widgets. `web/native.js` is the page's side of the talk between them.
+- `ios/` the iPhone app: the same in Swift, with the widgets in SwiftUI. The Xcode project is made from `ios/project.yml` by XcodeGen.
 - `tests/` run with `node --test tests/*.test.js`.
 - `dev.mjs` the app on this computer: `node dev.mjs`, then http://localhost:5190.
 - `scripts/demo.mjs` makes a made-up league for screenshots from answers saved with `node dev.mjs --save`; `node dev.mjs --demo` then serves it with no network. Saved answers (`fixtures-local/`) and the demo (`demo/`) are never committed, because the saved ones carry real managers' names.

@@ -1,0 +1,13 @@
+# Armband's Worker on Cloudflare: the short copy of the public FPL API that the
+# apps read (worker.js), at https://armband.teloone.au. Free tier: no database,
+# only Cloudflare's own cache.
+#
+# Deploy from this folder: npx --yes wrangler@4 deploy
+name = "armband"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[[routes]]
+pattern = "armband.teloone.au"
+custom_domain = true
