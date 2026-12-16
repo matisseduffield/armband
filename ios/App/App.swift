@@ -14,6 +14,7 @@ enum App {
 
     static func launched() {
         #if DEBUG
+        DebugNotes.add("launched \(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "))")
         WidgetShots.runIfAsked()
         #endif
     }

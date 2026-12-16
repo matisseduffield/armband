@@ -90,6 +90,9 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         #endif
         view.addSubview(web)
         web.load(URLRequest(url: url(first ?? config.start)))
+        #if DEBUG
+        DebugNotes.add("opening \(first ?? config.start)")
+        #endif
 
         // The phone's text size changed in Settings: pages from now on, and the one up.
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (shell: Shell, _: UITraitCollection) in
@@ -143,8 +146,8 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     """#
 
     #if DEBUG
-    /// Debug builds only: a page's errors go to the phone's log (as "page: ..."), where
-    /// the simulator run (.github/workflows/ios.yml) can read them.
+    /// Debug builds only: a page's errors, and what it has drawn a few seconds in, are
+    /// noted (DebugNotes below) for the simulator run (.github/workflows/ios.yml) to read.
     private static let tell = #"""
     (() => {
       const out = window.webkit.messageHandlers.shell;
@@ -154,11 +157,14 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
       const was = console.error;
       console.error = (...a) => { say('console.error: ' + a.join(' ')); was.apply(console, a); };
       addEventListener('DOMContentLoaded', () => say('loaded ' + location.href));
+      // What the page has drawn a few seconds in.
+      setTimeout(() => { const v = document.getElementById('view'); say('after 4s: ' + location.href + ', drawn ' + (v ? v.innerHTML.length : -1) + ' characters, stored ' + localStorage.length + ', App ' + typeof window.App); }, 4000);
     })();
     """#
 
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { NSLog("page: failed %@", error.localizedDescription) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { NSLog("page: failed to start %@", error.localizedDescription) }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { DebugNotes.add("finished \(webView.url?.absoluteString ?? "")") }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { DebugNotes.add("failed \(error.localizedDescription)") }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { DebugNotes.add("failed to start \(error.localizedDescription)") }
     #endif
 
     @objc private func active() { onActive() }
@@ -218,7 +224,7 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
             view.window?.overrideUserInterfaceStyle = mode == "light" ? .light : mode == "dark" ? .dark : .unspecified
         #if DEBUG
         case "log":
-            NSLog("page: %@", msg["text"] as? String ?? "")
+            DebugNotes.add(msg["text"] as? String ?? "")
         #endif
         default:
             other(type, msg)
@@ -244,7 +250,7 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     /// iOS ended the page's process to free memory: start the page again.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         #if DEBUG
-        NSLog("page: its process ended, starting it again")
+        DebugNotes.add("its process ended, starting it again")
         #endif
         if webView.url == nil { webView.load(URLRequest(url: url(config.start))) } else { webView.reload() }
     }
@@ -310,8 +316,14 @@ final class Pages: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url, let file = file(for: url.path), let data = try? Data(contentsOf: file) else {
+            #if DEBUG
+            DebugNotes.add("no file for \(task.request.url?.absoluteString ?? "")")
+            #endif
             return task.didFailWithError(URLError(.fileDoesNotExist))
         }
+        #if DEBUG
+        DebugNotes.add("file \(url.path) \(data.count)")
+        #endif
         let type = Pages.types[file.pathExtension.lowercased()] ?? "application/octet-stream"
         let headers = ["Content-Type": type, "Content-Length": String(data.count), "Cache-Control": "no-cache"]
         guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else {
@@ -334,6 +346,24 @@ final class Pages: NSObject, WKURLSchemeHandler {
         return nil
     }
 }
+
+#if DEBUG
+/// Debug builds only: what the shell and its pages did, one line each, in Documents/page.log,
+/// where the simulator run (.github/workflows/ios.yml) can read it.
+enum DebugNotes {
+    private static let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("page.log")
+    private static let queue = DispatchQueue(label: "notes")
+
+    static func add(_ text: String) {
+        let line = String(format: "%.3f page: %@\n", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000), text)
+        queue.async {
+            guard let data = line.data(using: .utf8) else { return }
+            if let handle = try? FileHandle(forWritingTo: file) { handle.seekToEndOfFile(); handle.write(data); try? handle.close() }
+            else { try? data.write(to: file) }
+        }
+    }
+}
+#endif
 
 /// Notifications the phone shows by itself at a set time. No server involved.
 enum Notices {
