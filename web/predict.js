@@ -13,7 +13,8 @@
 //
 //   model(bootstrap, fixtures, gw, ids)   what each match and player is expected to do
 //   squads(list)                          the managers' fifteens, from their picks
-//   simulator(model, squads, seed)        .step(runs) plays more runs, .result() sums up
+//   simulator(model, squads, seed, now)   .step(runs) plays more runs, .result() sums up
+//   now(model, fixtures, livePlayers)     the gameweek so far, for a forecast made while it is played
 (function (root, make) {
   if (typeof module === 'object' && module.exports) module.exports = make(require('./fpl.js'));
   else root.Predict = make(root.FPL);
@@ -179,7 +180,23 @@
     return s - m.hits;
   }
 
-  function simulator(mod, mgrs, seed) {
+  // The gameweek so far, for playing only what is left of it: every followed player's points and
+  // minutes as they stand, matches over (kept as they are), and matches under way (the rest of the
+  // match is played: goals, assists, a clean sheet lost and goals conceded; bonus as it stands).
+  function now(mod, fixtures, live) {
+    const F = FPL.byId(fixtures || []), over = f => f.finished_provisional || f.finished;
+    return {
+      players: mod.players.map(p => { const l = live[p.id] || {}; return { pts: l.points || 0, min: l.minutes || 0 }; }),
+      matches: mod.matches.map(m => {
+        const f = F[m.id];
+        if (!f || !f.started) return null;
+        if (over(f)) return { over: true };
+        return { left: clamp((95 - (f.minutes || 0)) / 95, 0.02, 1), so: [f.team_h_score || 0, f.team_a_score || 0] };
+      }),
+    };
+  }
+
+  function simulator(mod, mgrs, seed, sofar) {
     const rnd = stream(seed), P = mod.players, n = P.length, nm = mgrs.length;
     let spare = null;
     const gauss = () => {
@@ -200,13 +217,15 @@
     for (const g of games) for (const s of g.sides) s.saves = s.who.map(i => P[i].saves ? Math.exp(-P[i].saves * Math.pow(s.faced / mod.avg, 0.7)) : 1);
 
     const type = Int8Array.from(P, p => p.type);
-    const pts = new Int16Array(n), on = new Uint8Array(n);
+    const pts = new Int16Array(n), on = new Uint8Array(n), basePts = new Int16Array(n), baseOn = new Uint8Array(n), mins = new Uint8Array(n);
+    if (sofar) sofar.players.forEach((x, i) => { basePts[i] = x.pts; baseOn[i] = x.min > 0 ? 1 : 0; mins[i] = Math.min(x.min, 255); });
+    games.forEach((g, mi) => { g.lam = [mod.matches[mi].lh, mod.matches[mi].la]; g.now = sofar ? sofar.matches[mi] : null; });
     const fac = new Float32Array(n), st = new Uint8Array(n), gl = new Uint8Array(n), as = new Uint8Array(n), raw = new Int16Array(n), bps = new Float32Array(n);
     const sum = new Float64Array(n), sq = new Float64Array(n);
     // Managers: where each of their fifteen sits in the players list (-1: a player with no figures).
     const squad = mgrs.map(m => ({ ...m, at: m.els.map(id => at[id] ?? -1) }));
     const hist = squad.map(() => new Int32Array(SPAN)), total = new Float64Array(nm), top = new Float64Array(nm);
-    const place = squad.map(() => new Int32Array(nm)), beat = squad.map(() => new Float64Array(nm));
+    const place = squad.map(() => new Int32Array(nm)), week = squad.map(() => new Int32Array(nm)), beat = squad.map(() => new Float64Array(nm));
     const score = new Int16Array(nm);
     let runs = 0;
 
@@ -265,10 +284,33 @@
       }
     }
 
+    // The rest of a match under way: goals in the time left, to those on the pitch.
+    function rest(g) {
+      const left = g.now.left, so = g.now.so, add = [pois(Math.exp(-g.lam[0] * left)), pois(Math.exp(-g.lam[1] * left))];
+      for (let s = 0; s < 2; s++) {
+        const who = g.sides[s].who;
+        for (let goal = 0; goal < add[s]; goal++) {
+          let r = rnd(), acc = 0, scorer = -1;
+          for (let k = 0; k < who.length; k++) { const i = who[k]; if (!baseOn[i]) continue; acc += P[i].goal; if (r < acc) { scorer = i; break; } }
+          if (scorer >= 0) pts[scorer] += R.goal[type[scorer]];
+          r = rnd(); acc = 0;
+          for (let k = 0; k < who.length; k++) { const i = who[k]; if (!baseOn[i] || i === scorer) continue; acc += P[i].assist; if (r < acc) { pts[i] += R.assist; break; } }
+        }
+        const had = so[1 - s], more = add[1 - s];
+        if (!more) continue;
+        for (let k = 0; k < who.length; k++) {
+          const i = who[k], t = type[i];
+          if (!baseOn[i]) continue;
+          if (had === 0 && mins[i] >= 60) pts[i] -= R.cleanSheet[t];
+          if (t <= 2) pts[i] -= Math.floor((had + more) / R.concededPerPoint) - Math.floor(had / R.concededPerPoint);
+        }
+      }
+    }
+
     function step(more) {
       for (let r = 0; r < more; r++) {
-        pts.fill(0); on.fill(0);
-        for (const g of games) match(g);
+        pts.set(basePts); on.set(baseOn);
+        for (const g of games) if (!g.now) match(g); else if (!g.now.over) rest(g);
         for (let i = 0; i < n; i++) { sum[i] += pts[i]; sq[i] += pts[i] * pts[i]; }
         let high = -999, sharing = 0;
         for (let m = 0; m < nm; m++) {
@@ -287,6 +329,9 @@
             if (score[m] > score[o]) beat[m][o] += 1; else if (score[m] === score[o]) beat[m][o] += 0.5;
           }
           place[m][ahead]++;
+          let above = 0;
+          for (let o = 0; o < nm; o++) if (o !== m && score[o] > score[m]) above++;
+          week[m][above]++;
         }
       }
       runs += more;
@@ -295,6 +340,9 @@
 
     // The score that a share `q` of the runs came in under.
     const under = (h, q) => { let seen = 0; for (let i = 0; i < SPAN; i++) { seen += h[i]; if (seen >= q * runs) return i - LOW; } return SPAN - LOW; };
+
+    // How the runs spread over the scores, from the 0.5% end to the 99.5% end: shares, one a point.
+    const shape = h => { const a = under(h, 0.005), b = under(h, 0.995); return { from: a, p: Array.from(h.slice(a + LOW, b + LOW + 1), c => Math.round(c / runs * 1e4) / 1e4) }; };
 
     function result() {
       const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
@@ -305,6 +353,8 @@
           mean: round(total[i] / runs), median: under(hist[i], 0.5), low: under(hist[i], 0.1), high: under(hist[i], 0.9),
           top: round(top[i] / runs, 4),
           places: Array.from(place[i], c => round(c / runs, 4)),
+          week: Array.from(week[i], c => round(c / runs, 4)),
+          dist: shape(hist[i]),
           beats: Object.fromEntries(squad.map((o, j) => [o.id, round(beat[i][j] / runs, 4)]).filter((x, j) => j !== i)),
         })),
         players: P.map((p, i) => ({ id: p.id, mean: round(sum[i] / runs, 2), sd: round(Math.sqrt(Math.max(0, sq[i] / runs - (sum[i] / runs) ** 2)), 2), games: p.games.length })),
@@ -378,5 +428,5 @@
     return { h: h / t, d: d / t, a: a / t };
   }
 
-  return { M, model, squads, squadScore, simulator, seedFor, reading, weight, inputs, outcome };
+  return { M, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome };
 });
