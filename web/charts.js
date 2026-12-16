@@ -358,7 +358,7 @@
       const ch = chartAt(e.target);
       if (!ch) return;
       clearTimeout(wait); from = { x: e.clientX, y: e.clientY, ch };
-      wait = setTimeout(() => { if (!from) return; on = from.ch; show(on, from.x); if (navigator.vibrate) try { navigator.vibrate(6); } catch { /* none */ } }, 260);
+      wait = setTimeout(() => { if (!from) return; on = from.ch; show(on, from.x); if (window.App && App.buzz) App.buzz('tick'); else if (navigator.vibrate) try { navigator.vibrate(6); } catch { /* none */ } }, 260);
     }, { passive: true });
     document.addEventListener('pointermove', e => {
       if (e.pointerType === 'mouse') {

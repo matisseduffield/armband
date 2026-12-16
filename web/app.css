@@ -791,3 +791,40 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .oops b { font-size: 19px; font-weight: 760; }
 .oops p { margin: 0 0 14px; color: var(--muted); font-size: 14.5px; }
 .oops .btn { width: auto; min-width: 150px; padding-left: 26px; padding-right: 26px; }
+
+/* Loading shapes */
+.skel .sk, .skel .skr i { display: block; border-radius: 18px; background: linear-gradient(100deg, color-mix(in srgb, var(--raised) 45%, var(--card)) 30%, var(--raised) 50%, color-mix(in srgb, var(--raised) 45%, var(--card)) 70%) 0 0 / 300% 100%; animation: shimmer 1.3s linear infinite; }
+.skel .skt { width: 46%; height: 30px; border-radius: 9px; margin-top: 14px; }
+.skel .pad > * + * { margin-top: 12px; }
+.sk-hero { height: 150px; } .sk-tile { height: 118px; } .sk-score { height: 130px; } .sk-grid { height: 300px; } .sk-strip { height: 84px; }
+.skc { display: flex; gap: 8px; } .skc .sk { flex: 1; height: 96px; border-radius: 14px; }
+.skel .skr { background: var(--card) !important; animation: none !important; padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
+.skel .skr i { height: 16px; border-radius: 6px; } .skel .skr i:nth-child(2n) { width: 78%; } .skel .skr i:nth-child(3n) { width: 62%; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+/* Pull to refresh */
+#ptr { position: fixed; left: 50%; top: calc(var(--sat, 0px) + 6px); z-index: 40; width: 38px; height: 38px; margin-left: -19px; border-radius: 50%; background: var(--raised); box-shadow: 0 4px 14px rgba(0,0,0,.25); display: grid; place-items: center; opacity: 0; pointer-events: none;
+  transform: translateY(calc(var(--d, 0) * 1px - 46px)) scale(calc(.6 + var(--k, 0) * .4)); transition: opacity .15s; }
+#ptr.on { opacity: 1; }
+#ptr:not(.on) { transition: opacity .15s, transform .2s; }
+#ptr svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: calc(var(--k, 0) * 42) 60; transform: rotate(calc(var(--k, 0) * 270deg - 90deg)); }
+#ptr.spin svg { stroke-dasharray: 30 60; animation: ptrspin .8s linear infinite; }
+@keyframes ptrspin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+
+/* Numbers that just changed */
+[data-n] { transition: color .6s; }
+.rose { color: var(--accent) !important; text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
+.fell { color: var(--down) !important; }
+
+/* Movement */
+#view.in { animation: slidein .22s cubic-bezier(.2, .8, .2, 1); }
+#view.fade { animation: fadein .18s ease-out; }
+@keyframes slidein { from { opacity: .4; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes fadein { from { opacity: .3; } to { opacity: 1; } }
+
+/* Pressed */
+a, button, .lr, .pick, .cat, .mc, .tr { transition: opacity .12s, transform .12s; }
+a:active, button:active, .lr:active, .pick:active { opacity: .62; }
+.cat:active, .mc:active, .tile:is(a):active { transform: scale(.98); opacity: .8; }
+
+@media (prefers-reduced-motion: reduce) { .skel .sk, .skel .skr i, #ptr.spin svg { animation: none; } #view.in, #view.fade { animation: none; } }

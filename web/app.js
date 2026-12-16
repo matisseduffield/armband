@@ -318,13 +318,16 @@
     if (!S.entry && r.name !== 'setup' && r.name !== 'join') { location.replace('#/setup'); return; }
     const screen = screens[r.name] || screens.home;
     usedStale = 0;
-    const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = '<div class="wait">Getting the latest from FPL</div>'; }, 300);
+    const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = skeleton(r.name); }, 300);
     let html;
     try { html = await screen(r.arg); } catch (e) { if (!e.code) console.error(e); html = problem(e); }
     clearTimeout(slow);
     if (my !== turn) return;
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
+    const was = fresh ? null : numbers();
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
+    if (was) counted(was);
+    if (fresh && shown) moved(r);
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
     // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
@@ -335,6 +338,80 @@
     tick();
     if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
   }
+  // ---- While a screen loads for the first time: grey shapes like the screen to come.
+  const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
+  function skeleton(name) {
+    const block = k => k === 'cards' ? `<div class="skc">${'<i class="sk"></i>'.repeat(5)}</div>`
+      : k === 'rows' ? `<div class="sk skr">${'<i></i>'.repeat(5)}</div>`
+      : `<div class="sk sk-${k}"></div>`;
+    return `<div class="skel" aria-busy="true" aria-label="Loading"><div class="hd"><i class="sk skt"></i></div><div class="pad">${(SHAPES[name] || ['hero', 'tile', 'rows']).map(block).join('')}</div></div>`;
+  }
+
+  // ---- Numbers that changed since the screen was last drawn count up to their new value.
+  const digits = t => { const v = Number(String(t).replace(/[^0-9.-]/g, '')); return Number.isFinite(v) && /\d/.test(t) ? v : null; };
+  function numbers() { const was = {}; for (const el of view.querySelectorAll('[data-n]')) was[el.dataset.n] = el.textContent; return was; }
+  function counted(was) {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const el of view.querySelectorAll('[data-n]')) {
+      const before = was[el.dataset.n], to = digits(el.textContent), from = before == null ? null : digits(before);
+      if (from == null || to == null || from === to) continue;
+      el.classList.add(to > from ? 'rose' : 'fell');
+      setTimeout(() => el.classList.remove('rose', 'fell'), 1400);
+      if (calm || Math.abs(to - from) > 400) continue;
+      const end = el.textContent, start = performance.now(), comma = end.includes(',');
+      const step = now => {
+        const k = Math.min(1, (now - start) / 650), v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+        el.textContent = k < 1 ? (comma ? v.toLocaleString('en-GB') : String(v)) : end;
+        if (k < 1 && el.isConnected) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+  }
+
+  // ---- Movement: a screen opened from another slides in; a tab or Back fades in.
+  let deep = 0;
+  function moved(r) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const depth = trail.length, cls = depth > deep && !TABS.some(t => t[0] === r.name && !r.arg.length) ? 'in' : 'fade';
+    deep = depth;
+    view.classList.remove('in', 'fade'); void view.offsetWidth; view.classList.add(cls);
+  }
+
+  // ---- A light tap from the phone, for choices and for a refresh that has landed.
+  const buzz = (kind = 'tick') => { if (App.native && App.native.inApp) App.native.tell({ type: 'haptic', kind }); else if (navigator.vibrate) try { navigator.vibrate(kind === 'ok' ? 12 : 6); } catch { /* none */ } };
+  const BUZZ = new Set(['tab', 'set', 'remind', 'setup-tick', 'theme', 'tz']);
+
+  // ---- Pull down at the top of a screen to ask FPL again.
+  const ptr = document.createElement('div');
+  ptr.id = 'ptr'; ptr.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>';
+  let pullY = null, pullX = 0, pulled = 0, armed = false, busy = false;
+  const FAR = 72;
+  const showPull = d => { ptr.style.setProperty('--d', d); ptr.style.setProperty('--k', Math.min(1, d / FAR)); ptr.classList.toggle('on', d > 4 || busy); };
+  addEventListener('touchstart', e => {
+    pullY = null;
+    if (busy || scrollY > 0 || e.touches.length > 1 || tabs.hidden || !S.entry) return;
+    if (e.target.closest('input, select, textarea, .scroller, .chips, .mrow, .strip, .grid')) return;
+    pullY = e.touches[0].clientY; pullX = e.touches[0].clientX; pulled = 0; armed = false;
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (pullY == null) return;
+    const dy = e.touches[0].clientY - pullY, dx = e.touches[0].clientX - pullX;
+    if (!pulled && Math.abs(dx) > Math.abs(dy)) { pullY = null; return; }
+    if (dy <= 0 || scrollY > 0) { pulled = 0; showPull(0); return; }
+    pulled = Math.min(dy * 0.5, FAR * 1.5); showPull(pulled);
+    if (!armed && pulled >= FAR) { armed = true; buzz('tick'); } else if (armed && pulled < FAR) armed = false;
+  }, { passive: true });
+  addEventListener('touchend', () => { if (pullY == null) return; pullY = null; if (armed) refresh(); else showPull(0); });
+  async function refresh() {
+    busy = true; ptr.classList.add('spin'); showPull(FAR);
+    for (const rec of mem.values()) { rec.at = 0; rec.tried = 0; }
+    await draw();
+    const t0 = Date.now();
+    while (flying.size && Date.now() - t0 < 12000) await new Promise(done => setTimeout(done, 120));
+    await new Promise(done => setTimeout(done, 250));
+    busy = false; ptr.classList.remove('spin'); showPull(0); buzz('ok');
+  }
+
   // A fresh copy landed behind the screen: draw once more, however many landed together.
   let pending = 0;
   function again() { clearTimeout(pending); pending = setTimeout(draw, 150); }
@@ -359,6 +436,7 @@
     const el = e.target.closest('[data-act]');
     if (!el) return;
     const act = acts[el.dataset.act];
+    if (act && BUZZ.has(el.dataset.act)) buzz('tick');
     if (act && act(el, e) !== true) e.preventDefault();
   });
   // Enter in a box presses the button that follows it (the set-up's Continue).
@@ -373,6 +451,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
-  window.addEventListener('DOMContentLoaded', () => { theme(); kept.tidy(); walked(); draw(); });
+  window.App = { buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();

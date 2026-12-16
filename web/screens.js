@@ -45,7 +45,7 @@
     let top = '', squad = [];
     if (c.playing) {
       const g = await A.gameweek(s.current.id, [S.entry]), me = g.rows[0];
-      top += me.missing ? lost(me.missing) : `<a class="tile glow" style="--t:var(--accent)" href="#/live"><div class="cap">Gameweek ${s.current.id}<span${s.status === 'live' ? ' style="color:var(--accent)"' : ''}>${STATE[s.status]}</span></div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${pips(me.m.lineup, g.players)}<br>${progress(me.m)}</span></div></a>`;
+      top += me.missing ? lost(me.missing) : `<a class="tile glow" style="--t:var(--accent)" href="#/live"><div class="cap">Gameweek ${s.current.id}<span${s.status === 'live' ? ' style="color:var(--accent)"' : ''}>${STATE[s.status]}</span></div><div class="hero" style="margin-top:8px"><b data-n="me">${me.m.points}</b><span>${pips(me.m.lineup, g.players)}<br>${progress(me.m)}</span></div></a>`;
       if (!me.missing) squad = me.picks.picks.map(p => p.element);
       // The forecast, once it has been played (the Forecast screen plays it).
       const fc = await A.archive.get('predict/' + s.current.id), mine = fc && fc.res.managers.find(m => m.id === S.entry);
@@ -141,14 +141,14 @@
       return `<a class="m" href="#/match/${f.id}"><span>${Kits.shirt(c.teams[f.team_h].short_name)}${h(c.teams[f.team_h].short_name)} ${f.started ? `${f.team_h_score ?? 0}–${f.team_a_score ?? 0}` : 'v'} ${h(c.teams[f.team_a].short_name)}${Kits.shirt(c.teams[f.team_a].short_name)}</span><small class="${f.started && !over ? 'on' : ''}">${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
     }).join('')}</div>`;
 
-    const hero = me ? `<div class="tile glow" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b>${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
+    const hero = me ? `<div class="tile glow" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div><div class="hero" style="margin-top:8px"><b data-n="me">${me.m.points}</b><span>${g.over ? 'Final' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits} for transfers` : ''}</span></div></div>` : '';
 
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x && c.el[x.id] ? c.el[x.id] : null; };
     const best = Math.max(...have.map(r => r.m.points - (r.m.hits || 0)));
     const table = have.map((r, i) => {
       const k = cap(r);
       return `<a class="row${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}"><div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div><div class="who"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}</span>` : ''}${r.m.chip ? ' · ' + (CHIP[r.m.chip] || '') : ''}</div></div>`
-        + `<div class="ptsr"><div class="tot">${num(r.total)}</div><div class="gw${g.over ? ' over' : ''}${have.length > 1 && r.m.points - (r.m.hits || 0) === best ? ' top' : ''}">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}${r.m.points}</div></div></a>`;
+        + `<div class="ptsr"><div class="tot" data-n="t${r.id}">${num(r.total)}</div><div class="gw${g.over ? ' over' : ''}${have.length > 1 && r.m.points - (r.m.hits || 0) === best ? ' top' : ''}">${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}<span data-n="g${r.id}">${r.m.points}</span></div></div></a>`;
     }).join('') + gone.map(r => `<div class="row"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
 
     // The armband: what each manager's captain has brought in, doubled or tripled.
@@ -290,7 +290,7 @@
     const bestGw = rows.length > 1 ? Math.max(...rows.filter(r => !r.lost && r.gw != null).map(r => r.gw)) : null;
     const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${rows.map(r => r.lost
       ? `<div class="tr" style="${cols}"><div class="rk">–</div><div><div class="n">${h(r.name)}</div><div class="s">Data missing</div></div></div>`
-      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}">${r.gw ?? ''}</div><div class="v b">${num(r.total)}${under(r)}</div></a>`).join('')}</div>`;
+      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}" data-n="lg${r.id}">${r.gw ?? ''}</div><div class="v b"><span data-n="lt${r.id}">${num(r.total)}</span>${under(r)}</div></a>`).join('')}</div>`;
     const wait = '';
     const house = '';
     return top + `<div class="pad">${seg}${week}${scope === 'tracked' ? gaps : ''}${pick}${table}${more}${house}${wait}</div>`;
