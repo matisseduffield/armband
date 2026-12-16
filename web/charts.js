@@ -380,5 +380,51 @@
     document.addEventListener('contextmenu', e => { if (chartAt(e.target)) e.preventDefault(); });
   }
 
-  root.Charts = { columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
+  // Where each row's week can still end: the spread of simulated finishes as a ridge on one shared
+  // scale of points, a tick at the average and a ring at the score now.
+  // rows: [{ name, color, bold, dist: { from, p: [share a point] }, now, mean, sub (small line under the name) }]
+  function ridge(rows, o = {}) {
+    const x0 = names(rows, 62, o), x1 = W - 40, rh = 46, hh = 34;
+    const lo = Math.min(...rows.map(r => Math.min(r.dist.from, r.now))), hi = Math.max(...rows.map(r => Math.max(r.dist.from + r.dist.p.length - 1, r.now)), lo + 10);
+    const step = [5, 10, 20, 25, 50].find(st => (hi - lo) / st <= 5) || 100, a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+    const sx = v => x0 + (v - a) / Math.max(b - a, 1) * (x1 - x0), H = rows.length * rh + 6;
+    let s = '';
+    for (let v = a; v <= b; v += step) s += `<line x1="${sx(v)}" x2="${sx(v)}" y1="0" y2="${H}" stroke="var(--grid)"/>` + T(sx(v), H + 14, v, { a: 'middle' });
+    s += rows.map((r, i) => {
+      const base = (i + 1) * rh, p = r.dist.p, sm = p.map((_, k) => { let t = 0, wsum = 0; for (let d = -3; d <= 3; d++) { const q = p[k + d]; if (q == null) continue; const wt = 4 - Math.abs(d); t += q * wt; wsum += wt; } return t / wsum; });
+      const top = Math.max(...sm, 1e-9), pt = k => `${r1(sx(r.dist.from + k))} ${r1(base - sm[k] / top * hh)}`;
+      const line = sm.map((_, k) => (k ? 'L' : 'M') + pt(k)).join('');
+      const area = `M${r1(sx(r.dist.from))} ${base}L` + sm.map((_, k) => pt(k)).join('L') + `L${r1(sx(r.dist.from + sm.length - 1))} ${base}z`;
+      const mx = sx(r.mean), my = base - (sm[Math.round(r.mean) - r.dist.from] || 0) / top * hh;
+      return `<line x1="${x0}" x2="${x1}" y1="${base}" y2="${base}" stroke="var(--grid)"/>`
+        + `<path d="${area}" fill="${r.color}" opacity=".32"/><path d="${line}" fill="none" stroke="${r.color}" stroke-width="1.6" stroke-linejoin="round"/>`
+        + `<line x1="${r1(mx)}" x2="${r1(mx)}" y1="${base}" y2="${r1(my)}" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>`
+        + `<circle cx="${r1(sx(r.now))}" cy="${base}" r="4.5" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>`
+        + T(0, base - 16, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' }) + (r.sub ? T(0, base - 2, r.sub, { s: 11 }) : '')
+        + T(W, base - 8, Math.round(r.mean), { s: 13.5, w: 750, f: 'var(--ink)', a: 'end' });
+    }).join('');
+    return svg(H + 18, s);
+  }
+
+  // What was expected against what came, a row each: a ring at what was expected, a dot at what
+  // came, joined in green when it came to more and red when less, the difference at the end.
+  // rows: [{ name, bold, from, to }]
+  function dumbbell(rows, o = {}) {
+    const x0 = names(rows, 62, o), x1 = W - 44, rh = 28, vals = rows.flatMap(r => [r.from, r.to]), lo = Math.min(0, ...vals), hi = Math.max(...vals, 1);
+    const step = [5, 10, 20, 25, 50].find(st => (hi - lo) / st <= 5) || 100, a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+    const sx = v => x0 + (v - a) / Math.max(b - a, 1) * (x1 - x0), H = rows.length * rh;
+    let s = '';
+    for (let v = a; v <= b; v += step) s += `<line x1="${sx(v)}" x2="${sx(v)}" y1="0" y2="${H}" stroke="var(--grid)"/>` + T(sx(v), H + 14, v, { a: 'middle' });
+    s += rows.map((r, i) => {
+      const y = i * rh + rh / 2, d = r1(r.to - r.from), c = d >= 0 ? 'var(--accent)' : 'var(--down)';
+      return T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
+        + `<line x1="${r1(sx(r.from))}" x2="${r1(sx(r.to))}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="3.5" stroke-linecap="round"/>`
+        + `<circle cx="${r1(sx(r.from))}" cy="${y}" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>`
+        + `<circle cx="${r1(sx(r.to))}" cy="${y}" r="5.5" fill="var(--ink)"/>`
+        + T(W, y + 4.5, (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d).toFixed(1), { s: 13, w: 750, f: c, a: 'end' });
+    }).join('');
+    return svg(H + 18, s);
+  }
+
+  root.Charts = { ridge, dumbbell, columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
 })(typeof self !== 'undefined' ? self : this);
