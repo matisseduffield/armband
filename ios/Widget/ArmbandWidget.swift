@@ -1,0 +1,106 @@
+import SwiftUI
+import WidgetKit
+
+/// The home screen widgets: the time left until the next deadline, where you stand
+/// among the managers you track, and a wide one with both (ios/Shared/WidgetViews.swift).
+/// The app keeps what the page last worked out (ios/Shared/WidgetState.swift) and asks
+/// for a redraw when it changes. The countdown also draws itself again whenever its
+/// words change.
+@main
+struct ArmbandWidgets: WidgetBundle {
+    var body: some Widget {
+        CountdownWidget()
+        TableWidget()
+        WideWidget()
+    }
+}
+
+struct CountdownWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "countdown", provider: Provider(ticks: true)) { entry in
+            Card(screen: "team") { CountdownFace(state: entry.state, date: entry.date) }
+        }
+        .configurationDisplayName("Deadline")
+        .description("The time left until the next gameweek deadline.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+struct TableWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "table", provider: Provider(ticks: false)) { entry in
+            Card(screen: "live") { TableFace(state: entry.state, wide: false) }
+        }
+        .configurationDisplayName("League")
+        .description("Where you stand among the managers you track.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+struct WideWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "wide", provider: Provider(ticks: true)) { entry in
+            Card(screen: "live") { WideFace(state: entry.state, date: entry.date) }
+        }
+        .configurationDisplayName("Deadline and league")
+        .description("The next deadline beside your league.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+/// A face on the app's own card colour; a tap opens that screen of the app.
+struct Card<Face: View>: View {
+    let screen: String
+    @ViewBuilder let face: () -> Face
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        face()
+            .containerBackground(WidgetColors(dark: scheme == .dark).card, for: .widget)
+            .widgetURL(URL(string: "armband-widget://open/\(screen)"))
+    }
+}
+
+struct Entry: TimelineEntry {
+    let date: Date
+    let state: WidgetState?
+}
+
+struct Provider: TimelineProvider {
+    /// Whether the face has a countdown, which changes with the clock.
+    let ticks: Bool
+
+    func placeholder(in context: Context) -> Entry { Entry(date: Date(), state: .sample()) }
+
+    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
+        completion(Entry(date: Date(), state: context.isPreview ? .sample() : WidgetState.load()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+        let state = WidgetState.load()
+        let now = Date()
+        guard ticks, let next = state?.deadline(after: now) else {
+            // Nothing here changes until the app sends something new.
+            return completion(Timeline(entries: [Entry(date: now, state: state)], policy: .never))
+        }
+        completion(Timeline(entries: Provider.times(from: now, to: next.date).map { Entry(date: $0, state: state) }, policy: .atEnd))
+    }
+
+    /// When the countdown's words change: on each hour left while more than a day is
+    /// left, when the last day starts (the running clock takes over), and when the
+    /// deadline passes (the next gameweek's takes its place). At most two days' worth
+    /// at a time; the widget asks again after the last.
+    static func times(from now: Date, to deadline: Date) -> [Date] {
+        var times = [now]
+        let hours = Int(deadline.timeIntervalSince(now) / 3600)
+        if hours >= 24 {
+            for left in stride(from: hours, through: max(24, hours - 47), by: -1) {
+                // A second past the hour, so the face reads the smaller number.
+                times.append(deadline.addingTimeInterval(-Double(left) * 3600 + 1))
+            }
+            if hours - 47 > 24 { return times }
+        }
+        times.append(deadline.addingTimeInterval(1))
+        return times
+    }
+}

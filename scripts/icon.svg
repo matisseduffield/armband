@@ -1,0 +1,10 @@
+<!-- The app icon: a captain's armband, green with a C, tilted a little. Armband's own drawing.
+     The same shapes as the Android icon (app/src/main/res/drawable/ic_launcher_foreground.xml).
+     The iPhone icon (ios/App/Assets.xcassets/AppIcon.appiconset/icon.png) is this file drawn at 1024 pixels, with no transparency. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="18 18 72 72">
+  <rect x="18" y="18" width="72" height="72" fill="#0E1012"/>
+  <g transform="rotate(-8 54 54)">
+    <path fill="#4ADE80" d="M37,38h34a9,9 0 0 1 9,9v14a9,9 0 0 1 -9,9h-34a9,9 0 0 1 -9,-9v-14a9,9 0 0 1 9,-9z"/>
+    <path fill="none" stroke="#0E1012" stroke-width="5.2" stroke-linecap="round" d="M59.6,48.4a8,8 0 1 0 0,11.2"/>
+  </g>
+</svg>
