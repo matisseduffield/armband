@@ -717,16 +717,15 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .youc .ys b small { font-size: 12.5px; font-weight: 650; color: var(--muted); }
 .youc .ys span { font-size: 12px; font-weight: 600; color: var(--muted); }
 .cats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-.cat { display: flex; flex-direction: column; align-items: flex-start; padding: 14px 14px 13px; border-radius: 18px; background: var(--card); text-decoration: none; color: inherit; min-width: 0; }
-.cat .ico { width: 34px; height: 34px; border-radius: 10px; margin-bottom: 12px; }
-.cat .ico svg { width: 20px; height: 20px; }
-.cat b { font-size: 13.5px; font-weight: 650; color: var(--muted); }
-.cat em { font-style: normal; font-size: 19px; font-weight: 800; letter-spacing: -.01em; margin-top: 2px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: 116px; padding: 15px 15px 14px; border-radius: 20px; background: linear-gradient(150deg, color-mix(in srgb, var(--c) 26%, var(--card)), var(--card) 72%); text-decoration: none; color: inherit; min-width: 0; }
+.cat:after { content: ""; position: absolute; right: 17px; top: 20px; width: 7px; height: 7px; border-top: 2px solid var(--c); border-right: 2px solid var(--c); transform: rotate(45deg); opacity: .85; }
+.cat b { font-size: 13px; font-weight: 750; color: var(--c); letter-spacing: .01em; margin-bottom: auto; }
+.cat em { font-style: normal; font-size: 21px; font-weight: 800; letter-spacing: -.02em; margin-top: 14px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat em.warn { color: var(--warn); }
 .cat em.ok { color: var(--accent); }
 .cat em .pu { color: var(--accent); }
 .cat em .pd { color: var(--down); }
-.cat small { font-size: 12.5px; font-weight: 600; color: var(--faint); margin-top: 2px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat small { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 2px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl { font-size: 13px; font-weight: 650; color: var(--muted); margin: 18px 4px 7px; }
 .sl:first-child { margin-top: 6px; }
 .lr.tg .tog { margin-left: auto; width: 44px; height: 26px; border-radius: 13px; background: var(--raised); position: relative; flex: none; transition: background .15s; }
@@ -880,3 +879,27 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .msd { display: flex; justify-content: center; gap: 6px; margin: 9px 0 2px; }
 .msd i { width: 6px; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 18%, transparent); transition: width .2s, background .2s; }
 .msd i.on { width: 16px; background: var(--ink); }
+/* Settings: your team on a card, the group as even tiles two by two, plain rows below. */
+.pf { padding: 0; overflow: hidden; background: linear-gradient(150deg, color-mix(in srgb, var(--m1) 20%, var(--card)), var(--card) 70%); }
+.pf-t { display: flex; align-items: center; gap: 14px; padding: 16px; color: inherit; text-decoration: none; }
+.pf-i { width: 50px; height: 50px; border-radius: 15px; background: color-mix(in srgb, var(--m1) 24%, transparent); color: var(--m1); display: flex; align-items: center; justify-content: center; flex: none; }
+.pf-i svg { width: 28px; height: 28px; }
+.pf-t > div { min-width: 0; flex: 1; }
+.pf-t b { display: block; font-size: 18px; font-weight: 800; letter-spacing: -.2px; }
+.pf-t small { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+.pf-b { font-size: 13px; font-weight: 700; background: color-mix(in srgb, var(--ink) 9%, transparent); border-radius: 99px; padding: 6px 12px; flex: none; }
+.pf-r { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 16px; border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); color: inherit; text-decoration: none; font-size: 15px; font-weight: 650; background: none; text-align: left; }
+.pf-r span { color: var(--muted); font-weight: 600; flex: none; }
+.pf-r b { margin-left: auto; font-weight: 700; min-width: 0; text-align: right; }
+.pf-r b.warn { color: var(--warn); }
+.pf-r:after { content: ""; width: 7px; height: 7px; border-top: 2px solid var(--faint); border-right: 2px solid var(--faint); transform: rotate(45deg); margin-right: 3px; flex: none; }
+.gts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gts.odd > :last-child { grid-column: span 2; }
+.gt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px; border-radius: 18px; background: var(--card); color: inherit; text-decoration: none; text-align: left; min-width: 0; }
+.gt i { width: 34px; height: 34px; border-radius: 11px; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+.gt i svg { width: 19px; height: 19px; }
+.gt b { font-size: 15.5px; font-weight: 750; }
+.gt small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.seg2 { display: flex; margin-left: auto; background: var(--raised); border-radius: 11px; padding: 3px; }
+.seg2 button { font-size: 13px; font-weight: 700; padding: 6px 11px; border-radius: 8px; color: var(--muted); }
+.seg2 button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.15); }

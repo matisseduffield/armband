@@ -35,6 +35,8 @@
     terms: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M9.5 12h6M9.5 15.5h6"/>',
     privacy: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   };
+  const ICONS_SVG = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
+  const ICON_TEAM = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 4 3 7l2 4.2 2.2-1V20h9.6v-9.8l2.2 1L21 7l-5.5-3a3.6 3.6 0 0 1-7 0z"/></svg>`;
   const ic = (k, tone) => `<i class="ico" style="--t:var(--${tone})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg></i>`;
   const short = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'm' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : num(n);
   const th = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
@@ -65,7 +67,7 @@
     const up = ownEls.filter(e => near(e) >= 50).length, down = ownEls.filter(e => near(e) <= -50).length;
     const best = ownEls.slice().sort((a, b) => b.total_points - a.total_points)[0];
     const hurt = squad && squad.length ? squad.map(id => c.el[id]).filter(e => e && flag(e)).length : null;
-    const card = (k, title, tone, big, sub, cls = '') => `<a class="cat" href="#/${k}">${ic(k, tone)}<b>${title}</b><em class="${cls}">${big}</em><small>${sub}</small></a>`;
+    const card = (k, title, tone, big, sub, cls = '') => `<a class="cat" href="#/${k}" style="--c:var(--${tone})"><b>${title}</b><em class="${cls}">${big}</em><small>${sub}</small></a>`;
     const cards = [
       card('fixtures', 'Fixtures', 'm1', gw ? 'GW' + gw : 'Season', when ? `${when.weekday} ${when.time}` : 'All played'),
       card('players', 'Players', 'm6', best ? h(best.web_name) : 'Search', best ? `Your top scorer · ${best.total_points}` : 'Every player'),
@@ -275,29 +277,32 @@
     const R = S.rules || {}, kept = (R.ledger || []).length, inApp = A.native && A.native.inApp, want = S.remind || {};
     const named = A.everyone().filter(id => S.nick[id]).length;
     const sec = (label, rows) => rows.filter(Boolean).length ? `<div class="sl">${label}</div><div class="tile slim lst">${rows.filter(Boolean).join('')}</div>` : '';
-    const you = sec('You', [
-      `<a class="lr tall go" href="#/setup">${ic('team', 'm1')}<span class="clip nm">${h(S.me ? S.me.team : 'Your team')}</span><span>${S.me ? h(FPL.proper(S.me.player).split(' ')[0]) : ''}</span></a>`,
-      `<a class="lr tall go" href="#/setup/league">${ic('league', 'm4')}<span class="clip nm">${h(S.league ? S.league.name : 'League')}</span><span>Change</span></a>`,
-      // The FPL sign-in this phone keeps, for your own team as it stands (the phone app only).
-      A.native.signin ? (A.native.kept === S.entry ? `<button class="lr tall" data-act="signout">${ic('signin', 'm6')}FPL sign-in<span class="${ui.signout ? 'warn' : ''}">${ui.signout ? 'Tap again to sign out' : 'Sign out'}</span></button>` : `<button class="lr tall go" data-act="team-signin">${ic('signin', 'm6')}FPL sign-in<span>Sign in</span></button>`) : '',
-    ]);
-    const group = sec('Group', [
-      `<a class="lr tall go" href="#/setup/rivals">${ic('rivals', 'm2')}Rivals<span>${S.tracked.length || 'Add'}</span></a>`,
-      S.tracked.length ? `<a class="lr tall go" href="#/names">${ic('names', 'm5')}Nicknames<span>${named || ''}</span></a>` : '',
-      S.tracked.length ? `<a class="lr tall go" href="#/rules">${ic('rules', 'm8')}House rules<span>${kept || ''}</span></a>` : '',
-      S.league && S.tracked.length ? `<button class="lr tall" data-act="invite">${ic('invite', 'm3')}Invite your group<span>${ui.invited || ''}</span></button>` : '',
-    ]);
+    // You: your team on a card, with your league and the FPL sign-in under it.
+    const signin = A.native.signin ? (A.native.kept === S.entry
+      ? `<button class="pf-r" data-act="signout"><span>FPL sign-in</span><b class="${ui.signout ? 'warn' : ''}">${ui.signout ? 'Tap again to sign out' : 'Sign out'}</b></button>`
+      : `<button class="pf-r" data-act="team-signin"><span>FPL sign-in</span><b>Sign in</b></button>`) : '';
+    const you = `<div class="tile pf"><a class="pf-t" href="#/setup"><i class="pf-i">${ICON_TEAM}</i><div><b class="clip">${h(S.me ? S.me.team : 'Your team')}</b><small>${S.me ? h(FPL.proper(S.me.player)) : 'Choose your team'}</small></div><span class="pf-b">Change</span></a>`
+      + `<a class="pf-r" href="#/setup/league"><span>League</span><b class="clip">${h(S.league ? S.league.name : 'Choose')}</b></a>${signin}</div>`;
+    // Group: the same tiles two by two, each with its colour, name and count.
+    const tile = (href, act, k, tone, word, val) => `<${href ? `a href="${href}"` : `button data-act="${act}"`} class="gt" style="--c:var(--${tone})"><i>${ICONS_SVG(k)}</i><b>${word}</b><small>${val}</small></${href ? 'a' : 'button'}>`;
+    const tiles = [
+      tile('#/setup/rivals', '', 'rivals', 'm2', 'Rivals', S.tracked.length ? `${S.tracked.length} tracked` : 'Add'),
+      S.tracked.length ? tile('#/names', '', 'names', 'm5', 'Nicknames', named ? `${named} set` : 'None yet') : '',
+      S.tracked.length ? tile('#/rules', '', 'rules', 'm8', 'House rules', kept ? `${kept} kept` : 'None yet') : '',
+      S.league && S.tracked.length ? tile('', 'invite', 'invite', 'm3', 'Invite', ui.invited || 'Share a link') : '',
+    ].filter(Boolean);
+    const group = `<div class="sl">Group</div><div class="gts${tiles.length % 2 ? ' odd' : ''}">${tiles.join('')}</div>`;
     const reminders = inApp ? sec('Notifications', [
-      `<button class="lr tall tg${S.live !== false ? ' on' : ''}" data-act="live-score">${ic('pulse', 'accent')}Live score<i class="tog"></i></button>`,
-      ...[['day', 'Deadline, a day before'], ['hours', 'Deadline, two hours before']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${ic('remind', k === 'day' ? 'm4' : 'm7')}${word}<i class="tog"></i></button>`),
-      A.native.allowed === false && (want.day || want.hours || S.live !== false) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">${ic('remind', 'warn')}Notifications are off<span>Turn on</span></button>` : '',
+      `<button class="lr tall tg${S.live !== false ? ' on' : ''}" data-act="live-score">Live score<i class="tog"></i></button>`,
+      ...[['day', 'Deadline, a day before'], ['hours', 'Deadline, two hours before']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${word}<i class="tog"></i></button>`),
+      A.native.allowed === false && (want.day || want.hours || S.live !== false) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">Notifications are off<span>Turn on</span></button>` : '',
     ]) : '';
-    const look = `<div class="sl">Look</div><div class="tile lst themes">${[['system', 'Match phone'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}"><i class="thp ${v}"><u></u><u></u><u></u></i><span>${word}</span></button>`).join('')}</div>`
-      + `<div class="tile slim lst"><label class="lr tall">${ic('zone', 'm1')}<span class="nm" style="margin:0;white-space:nowrap">Time zone</span><select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`;
+    const look = `<div class="sl">Look</div><div class="tile slim lst"><div class="lr tall">Theme<span class="seg2">${[['system', 'Auto'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</span></div>`
+      + `<label class="lr tall"><span class="nm" style="margin:0;white-space:nowrap">Time zone</span><select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`;
     const about = sec('About', [
-      `<a class="lr tall go" href="https://sidekick.teloone.au/help.html">${ic('help', 'm6')}Help<span></span></a>`,
-      `<a class="lr tall go" href="https://sidekick.teloone.au/privacy.html">${ic('privacy', 'faint')}Privacy<span></span></a>`,
-      `<a class="lr tall go" href="https://sidekick.teloone.au/terms.html">${ic('terms', 'faint')}Terms<span></span></a>`,
+      `<a class="lr tall go" href="https://sidekick.teloone.au/help.html">Help<span></span></a>`,
+      `<a class="lr tall go" href="https://sidekick.teloone.au/privacy.html">Privacy<span></span></a>`,
+      `<a class="lr tall go" href="https://sidekick.teloone.au/terms.html">Terms<span></span></a>`,
     ]);
     return head('Settings', { back }) + `<div class="pad">${you}${group}${reminders}${look}${about}`
       + `<p class="note">Unofficial. Not connected to the Premier League or FPL.${A.native && A.native.version ? `<br>Version ${h(A.native.version)}` : ''}</p></div>`;
