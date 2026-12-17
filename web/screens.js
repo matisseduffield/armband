@@ -433,7 +433,7 @@
     const played = weeks.map(w => w.event).filter(g => g <= now), at = played.indexOf(gw);
     const step = g => g == null ? '<i></i>' : `<a href="#/manager/${id}${g === now ? '' : '/' + g}" data-act="week">${g < gw ? '‹' : '›'}</a>`;
     const chooser = gw && at >= 0 && played.length > 1 ? `<div class="wk">${step(played[at - 1])}<b>Gameweek ${gw}</b>${step(played[at + 1])}</div>` : '';
-    return head(name, { back: past ? [`#/report/${gw}`, 'Report'] : ['#/league', 'League'], side: `<span>${h(entry.name)}</span>` }) + `<div class="pad" style="margin-bottom:10px">` + chooser + body;
+    return head(name, { back: past ? [`#/report/${gw}`, 'Report'] : ['#/league', 'League'], sub: entry.name }) + `<div class="pad" style="margin-bottom:10px">` + chooser + body;
   };
 
   // ---- Setting up --------------------------------------------------------------

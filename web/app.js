@@ -291,7 +291,16 @@
   }
 
   // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
-  const head = (title, o = {}) => `<div class="hd">${o.back || o.over || o.side ? `<div class="lg">${o.back ? `<a class="bk" href="${o.back[0]}" data-act="back" aria-label="${h(o.back[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
+  // A screen with a back arrow carries its title on the arrow's row, centred, so the
+  // screen starts higher; the tab screens keep their big title.
+  const backArrow = b => `<a class="bk" href="${b[0]}" data-act="back" aria-label="${h(b[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>`;
+  const head = (title, o = {}) => {
+    if (o.back) {
+      const sub = o.sub || o.tag || o.over;
+      return `<div class="hd bar${o.side ? ' sd' : ''}">${backArrow(o.back)}<div class="bt">${title ? `<b data-min=".75">${h(title)}</b>` : ''}${sub ? `<small class="${o.live ? 'live' : ''}">${h(sub)}</small>` : ''}</div><div class="bs">${o.side || ''}</div></div><!--stale-->`;
+    }
+    return `<div class="hd">${o.over || o.side ? `<div class="lg"><span>${h(o.over || '')}</span>${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
+  };
   const WORDS = {
     updating: 'FPL is updating the game. That usually takes under an hour after a deadline.',
     offline: 'No connection right now.',
