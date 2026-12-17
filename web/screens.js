@@ -200,7 +200,9 @@
     }).join('') + gone.map(r => `<div class="brow"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
 
     return head('Gameweek ' + gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
-      + `<div class="pad">${strip}${hero}${table ? `<div class="brows">${table}</div>` : '<div class="tile"><p class="lead" style="padding:8px 0">Nobody to show yet.</p></div>'}</div>`;
+      + `<div class="pad">${strip}${hero}${table ? `<div class="brows">${table}</div>` : '<div class="tile"><p class="lead" style="padding:8px 0">Nobody to show yet.</p></div>'}`
+      // While matches are on, the Premier League table as the scores stand.
+      + (c.playing ? `<a class="tile slim" href="#/fixtures/table"><div class="lr tall">Live table<span>Premier League</span></div></a>` : '') + `</div>`;
   };
 
   // ---- A match -------------------------------------------------------------------

@@ -513,5 +513,29 @@
     return out;
   }
 
-  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments };
+  // ---- The Premier League table ----------------------------------------------
+  // Worked out from FPL's fixtures: every finished match, and with live on, the
+  // matches under way at their current score. teams: FPL's teams (for the order
+  // when all else is level). Answers rows best first: { id, p, w, d, l, gf, ga, gd,
+  // pts, form (finished results, oldest first: 'w' 'd' 'l'), games ({ f, k, home }),
+  // home and away ({ w, d, l }), cs (clean sheets), live (a match under way counted) }.
+  function table(fixtures, teams, live = true) {
+    const rows = {};
+    for (const t of teams) rows[t.id] = { id: t.id, name: t.name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, form: [], games: [], home: { w: 0, d: 0, l: 0 }, away: { w: 0, d: 0, l: 0 }, cs: 0, live: false };
+    const done = f => f.finished || f.finished_provisional;
+    const counted = fixtures.filter(f => f.started && f.team_h_score != null && f.team_a_score != null && rows[f.team_h] && rows[f.team_a] && (done(f) || live))
+      .sort((a, b) => (Date.parse(a.kickoff_time) || 0) - (Date.parse(b.kickoff_time) || 0));
+    for (const f of counted) {
+      const h = f.team_h_score, a = f.team_a_score;
+      for (const [r, home, us, them] of [[rows[f.team_h], true, h, a], [rows[f.team_a], false, a, h]]) {
+        const k = us > them ? 'w' : us < them ? 'l' : 'd';
+        r.p++; r[k]++; r.gf += us; r.ga += them; r.pts += k === 'w' ? 3 : k === 'd' ? 1 : 0;
+        if (done(f)) { r.form.push(k); r.games.push({ f, k, home }); r[home ? 'home' : 'away'][k]++; if (them === 0) r.cs++; } else r.live = true;
+      }
+    }
+    for (const r of Object.values(rows)) r.gd = r.gf - r.ga;
+    return Object.values(rows).sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.name.localeCompare(y.name));
+  }
+
+  return { table, invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments };
 });

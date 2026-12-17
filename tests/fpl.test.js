@@ -232,3 +232,22 @@ test('head to head counts each week on points less transfer costs', () => {
   assert.deepStrictEqual([d.id, d.won, d.drawn, d.lost], [2, 1, 1, 1]);
   assert.deepStrictEqual(d.weeks, [{ gw: 1, by: 5 }, { gw: 2, by: 0 }, { gw: 3, by: -30 }], 'a week only one of them played is left out');
 });
+
+test('fpl: the league table, finished matches and those under way', () => {
+  const teams = [{ id: 1, name: 'Ash' }, { id: 2, name: 'Birch' }, { id: 3, name: 'Cedar' }];
+  const fx = [
+    { id: 1, team_h: 1, team_a: 2, team_h_score: 2, team_a_score: 0, started: true, finished: true, kickoff_time: '2026-08-01T12:00:00Z' },
+    { id: 2, team_h: 3, team_a: 1, team_h_score: 1, team_a_score: 1, started: true, finished: true, kickoff_time: '2026-08-08T12:00:00Z' },
+    { id: 3, team_h: 2, team_a: 3, team_h_score: 3, team_a_score: 0, started: true, finished: false, finished_provisional: false, kickoff_time: '2026-08-15T12:00:00Z' },
+    { id: 4, team_h: 1, team_a: 3, team_h_score: null, team_a_score: null, started: false, finished: false, kickoff_time: '2026-08-22T12:00:00Z' },
+  ];
+  const now = FPL.table(fx, teams), ash = now.find(r => r.id === 1), birch = now.find(r => r.id === 2);
+  assert.deepStrictEqual(now.map(r => r.id), [1, 2, 3]);
+  assert.strictEqual(ash.pts, 4); assert.strictEqual(ash.gd, 2); assert.deepStrictEqual(ash.form, ['w', 'd']); assert.strictEqual(ash.cs, 1);
+  assert.deepStrictEqual(ash.home, { w: 1, d: 0, l: 0 }); assert.deepStrictEqual(ash.away, { w: 0, d: 1, l: 0 });
+  // Birch's live win counts for points but not yet for form.
+  assert.strictEqual(birch.pts, 3); assert.strictEqual(birch.live, true); assert.deepStrictEqual(birch.form, ['l']);
+  const before = FPL.table(fx, teams, false);
+  assert.deepStrictEqual(before.map(r => r.id), [1, 3, 2]);
+  assert.strictEqual(before.find(r => r.id === 2).live, false);
+});

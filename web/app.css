@@ -993,3 +993,70 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 button.shr { width: 38px; height: 38px; border: 0; padding: 0; border-radius: 50%; background: var(--raised); color: var(--ink); display: flex; align-items: center; justify-content: center; margin: 0 -6px 6px 0; -webkit-tap-highlight-color: transparent; }
 button.shr:active { transform: scale(.94); }
 button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The Premier League table (Fixtures > Table): one row a team. */
+.tile.plt { padding: 8px 10px; }
+.pltr { display: grid; grid-template-columns: calc(26px * var(--ts, 1)) minmax(0, 1fr) calc(20px * var(--ts, 1)) calc(30px * var(--ts, 1)) calc(28px * var(--ts, 1)) calc(86px * var(--ts, 1)); align-items: center; gap: 6px; padding: 9px 2px; font-size: 14px; font-weight: 650; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.pltr + .pltr { box-shadow: 0 -1px 0 var(--line); }
+.pltr.cut { box-shadow: 0 -1.5px 0 var(--grid); }
+.pltr.plth { font-size: 11.5px; font-weight: 700; color: var(--muted); padding: 4px 2px 6px; box-shadow: none; }
+.pltr .pos { display: flex; align-items: center; justify-content: center; gap: 1px; font-weight: 750; color: var(--muted); }
+.pltr .pos.hi { color: var(--m1); } .pltr .pos.lo { color: var(--down); }
+.pltr .pos i.up, .pltr .pos i.dn { transform: scale(.75); margin: 0 -3px 0 0; }
+.pltr .tm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pltr .tm svg { width: 22px; height: 22px; flex: none; }
+.pltr .tm b { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pltr .tm .ld { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: -3px; }
+.pltr .n { text-align: right; color: var(--muted); }
+.pltr .p { text-align: right; font-weight: 800; }
+.pltr .p.on { color: var(--accent); }
+.pltq { display: flex; gap: 2px; justify-content: flex-end; }
+.pltq i { font-style: normal; width: calc(15.5px * var(--ts, 1)); height: calc(17px * var(--ts, 1)); border-radius: 4px; display: grid; place-items: center; font-size: 9.5px; font-weight: 800; background: var(--raised); }
+.pltq i.w { background: var(--accent); color: #0B1A11; }
+.pltq i.d { background: #7D8382; color: #141617; }
+.pltq i.l { background: var(--down); color: #1D0B08; }
+[data-theme="light"] .pltq i.d { background: #B4BAB8; }
+
+/* A team's page. */
+.tile.chb { padding: 18px 18px 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 30%, var(--card)), var(--card) 70%); }
+.cht { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.cht svg[data-big] { width: 84px; height: 78px; flex: none; filter: drop-shadow(0 4px 8px rgba(0,0,0,.32)); transform: rotate(-5deg); }
+.cht > div { min-width: 0; }
+.cht b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.4px; overflow-wrap: anywhere; }
+.cht span { display: block; font-size: 13.5px; font-weight: 650; color: var(--muted); margin-top: 2px; }
+.chr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+.chr div { background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 14px; padding: 9px 4px; text-align: center; }
+.chr b { display: block; font-size: 21px; font-weight: 800; }
+.chr b.w { color: var(--accent); } .chr b.l { color: var(--down); }
+.chr span { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.cfx { display: grid; grid-template-columns: 16px 22px minmax(0, 1fr) auto auto; gap: 9px; align-items: center; padding: 7px 2px; font-size: 14px; font-weight: 650; color: inherit; text-decoration: none; }
+.cfx + .cfx { border-top: 1px solid var(--line); }
+.cfx svg { width: 22px; height: 22px; }
+.cfx .ha { font-size: 11px; font-weight: 750; color: var(--muted); }
+.cfx b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cfx em { font-style: normal; font-weight: 800; }
+.cnx { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.cnx a { border-radius: 12px; padding: 8px 2px 7px; text-align: center; font-size: 13px; font-weight: 800; text-decoration: none; }
+.cnx small { display: block; font-size: 10.5px; font-weight: 700; opacity: .8; margin-top: 1px; white-space: nowrap; }
+.ctw { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ctw > div { background: var(--raised); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+.ctw span { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+.ctw b { display: block; font-size: 19px; font-weight: 800; margin-top: 1px; }
+.ctw small { font-size: 12px; font-weight: 650; color: var(--muted); }
+.cbp { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 2px; color: inherit; text-decoration: none; }
+.cbp + .cbp { border-top: 1px solid var(--line); }
+.cbp svg { width: 24px; height: 24px; }
+.cbp b { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 700; }
+.cbp b i { font-style: normal; font-size: 11px; font-weight: 750; color: var(--m1); background: color-mix(in srgb, var(--m1) 16%, transparent); border-radius: 7px; padding: 2px 6px; }
+.cbp small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+.cbp em { font-style: normal; font-weight: 800; font-size: 15px; }
+.phero a.hc { display: block; color: inherit; text-decoration: none; }
+.pltr .tm b.sn { display: none; }
+[data-theme="light"] .pltq i.w, [data-theme="light"] .pltq i.l { color: #fff; }
+/* Large text: three-letter names, no Played column, so the row still fits. */
+.ts-big .pltr { grid-template-columns: calc(26px * var(--ts, 1)) minmax(0, 1fr) 0 calc(30px * var(--ts, 1)) calc(28px * var(--ts, 1)) auto; gap: 5px; }
+.ts-big .pltr > .n:nth-child(3) { visibility: hidden; }
+.ts-big .pltr .tm b { display: none; }
+.ts-big .pltr .tm b.sn { display: block; }
+.ts-big .pltr .tm svg { display: none; }
+.ts-big .cnx { grid-template-columns: repeat(3, 1fr); }

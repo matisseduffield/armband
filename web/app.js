@@ -323,7 +323,7 @@
     more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   };
   const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
-  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', names: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league', squads: 'league', match: 'live' };
+  const UNDER = { club: 'more', fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', names: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league', squads: 'league', match: 'live' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
   // trail: the screens opened one from another, so Back knows whether there is
