@@ -1,7 +1,13 @@
-Fantasy Sidekick is a companion for Fantasy Premier League mini-leagues. It reads FPL's public game data and cannot change anyone's team.
+Fantasy Sidekick is a companion for Fantasy Premier League mini-leagues: live points, the league table, a gameweek forecast, a report when a gameweek ends, fixtures and player stats for you and your friends in one place. It is for football fans who play the free FPL game with friends.
 
-To try it without an FPL account: on the first screen tap "Use a team link instead", type 1 in the box (any public FPL team ID works), tap Continue, pick a league, tick the rivals to follow and tap the button at the bottom.
+To try it without an FPL account: on the first screen tap "Use a team link instead", type 1 in the box (any public FPL team ID works), tap Continue, pick a league, tick the rivals to follow and tap the button at the bottom. Every screen then works. Signing in to FPL is optional; it only adds this week's unsaved transfers to the Team screen, and the sign-in stays on the phone.
 
-Signing in to FPL is optional. It only adds the current week's transfers to the Team screen, and the sign-in stays on the phone.
+External services: Fantasy Premier League's public game data (fantasy.premierleague.com/api), read-only, passed through and cached by our own server (sidekick.teloone.au on Cloudflare), which stores no personal data. No analytics, advertising, payments or AI services.
+
+Regions: the app works the same everywhere.
+
+Third-party material: only public game data that FPL publishes to all players (player names, points, fixtures). No Premier League or club logos, badges, player photos or real kit designs; the shirts are our own simple drawings. The app says it is unofficial and not connected to the Premier League or FPL.
+
+In-App Purchase: none. The app is free with no ads.
 
 Widgets: add the Sidekick widgets from the Home Screen or Lock Screen widget gallery.
