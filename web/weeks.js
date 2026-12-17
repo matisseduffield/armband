@@ -276,8 +276,11 @@
   }
 
   // Eleven players as a small pitch, from a record's own names (no link to FPL's data).
+  // The captain of a team of the week: its top scorer (the first of them on a tie).
+  const skipper = (rec, list) => list.filter(p => rec.players[p.id]).reduce((a, p) => !a || rec.players[p.id].p > rec.players[a.id].p ? p : a, null);
   function eleven(rec, list) {
-    const card = p => { const x = rec.players[p.id]; return `<a class="pl" href="#/player/${p.id}">${Kits.shirt(x.t, x.y === 1)}<div class="nm"><span>${h(x.n)}</span></div><div class="pts">${x.p}</div></a>`; };
+    const cap = skipper(rec, list);
+    const card = p => { const x = rec.players[p.id], c = cap && p.id === cap.id; return `<a class="pl" style="position:relative" href="#/player/${p.id}">${c ? '<b class="rl c" style="left:calc(50% - 36px);top:0">C</b>' : ''}${Kits.shirt(x.t, x.y === 1)}<div class="nm"><span>${h(x.n)}</span></div><div class="pts">${c ? x.p * 2 : x.p}</div></a>`; };
     return `<div class="pitch flat">${[1, 2, 3, 4].map(t => `<div class="prow">${list.filter(p => rec.players[p.id] && rec.players[p.id].y === t).map(card).join('')}</div>`).join('')}</div>`;
   }
 
@@ -362,7 +365,7 @@
 
     // 10. Team of the week: the best eleven the group owned, or FPL's own.
     const mode = ui.totw === 'game' && rec.dream.length ? 'game' : 'group', best = mode === 'game' ? rec.dream.map(id => ({ id })) : Report.groupEleven(rec);
-    out.push(`<div class="tile xi"><div class="ct">Team of the week<span>${best.reduce((t, p) => t + rec.players[p.id].p, 0)} points</span></div>${rec.dream.length ? `<div class="seg" style="margin-bottom:10px"><button data-act="set" data-k="totw" data-v="group" class="${mode === 'group' ? 'on' : ''}">${n > 1 ? 'Your group’s players' : 'Your players'}</button><button data-act="set" data-k="totw" data-v="game" class="${mode === 'game' ? 'on' : ''}">The whole game</button></div>` : ''}${eleven(rec, best)}</div>`);
+    out.push(`<div class="tile xi"><div class="ct">Team of the week<span>${best.reduce((t, p) => t + rec.players[p.id].p, 0) + (skipper(rec, best) ? rec.players[skipper(rec, best).id].p : 0)} points</span></div>${rec.dream.length ? `<div class="seg" style="margin-bottom:10px"><button data-act="set" data-k="totw" data-v="group" class="${mode === 'group' ? 'on' : ''}">${n > 1 ? 'Your group’s players' : 'Your players'}</button><button data-act="set" data-k="totw" data-v="game" class="${mode === 'game' ? 'on' : ''}">The whole game</button></div>` : ''}${eleven(rec, best)}</div>`);
 
     if (n > 1) {
       // 11. The season so far.
