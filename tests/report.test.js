@@ -72,7 +72,7 @@ test('report: the best eleven is legal and takes the top scorers', () => {
 
 test('report: the story and the awards', () => {
   const rec = week();
-  assert.match(Report.story(rec, name), /Alex/);
+  assert.match(Report.story(rec, name), /^13 ahead of Tom$/);
   const got = Object.fromEntries(Report.awards(rec).map(a => [a.key, a]));
   assert.strictEqual(got.week.id, 11);
   assert.strictEqual(got.captain.id, 33); assert.match(got.captain.detail, /P18 1/);
@@ -82,7 +82,7 @@ test('report: the story and the awards', () => {
   assert.ok(!got.flop);
   // A close week is told as a close week.
   const close = JSON.parse(JSON.stringify(rec)); close.managers[1].net = close.managers[0].net - 2;
-  assert.match(Report.story(close, name), /edges Tom by 2/);
+  assert.match(Report.story(close, name), /^2 ahead of Tom$/);
 });
 
 test('report: the forecast is checked against what happened', () => {
