@@ -389,21 +389,25 @@
   }
 
   // ---- One manager -----------------------------------------------------------
-  screens.manager = async ([raw]) => {
-    const id = Number(raw), c = await core(), s = c.season;
+  // #/manager/<id> is their team now; #/manager/<id>/<gw> their team in an earlier gameweek (from a report).
+  screens.manager = async ([raw, wk]) => {
+    const id = Number(raw), c = await core(), s = c.season, now = s.current ? s.current.id : 0;
+    const gw = Number(wk) > 0 && Number(wk) < now ? Number(wk) : now, past = gw !== now;
     const [entry, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`)]);
     const weeks = hist.current || [], last = weeks[weeks.length - 1];
     const name = A.everyone().includes(id) ? who(id) : FPL.proper(`${entry.player_first_name} ${entry.player_last_name}`);
-    let body = `<div class="three"><div class="st"><b>${num(entry.summary_overall_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(entry.summary_overall_rank)}</b><span>Overall</span></div><div class="st"><b>${last ? last.points : '–'}</b><span>${last ? 'GW' + last.event : 'Gameweek'}</span></div></div></div>`;
-    if (s.current) {
-      const g = await A.gameweek(s.current.id, [id]), r = g.rows[0];
+    const then = past ? weeks.find(w => w.event === gw) : null;
+    let body = then ? `<div class="three"><div class="st"><b>${then.points}</b><span>GW${gw}</span></div><div class="st"><b>${FPL.short(then.overall_rank)}</b><span>Overall</span></div><div class="st"><b>${num(then.total_points)}</b><span>Total</span></div></div></div>`
+      : `<div class="three"><div class="st"><b>${num(entry.summary_overall_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(entry.summary_overall_rank)}</b><span>Overall</span></div><div class="st"><b>${last ? last.points : '–'}</b><span>${last ? 'GW' + last.event : 'Gameweek'}</span></div></div></div>`;
+    if (gw) {
+      const g = await A.gameweek(gw, [id]), r = g.rows[0];
       body += r.missing ? `<div class="pad">${lost(r.missing)}</div>` : pitch(c, r.m.lineup, scored(g.players));
       if (!r.missing) {
         let moves = [];
-        try { moves = FPL.netMoves((await get(`entry/${id}/transfers/`)).filter(t => t.event === s.current.id)); } catch { /* left out */ }
+        try { moves = FPL.netMoves((await get(`entry/${id}/transfers/`)).filter(t => t.event === gw)); } catch { /* left out */ }
         const pts = pid => (g.players[pid] || { points: 0 }).points, nm = pid => h((c.el[pid] || {}).web_name || '');
         // Each move: the player in over the one out, and what it has brought this gameweek so far.
-        const kicked = s.status !== 'locked', move = t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t);
+        const kicked = past || s.status !== 'locked', move = t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t);
         // Chips: all four for this half of the season, used or still in hand.
         const chipRow = FPL.chips(c.b, hist, s.next ? s.next.id : s.current.id).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'GW' + x.used : x.until ? 'Left' : ''}</small></div>`).join('');
         // You against them, week by week, when it is a rival's page.
@@ -414,13 +418,13 @@
           if (r && r.weeks.length) h2h = `<div class="tile"><div class="ct">You against ${h(name)}<span>${r.won}–${r.drawn}–${r.lost}</span></div>${Charts.results([{ name: 'You', bold: true, weeks: r.weeks, tip: (t => (t > 0 ? '+' : t < 0 ? '−' : '') + Math.abs(t))(r.weeks.reduce((a, w) => a + w.by, 0)) }], r.weeks.map(w => w.gw))}</div>`;
         }
         body += `<div class="pad" style="margin-top:10px">`
-          + (moves.length ? `<div class="tile"><div class="ct">Gameweek ${s.current.id} moves${r.m.hits ? `<span style="color:var(--down)">−${r.m.hits} hit</span>` : ''}</div>${moves.map(move).join('')}</div>` : '')
+          + (moves.length ? `<div class="tile"><div class="ct">Gameweek ${gw} moves${r.m.hits ? `<span style="color:var(--down)">−${r.m.hits} hit</span>` : ''}</div>${moves.map(move).join('')}</div>` : '')
           + h2h
-          + (weeks.length ? `<div class="tile"><div class="ct">Points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, color: colour(id) === 'var(--faint)' ? 'var(--m1)' : colour(id) })}</div>` : '')
+          + (weeks.length ? `<div class="tile"><div class="ct">Points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: past ? Math.max(0, weeks.findIndex(w => w.event === gw)) : weeks.length - 1, label: true, color: colour(id) === 'var(--faint)' ? 'var(--m1)' : colour(id) })}</div>` : '')
           + `<div class="tile"><div class="ct">Chips</div><div class="chips" style="margin:0">${chipRow}</div></div>` + '</div>';
       }
     }
-    return head(name, { back: ['#/league', 'League'], side: `<span>${h(entry.name)}</span>` }) + `<div class="pad" style="margin-bottom:10px">` + body;
+    return head(name, { back: past ? [`#/report/${gw}`, 'Report'] : ['#/league', 'League'], side: `<span>${h(entry.name)}</span>` }) + `<div class="pad" style="margin-bottom:10px">` + body;
   };
 
   // ---- Setting up --------------------------------------------------------------
