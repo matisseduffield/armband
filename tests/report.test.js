@@ -103,9 +103,12 @@ test('report: the season so far', () => {
   assert.strictEqual(s.steady.id, 22);
   assert.deepStrictEqual(s.hits, { id: 11, value: 4 });
   assert.deepStrictEqual(s.bench, { id: 22, value: 18 });
+  assert.deepStrictEqual(s.leaders.bench, [{ id: 22, value: 18 }, { id: 11, value: 7 }]);
+  assert.deepStrictEqual(s.leaders.hits, [{ id: 11, value: 4 }]);
   // Two kept weeks: Alex's captain and Tom's have each worn it twice.
   const worn = Report.armbands([week(), week()]);
   assert.strictEqual(worn.times, 2); assert.ok([17, 31].includes(worn.id)); assert.strictEqual(worn.name, 'P' + worn.id);
+  assert.strictEqual(worn.list[0].id, worn.id); assert.ok(worn.list.length <= 3);
 });
 
 test('report: hindsight counts what each choice cost', () => {

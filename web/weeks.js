@@ -246,6 +246,17 @@
 
   // Kept reports made before this number are made again (2: a week's transfers are netted, A for B then C for A is C for B).
   const REPORT_V = 2;
+  // Small line icons for the season records and the awards.
+  const RI = {
+    crown: '<path d="M4 8l4 4 4-6 4 6 4-4-2 10H6z"/>', bench: '<path d="M4 11h16M6 11v7M18 11v7M5 7h14"/>',
+    minus: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7"/>', cap: '<circle cx="12" cy="12" r="8"/><path d="M14.5 9.3a3.6 3.6 0 1 0 0 5.4"/>',
+    x: '<circle cx="12" cy="12" r="8"/><path d="M14.5 9.3a3.6 3.6 0 1 0 0 5.4"/><path d="M4 4l16 16"/>', gem: '<path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 4l3 16 3-16"/>',
+    up: '<path d="M4 17l6-6 4 4 6-6"/><path d="M20 14V9h-5"/>', flag: '<path d="M5 19V5M5 6h11l-2 3.5L16 13H5"/>',
+  };
+  const ri = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RI[k]}</svg>`;
+  // Awards: the good ones in gold and green, the bad ones in red.
+  const AWARD = { week: ['crown', 'var(--warn)', 1], diff: ['gem', 'var(--accent)', 1], climb: ['up', 'var(--accent)', 1],
+    captain: ['x', 'var(--down)', 0], bench: ['bench', 'var(--down)', 0], hits: ['minus', 'var(--down)', 0], flop: ['flag', 'var(--down)', 0] };
   async function reportFor(c, gw, final) {
     const ids = A.everyone(), same = rec => rec && rec.ids.length === ids.length && rec.ids.every((id, i) => id === ids[i]);
     const kept = await A.archive.get('report/' + gw);
@@ -371,33 +382,41 @@
       // 11. The season so far.
       const hist = Object.fromEntries(ms.map(m => [m.id, (rec.totals[m.id] || []).map(x => ({ event: x[0], points: x[2], event_transfers_cost: x[3], points_on_bench: x[4] }))])), ss = Report.season(hist, gw);
       const kept = await Promise.all((await A.archive.names('report/')).map(name => A.archive.get(name))), before = kept.filter(r => r && r.gw < gw), worn = Report.armbands(before.concat(rec));
-      const fact = (label, big, small) => `<div><span>${label}</span><b>${big}</b><small>${small}</small></div>`;
-      if (ss) out.push(`<div class="tile"><div class="ct">The season so far</div><div class="facts">`
-        + fact('Best week', ss.best.points, `${nm(ss.best.id)} · GW${ss.best.gw}`) + fact('Worst week', ss.worst.points, `${nm(ss.worst.id)} · GW${ss.worst.gw}`)
-        + (ss.hits.value ? fact('Spent on hits', ss.hits.value, nm(ss.hits.id)) : '') + (ss.bench.value ? fact('Left on the bench', ss.bench.value, nm(ss.bench.id)) : '')
-        + (worn && before.length ? fact('Most captained', h(worn.name), `${worn.times} armbands`) : '') + (ss.steady ? fact('Steadiest', nm(ss.steady.id), 'least up and down') : '')
-        + `</div></div>`);
+      const high = (c, label, x) => `<div class="sxc" style="--c:${c}"><span>${label}</span><b>${x.points}</b><small><i class="mdot" style="background:${colour(x.id)}"></i>${nm(x.id)} · GW${x.gw}</small></div>`;
+      const board = (k, c, label, rows, name, tone) => rows.length ? `<div class="ldb"><div class="ldh" style="--c:${c}">${ri(k)}${label}</div>${rows.map((r, i) => `<div class="ldr${i ? '' : ' top'}"><span>${name(r)}</span><i style="width:${(r.value / rows[0].value * 100).toFixed(1)}%;background:${tone(r)}"></i><em>${r.value}</em></div>`).join('')}</div>` : '';
+      if (ss) out.push(`<div class="tile"><div class="ct">The season so far</div><div class="sxh">${high('var(--accent)', 'Best week', ss.best)}${high('var(--down)', 'Worst week', ss.worst)}</div>`
+        + board('bench', 'var(--m1)', 'Left on the bench', ss.leaders.bench, r => nm(r.id), r => colour(r.id))
+        + board('minus', 'var(--down)', 'Spent on hits', ss.leaders.hits, r => nm(r.id), r => colour(r.id))
+        + (worn && before.length ? board('cap', 'var(--m6)', 'Captains', worn.list.map(x => ({ name: x.name, value: x.times })), r => h(r.name || 'Player'), () => 'var(--m6)') : '')
+        + `</div>`);
 
       // 12. Awards.
-      const aw = Report.awards(rec);
-      out.push(`<div class="tile"><div class="ct">Awards</div><div class="facts">${aw.map(a => `<div><span>${a.title}</span><b>${nm(a.id)}</b><small>${h(a.detail)}</small></div>`).join('')}</div></div>`);
+      const aw = Report.awards(rec).filter(a => AWARD[a.key]);
+      const card = a => { const [k, c] = AWARD[a.key]; return `<div class="agc" style="--c:${c}"><i>${ri(k)}</i><b>${a.title}</b><div class="agn"><i class="mdot" style="background:${colour(a.id)}"></i><span>${nm(a.id)}</span></div><small>${h(a.detail)}</small></div>`; };
+      const group = (label, c, list) => list.length ? `<div class="agh" style="color:${c}">${label}</div><div class="agd${list.length % 2 ? ' odd' : ''}">${list.map(card).join('')}</div>` : '';
+      if (aw.length) out.push(`<div class="tile"><div class="ct">Awards</div>${group('Glory', 'var(--warn)', aw.filter(a => AWARD[a.key][2]))}${group('Shame', 'var(--down)', aw.filter(a => !AWARD[a.key][2]))}</div>`);
     }
 
     // Earlier gameweeks: your score, who won, and whether you moved.
     let list = '';
     if (done.length > 1) {
       const tot = Object.fromEntries(ms.map(m => [m.id, Object.fromEntries((rec.totals[m.id] || []).map(x => [x[0], x]))])), latest = done[done.length - 1];
+      // Your score against the week's winner, both on one scale, and your place in the group after it.
+      const net = (m, g) => tot[m.id][g][2] - tot[m.id][g][3];
       const row = g => {
-        const have = ms.filter(m => tot[m.id][g]);
-        if (!have.some(m => m.id === S.entry)) return `<a class="lr tall" href="#/report/${g}" data-act="week">Gameweek ${g}</a>`;
-        const net = m => tot[m.id][g][2] - tot[m.id][g][3], win = have.slice().sort((a, b) => net(b) - net(a))[0];
+        const have = ms.filter(m => tot[m.id][g]), pill = `<b class="owp"><small>GW</small>${g}</b>`;
+        if (!have.some(m => m.id === S.entry)) return `<a class="owr" href="#/report/${g}" data-act="week">${pill}<span></span><span></span></a>`;
+        const win = have.slice().sort((a, b) => net(b, g) - net(a, g))[0], mine = net(me, g), won = n > 1 && mine >= net(win, g);
         const place = k => tot[S.entry][k] && have.every(m => tot[m.id][k]) ? FPL.places(have.map(m => [m.id, tot[m.id][k][1]]))[S.entry] : null, now = place(g), was = place(g - 1);
-        return `<a class="lr tall" href="#/report/${g}" data-act="week">Gameweek ${g}<span>${n > 1 && win.id !== S.entry ? `${nm(win.id)} ${net(win)}, you ${net(me)}` : n > 1 ? `You won, ${net(me)}` : net(me)}</span><em>${now ? FPL.ordinal(now) + A.arrow(was ? was - now : 0) : ''}</em></a>`;
+        const w = v => (Math.max(0, v) / scale * 100).toFixed(1) + '%';
+        const label = n < 2 ? '<span></span>' : won ? '<span class="g">You won</span>' : `<span><i class="mdot" style="background:${colour(win.id)}"></i>${nm(win.id)} ${net(win, g)}</span>`;
+        return `<a class="owr" href="#/report/${g}" data-act="week">${pill}<div class="owb"><div>${label}<b>${mine}</b></div><p>${won || n < 2 ? '' : `<i style="width:${w(net(win, g))};background:color-mix(in srgb, ${colour(win.id)} 45%, transparent)"></i>`}<i style="width:${w(mine)};background:${won ? 'var(--warn)' : 'var(--m1)'}"></i></p></div><em${now === 1 ? ' class="g"' : ''}>${now ? FPL.ordinal(now) + A.arrow(was ? was - now : 0) : ''}</em></a>`;
       };
       // A record holds the weeks up to its own gameweek, so later ones are listed from the latest report only.
       const shown = done.filter(g => g !== gw && (g < gw || gw === latest)).reverse();
+      const scale = Math.max(1, ...shown.flatMap(g => ms.filter(m => tot[m.id][g]).map(m => net(m, g))));
       const later = gw !== latest ? `<a class="lr tall" href="#/report/${latest}" data-act="week">Latest report<span>Gameweek ${latest}</span></a>` : '';
-      if (shown.length || later) list = `<div class="tile slim"><div class="ct" style="margin:6px 0 2px">Other gameweeks</div>${later}${shown.map(row).join('')}</div>`;
+      if (shown.length || later) list = `<div class="tile"><div class="ct">Other gameweeks</div>${later}${shown.map(row).join('')}</div>`;
     }
     // The official result, if you keep a screenshot of it with the report.
     const pic = await A.archive.get('shot/' + gw);

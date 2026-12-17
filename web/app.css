@@ -325,11 +325,6 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .grp u { text-decoration: none; color: var(--down); }
 .sep { height: 1px; background: var(--line); margin: 14px 0 0; }
 /* Small fact cards, two across: a label, a big figure, who or when. */
-.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.facts > div { background: var(--raised); border-radius: 16px; padding: 11px 13px 12px; min-width: 0; }
-.facts span { display: block; font-size: 12.5px; font-weight: 650; color: var(--muted); }
-.facts b { display: block; font-size: 21px; font-weight: 750; letter-spacing: -.3px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.facts small { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .said { font-size: 13px; font-weight: 600; color: var(--muted); text-align: center; margin: -2px 0; }
 /* Players as small pills: the player in, and under him the one he replaced, struck through. */
 .io { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
@@ -938,3 +933,48 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .tile.empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 16px; }
 .tile.empty b { font-size: 16px; font-weight: 700; }
 .tile.empty .btn { color: var(--ink); display: inline-flex; align-items: center; text-decoration: none; width: auto; padding: 0 22px; margin: 0; }
+
+/* Report: the season so far (best and worst week, then the top three for each record). */
+.sxh { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.sxc { border-radius: 16px; padding: 12px 13px; min-width: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 24%, var(--raised)), var(--raised) 75%); }
+.sxc span { display: block; font-size: 12.5px; font-weight: 700; color: var(--c); }
+.sxc b { display: block; font-size: 32px; font-weight: 800; letter-spacing: -.8px; margin-top: 2px; }
+.sxc small { display: block; font-size: 13px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ldb { padding: 10px 2px 4px; }
+.ldb + .ldb { border-top: 1px solid var(--line); }
+.ldh { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; margin-bottom: 7px; }
+.ldh svg { width: 17px; height: 17px; color: var(--c); flex: none; }
+.ldr { display: grid; grid-template-columns: calc(78px * var(--ts, 1)) 1fr calc(40px * var(--ts, 1)); align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin: 4px 0; }
+.ldr span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ldr i { display: block; height: 9px; border-radius: 5px; min-width: 4px; opacity: .55; }
+.ldr em { font-style: normal; text-align: right; font-weight: 750; }
+.ldr.top span { color: var(--ink); font-weight: 750; }
+.ldr.top i { opacity: 1; }
+
+/* Report: awards, glory then shame. */
+.agh { font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; margin: 2px 2px 8px; }
+.agd { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.agd:last-child { margin-bottom: 0; }
+.agd.odd > :first-child { grid-column: 1 / -1; }
+.agc { border-radius: 16px; padding: 12px 12px 13px; min-width: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 22%, var(--raised)), var(--raised) 70%); }
+.agc > i { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; margin-bottom: 9px; color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
+.agc > i svg { width: 19px; height: 19px; }
+.agc > b { display: block; font-size: 14.5px; font-weight: 780; }
+.agn { display: flex; align-items: center; font-size: 19px; font-weight: 800; margin-top: 4px; min-width: 0; }
+.agn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.agc small { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 2px; line-height: 1.3; }
+
+/* Report: other gameweeks, your score against the winner. */
+.owr { display: grid; grid-template-columns: calc(42px * var(--ts, 1)) 1fr calc(62px * var(--ts, 1)); align-items: center; gap: 12px; padding: 8px 2px; color: inherit; text-decoration: none; }
+.owr + .owr, .lr + .owr { border-top: 1px solid var(--line); }
+.owp { height: calc(40px * var(--ts, 1)); border-radius: 11px; background: var(--raised); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; line-height: 1; }
+.owp small { font-size: 9.5px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+.owb { min-width: 0; }
+.owb > div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 650; color: var(--muted); margin-bottom: 5px; }
+.owb > div span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.owb > div span.g { color: var(--warn); font-weight: 750; }
+.owb > div b { color: var(--ink); font-weight: 750; }
+.owb p { margin: 0; height: 8px; border-radius: 5px; background: var(--bar); position: relative; overflow: hidden; }
+.owb p i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+.owr > em { justify-self: end; white-space: nowrap; font-style: normal; font-size: 15.5px; font-weight: 800; display: flex; align-items: center; gap: 4px; }
+.owr > em.g { color: var(--warn); }
