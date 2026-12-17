@@ -374,6 +374,10 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .sw strong.p { color: var(--accent); } .sw strong.n { color: var(--down); }
 .fx span i { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 a.grp { text-decoration: none; color: inherit; }
+.grp.still { margin: 0; padding: 10px 0; align-items: center; }
+.sw + .grp.still { margin-top: 10px; border-top: 1px solid var(--line); }
+.grp.still + .grp.still { border-top: 1px solid var(--line); }
+.grp.still b { font-weight: 650; }
 .tile > .grp:nth-child(2) { margin-top: 0; }
 .none { font-size: 13px; font-weight: 600; color: var(--faint); padding: 2px 0 4px; }
 .fx { grid-template-columns: 1fr 72px 1fr; gap: 6px; font-size: 14.5px; }

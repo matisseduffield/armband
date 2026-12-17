@@ -306,7 +306,7 @@
     const edge = pool.filter(e => (e.yellow_cards === 4 && gw < 19) || (e.yellow_cards === 9 && gw < 32) || e.yellow_cards === 14).sort((a, b) => b.total_points - a.total_points);
     return head('Team news', { back }) + `<div class="pad">${seg('news', scope, [['mine', 'My squad'], ['all', 'Everyone']])}`
       + `<div class="tile slim">${hurt.slice(0, n).map(e => row(e, odds(e), String(e.news || '').split(' - ')[0])).join('') || (scope === 'mine' && squad.length ? `<div class="fit"><b>All ${squad.length} available</b><div>${squad.map(id => c.el[id]).filter(Boolean).sort((a, b) => a.element_type - b.element_type).map(e => `<a href="#/player/${e.id}">${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<span>${h(e.web_name)}</span></a>`).join('')}</div></div>` : '<p class="lead" style="padding:10px 0">Nobody is flagged.</p>')}</div>${hurt.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}`
-      + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, cards(e), `${e.yellow_cards} yellow cards`)).join('')}</div>` : '') + `</div>`;
+      + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, cards(e), e.yellow_cards > 5 ? `${e.yellow_cards} yellow cards` : '')).join('')}</div>` : '') + `</div>`;
   };
   acts['news-more'] = () => { ui.newsN = (ui.newsN || 40) + 40; A.draw(); };
 
@@ -383,7 +383,7 @@
       + `<label class="lr tall">Date<input class="q" type="date" data-input="rule-on" value="${h(f.on)}"></label>`
       + `<button class="btn" style="height:46px;margin:8px 0 6px" id="rule-add" data-act="rule-add"${Number(f.points) > 0 ? '' : ' disabled'}>Add</button></div>`;
     return head('House rules', { back: ['#/settings', 'Settings'] }) + `<div class="pad">${chart}`
-      + `<div class="tile"><div class="ct">League table shows</div>${shows}<p class="take">${R.show === 'adjusted' ? 'Totals and places count these.' : R.show === 'both' ? 'Adjusted totals shown under FPL’s.' : 'Kept, not counted.'}</p></div>`
+      + `<div class="tile"><div class="ct">League table shows</div>${shows}${R.show === 'adjusted' ? '<p class="take">Totals and places count these.</p>' : R.show === 'both' ? '<p class="take">Adjusted totals shown under FPL’s.</p>' : ''}</div>`
       + list + form + `</div>`;
   };
   typed['rule-who!'] = el => { ui.rule.who = Number(el.value); };

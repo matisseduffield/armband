@@ -27,11 +27,11 @@
     // moves are netted (A for B then C for A is C for B), each shown as the player in over the one out.
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x ? x.id : null; };
     const kicked = s.status !== 'locked', pts = id => (g.players[id] || { points: 0 }).points;
-    out.push(`<div class="tile"><div class="ct">Gameweek ${gw} moves<span>locked at the deadline</span></div>${have.map((r, i) => {
+    out.push(`<div class="tile"><div class="ct">Gameweek ${gw} moves</div>${have.map((r, i) => [r, i]).sort((x, y) => (moves[x[1]] && moves[x[1]].length ? 0 : 1) - (moves[y[1]] && moves[y[1]].length ? 0 : 1)).map(([r, i]) => {
       const list = moves[i] == null ? null : FPL.netMoves(moves[i]), cost = (r.picks.entry_history || {}).event_transfers_cost || 0;
       const tags = [cap(r) ? name(cap(r)) + ' (C)' : '', r.m.chip ? CHIP[r.m.chip] || r.m.chip : '', cost ? `<u>−${cost}</u>` : ''].filter(Boolean).join(' · ');
-      const body = list == null ? '<p class="none">Transfers missing</p>' : !list.length ? '<p class="none">No transfers</p>' : list.map(t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t)).join('');
-      return `<a class="grp" href="#/manager/${r.id}"><b>${h(who(r.id))}</b><span>${tags}</span></a>${body}`;
+      const body = list == null ? '<p class="none">Transfers missing</p>' : !list.length ? '' : list.map(t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t)).join('');
+      return `<a class="grp${list && !list.length ? ' still' : ''}" href="#/manager/${r.id}"><b>${h(who(r.id))}</b><span>${tags}</span></a>${body}`;
     }).join('')}</div>`);
 
     // 2. Players in common, pair by pair.

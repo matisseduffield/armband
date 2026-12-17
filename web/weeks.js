@@ -183,7 +183,7 @@
     const rows = m.els.map((id, i) => ({ id, i, mean: (by[id] || { mean: 0 }).mean })).sort((a, b) => (a.i > 10) - (b.i > 10) || b.mean - a.mean);
     const bars = Charts.bars(rows.map(r => ({ name: nameOf(c, r.id) + (r.id === m.captain ? ' (C)' : ''), value: r.mean, tip: r.mean.toFixed(1), color: 'var(--m1)', fade: r.i > 10, bold: r.id === m.captain })), { x0: 104, rh: 24 });
     return stats(m) + `<div class="st"><b>${nameOf(c, m.captain)}</b><span>Captain</span></div></div>`
-      + `<div class="tile"><div class="ct">Your players<span>Gameweek ${rec.squadGw || rec.gw - 1} squad, bench faded</span></div>${bars}</div>`
+      + `<div class="tile"><div class="ct">Your players</div>${bars}</div>`
       + foot(rec);
   }
 
@@ -409,7 +409,7 @@
     }).join('')}</div>`);
 
     // 6. Where the points came from: a part for each player, faded for the bench.
-        out.push(`<div class="tile"><div class="ct">Points by player<span>bench faded</span></div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}</div>`);
+        out.push(`<div class="tile"><div class="ct">Points by player</div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}</div>`);
 
     // 6b. Hindsight: what a better armband, a better eleven and better moves would have added.
     const hind = Report.hindsight(rec);
