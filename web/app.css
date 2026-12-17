@@ -597,6 +597,8 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .oc i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; padding: 3px 10px 3px 8px; border-radius: 99px; background: var(--raised); color: var(--ink); }
 .oc i:before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
 .oc i.me { font-weight: 780; }
+.ct + .oc { gap: 6px; margin-top: 2px; }
+.ct + .oc i { font-size: 13.5px; padding: 5px 12px 5px 10px; }
 .oc i.bn { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .oc i.bn:before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
 .oc i u { text-decoration: none; order: 2; margin-left: -1px; display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--ink); color: var(--card); font-size: 9.5px; font-weight: 850; }

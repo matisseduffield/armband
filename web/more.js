@@ -258,9 +258,8 @@
         try { const [moves, hs] = await Promise.all([get(`entry/${S.entry}/transfers/`), get(`entry/${S.entry}/history/`)]); const p = FPL.sellingPrices([id], c.b.elements, moves, hs)[id]; if (p) sell = `you’d sell for ${FPL.money(p.sell)}`; } catch { /* left out */ }
       }
       const role = m => { const p = sq[m].picks.find(x => x.element === id); return p.cap ? 0 : p.vice ? 1 : p.bench ? 3 : 2; };
-      const words = ['Captain', 'Vice-captain', 'Starting', 'On the bench'];
       // Nobody in the group has him: the tile is left out rather than saying so.
-      if (has.length) owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : `<span>${has.length} of ${A.everyone().length}</span>`}</div>${has.length ? `<div class="who2">${has.sort((a, b) => role(a) - role(b)).map(m => `<i class="${m === S.entry ? 'me' : ''}" style="--c:${A.colour(m)}"><b>${h(who(m))}</b><small>${words[role(m)]}</small></i>`).join('')}</div>` : ''}</div>`;
+      if (has.length) owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : `<span>${has.length} of ${A.everyone().length}</span>`}</div>${has.length ? `<div class="oc">${has.sort((a, b) => role(a) - role(b)).map(m => `<i class="${role(m) === 3 ? 'bn' : ''}${m === S.entry ? ' me' : ''}" style="--c:${A.colour(m)}">${role(m) === 0 ? '<u>C</u>' : role(m) === 1 ? '<u>V</u>' : ''}${h(who(m))}</i>`).join('')}</div>` : ''}</div>`;
     }
     return head(e.web_name, { back: ['#/players', 'Players'] }) + `<div class="pad">${hero}${run}${points}${owners}${time}${dc}${per90}${price}${totals}</div>`;
   };
