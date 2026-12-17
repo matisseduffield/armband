@@ -31,6 +31,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        # "Save Image" in the share sheet for the report picture.
+        NSPhotoLibraryAddUsageDescription: Sidekick saves the gameweek report picture to your photos when you ask it to.
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: Page

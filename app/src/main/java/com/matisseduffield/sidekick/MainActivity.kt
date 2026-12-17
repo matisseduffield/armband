@@ -1,6 +1,7 @@
 package com.matisseduffield.sidekick
 
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
@@ -11,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Base64
 import android.view.HapticFeedbackConstants
 import android.view.textclassifier.TextClassifier
 import android.webkit.RenderProcessGoneDetail
@@ -24,6 +26,7 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -33,6 +36,7 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -292,7 +296,8 @@ class MainActivity : ComponentActivity() {
                         .put("top", barTop).put("bottom", barBottom)
                         .put("notifications", Reminders.allowed(this))
                         .put("signin", SignInActivity.possible())
-                        .put("kept", FplSession.entry(this)),
+                        .put("kept", FplSession.entry(this))
+                        .put("pictures", true),
                 )
                 shared?.let { send(JSONObject().put("type", "shared").put("text", it)) }
                 shared = null
@@ -325,14 +330,27 @@ class MainActivity : ComponentActivity() {
             "livekit" -> LiveScore.keep(this, msg)
             // The invite link, to whichever app they pick.
             "share" -> runCatching {
+                val picture = msg.optString("image").takeIf { it.startsWith("data:image/png;base64,") }?.let { picture(it) }
                 val send = Intent(Intent.ACTION_SEND)
-                    .setType("text/plain")
+                    .setType(if (picture != null) "image/png" else "text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, msg.optString("title"))
-                    .putExtra(Intent.EXTRA_TEXT, msg.optString("text").take(600))
+                if (picture != null) {
+                    send.putExtra(Intent.EXTRA_STREAM, picture).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    send.clipData = ClipData.newRawUri(null, picture)
+                } else send.putExtra(Intent.EXTRA_TEXT, msg.optString("text").take(600))
                 startActivity(Intent.createChooser(send, null))
             }
         }
     }
+
+    // A picture the page drew (the report), written to the app's cache for the share sheet to read.
+    private fun picture(dataUrl: String): Uri? = runCatching {
+        val bytes = Base64.decode(dataUrl.substringAfter(','), Base64.DEFAULT)
+        if (bytes.size > 8 * 1024 * 1024) return null
+        val dir = File(cacheDir, "share").apply { mkdirs() }
+        val file = File(dir, "report.png").apply { writeBytes(bytes) }
+        FileProvider.getUriForFile(this, "$packageName.share", file)
+    }.getOrNull()
 
     // Only reachable when WEB_MESSAGE_LISTENER is supported: [page] is set by a bridge message.
     @SuppressLint("RequiresFeature")

@@ -56,9 +56,9 @@
   });
   const kept = {
     get: path => store.then(db => db ? new Promise(done => { const r = db.transaction('kept').objectStore('kept').get(path); r.onsuccess = () => done(r.result || null); r.onerror = () => done(null); }) : null),
-    put: (path, rec) => store.then(db => { if (db) try { db.transaction('kept', 'readwrite').objectStore('kept').put({ at: rec.at, data: rec.data, stale: rec.stale }, path); } catch { /* full or closed: memory still has it */ } }),
-    // Copies not touched for two weeks are dropped when the app starts.
-    tidy: () => store.then(db => { if (!db) return; const old = Date.now() - 14 * 86400e3, walk = db.transaction('kept', 'readwrite').objectStore('kept').openCursor(); walk.onsuccess = () => { const c = walk.result; if (!c) return; if (c.value.at < old && !String(c.key).startsWith('archive/')) c.delete(); c.continue(); }; }),
+    put: (path, rec) => store.then(db => { if (db) try { db.transaction('kept', 'readwrite').objectStore('kept').put({ at: rec.at, data: rec.data, stale: rec.stale, final: rec.final || undefined }, path); } catch { /* full or closed: memory still has it */ } }),
+    // Copies not touched for two weeks are dropped when the app starts; a finished gameweek's (final) stay.
+    tidy: () => store.then(db => { if (!db) return; const old = Date.now() - 14 * 86400e3, walk = db.transaction('kept', 'readwrite').objectStore('kept').openCursor(); walk.onsuccess = () => { const c = walk.result; if (!c) return; if (c.value.at < old && !c.value.final && !String(c.key).startsWith('archive/')) c.delete(); c.continue(); }; }),
   };
   // What the app made itself and keeps for good (predictions, reports): kept beside FPL's
   // answers under names that start archive/, which the tidy above leaves alone.
@@ -80,7 +80,7 @@
         try { const said = (await res.json()).error; if (said === 'updating') code = 'updating'; } catch { /* not JSON */ }
         throw fail(code);
       }
-      const rec = { at: Date.now(), data: await res.json(), stale: res.headers.get('x-stale') === '1' ? Number(res.headers.get('x-kept-at')) || 1 : 0, tried: Date.now() };
+      const rec = { at: Date.now(), data: await res.json(), stale: res.headers.get('x-stale') === '1' ? Number(res.headers.get('x-kept-at')) || 1 : 0, tried: Date.now(), final: forever.has(path) };
       mem.set(path, rec); kept.put(path, rec);
       return rec;
     })().finally(() => flying.delete(path));
@@ -88,11 +88,15 @@
     return p;
   }
 
-  // The answer for one FPL path, fresh for `ttl` seconds.
+  // The answer for one FPL path, fresh for `ttl` seconds. ttl Infinity: a finished gameweek's
+  // answer, which FPL won't change again, so the copy on the phone is kept for good.
+  const forever = new Set();
   async function get(path, ttl = 300) {
+    if (ttl === Infinity) forever.add(path);
     let rec = mem.get(path);
     if (!rec) { rec = await kept.get(path); if (rec && !mem.has(path)) mem.set(path, rec); rec = mem.get(path) || rec; }
     if (!rec) return (await pull(path)).data;
+    if (ttl === Infinity && !rec.final && !rec.stale) { rec.final = true; kept.put(path, rec); }
     if (rec.stale) usedStale = usedStale ? Math.min(usedStale, rec.stale) : rec.stale;
     const old = Date.now() - rec.at >= ttl * 1000 || rec.stale;
     if (old && !(rec.tried && Date.now() - rec.tried < 30000)) {
@@ -122,11 +126,13 @@
   // manager's score as it stands. A manager whose picks can't be had comes
   // back as { id, missing } and the screen says so.
   async function gameweek(gw, ids) {
-    const c = await core(), over = gw < c.season.current.id || !c.playing;
-    const players = FPL.livePlayers(c.b, c.f, await get(`event/${gw}/live/`, over ? 3600 : 60), gw);
+    const c = await core(), over = gw < c.season.current.id || !c.playing, ev = c.b.events.find(e => e.id === gw) || {};
+    // Once FPL has checked a finished gameweek its answers stay as they are: kept on the phone for good.
+    const done = ev.finished && ev.data_checked, ttl = done ? Infinity : over ? 3600 : 120;
+    const players = FPL.livePlayers(c.b, c.f, await get(`event/${gw}/live/`, done ? Infinity : over ? 3600 : 60), gw);
     const rows = await Promise.all(ids.map(async id => {
       try {
-        const picks = await get(`entry/${id}/event/${gw}/picks/`, over ? 3600 : 120);
+        const picks = await get(`entry/${id}/event/${gw}/picks/`, ttl);
         const m = FPL.managerLive(picks, players, c.typeOf), eh = picks.entry_history || {};
         if (over && eh.points != null) { m.points = eh.points; m.net = eh.points - m.hits; } // FPL's own final figure
         return { id, picks, m, total: FPL.liveTotal(picks, m.net) - await carry(id) };
@@ -234,6 +240,15 @@
     const c = e.chance_of_playing_next_round;
     if (c != null && c < 100) return c === 0 ? (e.status === 's' ? 'Banned' : 'Out') : c + '%';
     return e.status === 'i' ? 'Injured' : e.status === 's' ? 'Banned' : e.status === 'u' || e.status === 'n' ? 'Out' : e.status === 'd' ? 'Doubt' : '';
+  }
+  // Your starters who may not play in gameweek gw: flagged by FPL or without a match.
+  // picks: [{ element, cap, bench }]. Answers [{ e, cap, word, bad }], the captain first.
+  function warnings(c, picks, gw) {
+    return picks.filter(p => !p.bench).map(p => {
+      const e = c.el[p.element]; if (!e) return null;
+      const word = flag(e) || (((c.grid[e.team] || {})[gw] || []).length ? '' : 'No game');
+      return word ? { e, cap: !!p.cap, word, bad: !/%|Doubt/.test(word) } : null;
+    }).filter(Boolean).sort((a, b) => b.cap - a.cap || b.bad - a.bad);
   }
   // A team's next match as a small coloured label. way: also say home or away.
   function next(c, team, gw, way) {
@@ -520,6 +535,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();

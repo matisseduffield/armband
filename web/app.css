@@ -983,3 +983,13 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .pitch .pl.pc .nm.doubt, .bench .pl.pc .nm.doubt, [data-theme] .pl.pc .nm.doubt { background: var(--warn); color: #1A1406; }
 .pitch .pl.pc .nm.out, .bench .pl.pc .nm.out, [data-theme] .pl.pc .nm.out { background: var(--down); color: #1D0B08; }
 [data-theme="light"] .pl.pc.new .nm, [data-theme="light"] .bench .pl.pc.new .nm { background: var(--accent); }
+
+/* Home, before the deadline: starters who may not play. */
+.lr.wn { white-space: nowrap; }
+.lr.wn .wc { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: var(--card); font-size: 10.5px; font-weight: 800; margin-left: -4px; }
+.lr.wn span { min-width: 0; }
+
+/* The report's share button, beside the gameweek line. */
+button.shr { width: 38px; height: 38px; border: 0; padding: 0; border-radius: 50%; background: var(--raised); color: var(--ink); display: flex; align-items: center; justify-content: center; margin: 0 -6px 6px 0; -webkit-tap-highlight-color: transparent; }
+button.shr:active { transform: scale(.94); }
+button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

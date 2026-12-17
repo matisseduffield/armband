@@ -246,6 +246,72 @@
 
   // Kept reports made before this number are made again (2: a week's transfers are netted, A for B then C for A is C for B).
   const REPORT_V = 2;
+
+  // ---- The report as a picture, to share with the group ----------------------------
+  // Always drawn dark (it goes into chats); the managers keep their colours from the app.
+  let shown = null;   // the report on the screen: { gw, rec }
+  const DARK = { m1: '#338ced', m2: '#e76624', m3: '#00a888', m4: '#d28e05', m5: '#e24d8b', m6: '#9887ef', m7: '#eb6263', m8: '#0aac23', faint: '#6A706F' };
+  const hex = v => DARK[(/--([\w-]+)/.exec(v) || [])[1]] || DARK.faint;
+  async function picture(gw, rec) {
+    const F = '"Hanken Grotesk", "Segoe UI", Roboto, sans-serif';
+    try { await Promise.all([700, 800].map(w => document.fonts.load(`${w} 40px "Hanken Grotesk"`))); } catch { /* the phone's own font */ }
+    const ms = rec.managers, W = 1080, P = 72, RH = 92;
+    // Up to eight rows; in a bigger group, the top seven and you.
+    const table = ms.slice().sort((a, b) => a.place - b.place);
+    let rows = table.slice(0, 8);
+    if (table.length > 8) { const me = table.find(m => m.id === S.entry); rows = table.slice(0, 7).concat(me && table.indexOf(me) >= 7 ? [me] : [table[7]]); }
+    const H = Math.max(1080, 560 + rows.length * RH + 150);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d');
+    const text = (t, px, py, font, color, align = 'left', max = 0) => {
+      x.font = font; x.fillStyle = color; x.textAlign = align; x.textBaseline = 'alphabetic';
+      let s = String(t);
+      if (max) while (s.length > 1 && x.measureText(s).width > max) s = s.slice(0, -2) + '…';
+      x.fillText(s, px, py);
+    };
+    const box = (bx, by, bw, bh, r, fill) => { x.beginPath(); x.roundRect(bx, by, bw, bh, r); x.fillStyle = fill; x.fill(); };
+    x.fillStyle = '#0E1012'; x.fillRect(0, 0, W, H);
+    text(S.league ? S.league.name : 'My group', P, 128, `700 34px ${F}`, '#979D9C', 'left', W - 2 * P);
+    text(`Gameweek ${gw}`, P, 210, `800 76px ${F}`, '#F1F3F2');
+    // The winner, on a gold wash.
+    const top = ms[0], g = x.createLinearGradient(P, 260, W - P, 450);
+    g.addColorStop(0, '#3a3017'); g.addColorStop(1, '#1d1f1c');
+    box(P, 262, W - 2 * P, 200, 40, g);
+    text(top.net, P + 44, 400, `800 120px ${F}`, '#F1F3F2');
+    x.font = `800 120px ${F}`; const nx = P + 44 + x.measureText(String(top.net)).width + 40;
+    text(who(top.id), nx, 352, `800 50px ${F}`, '#F1F3F2', 'left', W - P - 44 - nx);
+    text('wins the week', nx, 408, `650 36px ${F}`, '#E8B93C');
+    // The table: place, name, this week, total.
+    let y = 560;
+    text('GW', W - P - 230, y - 14, `700 28px ${F}`, '#979D9C', 'right');
+    text('Total', W - P - 20, y - 14, `700 28px ${F}`, '#979D9C', 'right');
+    for (const m of rows) {
+      const mine = m.id === S.entry;
+      if (mine) box(P - 16, y + 6, W - 2 * P + 32, RH - 8, 26, '#24282C');
+      const mid = y + RH / 2 + 16;
+      text(m.place, P + 22, mid, `700 36px ${F}`, '#979D9C', 'center');
+      // Up or down since the week before: a small green or red triangle.
+      const d = m.was ? m.was - m.place : 0;
+      if (d) { x.beginPath(); const ty = mid - 13; if (d > 0) { x.moveTo(P + 44, ty + 7); x.lineTo(P + 60, ty + 7); x.lineTo(P + 52, ty - 6); } else { x.moveTo(P + 44, ty - 6); x.lineTo(P + 60, ty - 6); x.lineTo(P + 52, ty + 7); } x.fillStyle = d > 0 ? '#4ADE80' : '#F08476'; x.fill(); }
+      x.beginPath(); x.arc(P + 92, mid - 12, 10, 0, Math.PI * 2); x.fillStyle = hex(A.colour(m.id)); x.fill();
+      text(who(m.id), P + 118, mid, `${mine ? 800 : 700} 40px ${F}`, '#F1F3F2', 'left', W - 2 * P - 118 - 300);
+      text(m.net, W - P - 230, mid, `800 40px ${F}`, m === top ? '#E8B93C' : '#F1F3F2', 'right');
+      text(A.num(m.total), W - P - 20, mid, `700 40px ${F}`, '#979D9C', 'right');
+      y += RH;
+    }
+    text('Fantasy Sidekick', P, H - 64, `700 30px ${F}`, '#6A706F');
+    return cv;
+  }
+  acts['share-report'] = async el => {
+    const gw = Number(el.dataset.gw);
+    if (!shown || shown.gw !== gw) return;
+    const cv = await picture(gw, shown.rec), title = `${S.league ? S.league.name + ', ' : ''}Gameweek ${gw}`;
+    if (A.native.inApp) return A.native.tell({ type: 'share', title, text: title, image: cv.toDataURL('image/png') });
+    const blob = await new Promise(done => cv.toBlob(done, 'image/png')), file = new File([blob], `gameweek-${gw}.png`, { type: 'image/png' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], title }); } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
   // Small line icons for the season records and the awards.
   const RI = {
     crown: '<path d="M4 8l4 4 4-6 4 6 4-4-2 10H6z"/>', bench: '<path d="M4 11h16M6 11v7M18 11v7M5 7h14"/>',
@@ -300,10 +366,12 @@
     // Every gameweek FPL has finished, and the one whose matches are all over while bonus is still to be confirmed.
     const done = c.b.events.filter(e => e.finished || (s.current && e.id === s.current.id && s.status === 'provisional')).map(e => e.id).sort((a, b) => a - b);
     const gw = done.includes(Number(asked)) ? Number(asked) : done[done.length - 1];
-    const lead = over => head(S.league ? S.league.name : 'League', { over }) + `<div class="pad">${A.leagueTabs('report')}`;
+    const N = A.native, canShare = gw && (!N.inApp || N.pics);
+    const lead = over => head(S.league ? S.league.name : 'League', { over, side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' }) + `<div class="pad">${A.leagueTabs('report')}`;
     if (!gw) return lead('') + `<div class="tile"><p class="lead" style="padding:0">The first report comes when the first gameweek is over.</p></div></div>`;
     const ev = c.b.events.find(e => e.id === gw), final = !!(ev.finished && ev.data_checked);
     const rec = await reportFor(c, gw, final), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
+    shown = { gw, rec };
     const pn = id => h((rec.players[id] || { n: 'Player' }).n), nm = id => h(who(id));
     const out = [];
 

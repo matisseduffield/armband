@@ -222,11 +222,19 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
                     "notifications": allowed,
                     "signin": true,
                     "kept": FplSession.entry,
+                    "pictures": true,
                 ])
             }
         case "share":
-            // The phone's share sheet, for the invite link.
-            let sheet = UIActivityViewController(activityItems: [String((msg["text"] as? String ?? "").prefix(600))], applicationActivities: nil)
+            // The phone's share sheet, for the invite link or the report.
+            // With a picture the page drew (the report), the picture alone.
+            var items: [Any] = [String((msg["text"] as? String ?? "").prefix(600))]
+            if let url = msg["image"] as? String, url.hasPrefix("data:image/png;base64,"),
+               let data = Data(base64Encoded: String(url.dropFirst("data:image/png;base64,".count))), data.count < 8_000_000,
+               let picture = UIImage(data: data) {
+                items = [picture]
+            }
+            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
             if let title = msg["title"] as? String { sheet.setValue(title, forKey: "subject") }
             sheet.popoverPresentationController?.sourceView = view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1)
