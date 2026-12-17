@@ -25,8 +25,6 @@ rescue StandardError => e
   puts "Adding the tester: #{e.message}"
 end
 
-puts 'Testers in the group:'
-group.fetch_beta_testers.each { |t| puts "  #{t.email}  #{t.invite_type}  #{t.state}" } rescue puts "  (could not list: #{$!.message})"
 puts 'Builds:'
 app.get_builds(sort: '-uploadedDate', limit: 4, includes: 'preReleaseVersion').each do |b|
   puts "  #{b.pre_release_version&.version} (#{b.version})  #{b.processing_state}  encryption #{b.uses_non_exempt_encryption.inspect}"
