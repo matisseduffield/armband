@@ -48,7 +48,7 @@ a.bk { width: 38px; height: 38px; margin: 0 0 6px -6px; border-radius: 50%; back
 a.bk:active { transform: scale(.94); }
 a.bk svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; margin-left: -2px; }
 .h1 { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
-.h1 b { font-size: 30px; font-weight: 750; letter-spacing: -.6px; }
+.h1 b { font-size: 30px; font-weight: 750; letter-spacing: -.6px; overflow-wrap: anywhere; min-width: 0; }
 .h1 span { font-size: 15px; font-weight: 650; color: var(--muted); }
 .h1 span.live { color: var(--accent); }
 .pad { padding: 0 14px; display: flex; flex-direction: column; gap: 10px; }

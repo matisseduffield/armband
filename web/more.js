@@ -148,7 +148,7 @@
   const one = v => (Math.round(v * 10) / 10).toFixed(1);
   screens.player = async ([raw]) => {
     const id = Number(raw), c = await core(), e = c.el[id];
-    if (!e) return A.problem({ code: 'notfound' }, 'Player');
+    if (!e) return A.problem({ code: 'notfound' }, '', '#/more');
     const sum = await get(`element-summary/${id}/`, 1800), team = c.teams[e.team], s = c.season, type = e.element_type, short = t => (c.teams[t] || {}).short_name || '';
     const same = c.b.elements.filter(x => x.element_type === type), rank = same.filter(x => x.total_points > e.total_points).length + 1;
     const word = flag(e), out = word && /^(Out|Injured|Banned)$/.test(word);
@@ -219,7 +219,8 @@
       }
       const role = m => { const p = sq[m].picks.find(x => x.element === id); return p.cap ? 0 : p.vice ? 1 : p.bench ? 3 : 2; };
       const words = ['Captain', 'Vice-captain', 'Starting', 'On the bench'];
-      owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : `<span>${has.length} of ${A.everyone().length}</span>`}</div>${has.length ? `<div class="who2">${has.sort((a, b) => role(a) - role(b)).map(m => `<i class="${m === S.entry ? 'me' : ''}" style="--c:${A.colour(m)}"><b>${h(who(m))}</b><small>${words[role(m)]}</small></i>`).join('')}</div>` : '<p class="lead" style="padding:0">None of you has this player.</p>'}</div>`;
+      // Nobody in the group has him: the tile is left out rather than saying so.
+      if (has.length) owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : `<span>${has.length} of ${A.everyone().length}</span>`}</div>${has.length ? `<div class="who2">${has.sort((a, b) => role(a) - role(b)).map(m => `<i class="${m === S.entry ? 'me' : ''}" style="--c:${A.colour(m)}"><b>${h(who(m))}</b><small>${words[role(m)]}</small></i>`).join('')}</div>` : ''}</div>`;
     }
     return head(e.web_name, { back: ['#/players', 'Players'] }) + `<div class="pad">${hero}${run}${points}${owners}${time}${dc}${per90}${price}${totals}</div>`;
   };

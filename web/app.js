@@ -291,9 +291,11 @@
     notfound: ['Not found', 'FPL has no record of that.', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>'],
     unavailable: ['FPL isn’t answering', 'Try again in a minute.', '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/>'],
   };
-  const problem = (e, title) => {
-    const [t, line, pic] = OOPS[e && e.code] || OOPS.unavailable;
-    return head(title || 'Fantasy Sidekick') + `<div class="oops"><svg viewBox="0 0 24 24" aria-hidden="true">${pic}</svg><b>${t}</b><p>${line}</p><button class="btn quiet" data-act="retry">Try again</button></div>`;
+  // back: the screen was opened from another, so it keeps its way back; a thing FPL has no
+  // record of won't turn up by trying again, so that button goes back instead.
+  const problem = (e, title, back) => {
+    const [t, line, pic] = OOPS[e && e.code] || OOPS.unavailable, gone = e && e.code === 'notfound' && back;
+    return head(title || (back ? '' : 'Fantasy Sidekick'), back ? { back: [back, 'Back'] } : {}) + `<div class="oops"><svg viewBox="0 0 24 24" aria-hidden="true">${pic}</svg><b>${t}</b><p>${line}</p><button class="btn quiet" data-act="${gone ? 'back' : 'retry'}">${gone ? 'Go back' : 'Try again'}</button></div>`;
   };
 
   // ---- Which screen ----------------------------------------------------------
@@ -332,7 +334,7 @@
     usedStale = 0;
     const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = skeleton(r.name); }, 300);
     let html;
-    try { html = await screen(r.arg); } catch (e) { if (!e.code) console.error(e); html = problem(e); }
+    try { html = await screen(r.arg); } catch (e) { if (!e.code) console.error(e); html = problem(e, '', UNDER[r.name] ? '#/' + UNDER[r.name] : ''); }
     clearTimeout(slow);
     if (my !== turn) return;
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';

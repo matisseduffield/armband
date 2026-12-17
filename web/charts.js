@@ -270,10 +270,13 @@
   function bump(names_, grid, labels) {
     const n = names_.length, rh = 22, x0 = 18, x1 = W - 74, H = n * rh + 18, cols = Math.max(labels.length, 2);
     const sx = i => x0 + i / (cols - 1) * (x1 - x0), sy = p => 10 + (p - 1) * rh;
+    // Each week a row each: people level on points (the same place) sit one under the other.
+    const slot = grid.map(() => []);
+    for (let i = 0; i < cols; i++) grid.map((g, r) => [g[i], r]).filter(([p]) => p != null).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([, r], k) => { slot[r][i] = k + 1; });
     let s = [...Array(n)].map((_, k) => T(x0 - 8, sy(k + 1) + 4, k + 1, { a: 'end', s: 10.5 })).join('');
     const order = names_.map((nm, r) => r).sort((a, b) => (names_[a].bold ? 1 : 0) - (names_[b].bold ? 1 : 0));
     for (const r of order) {
-      const nm = names_[r], pts = grid[r].map((p, i) => p == null ? null : [sx(i), sy(p)]).filter(Boolean);
+      const nm = names_[r], pts = grid[r].map((p, i) => p == null ? null : [sx(i), sy(slot[r][i])]).filter(Boolean);
       if (!pts.length) continue;
       const d = pts.map((q, i) => i ? `C${((pts[i - 1][0] + q[0]) / 2).toFixed(1)} ${pts[i - 1][1].toFixed(1)} ${((pts[i - 1][0] + q[0]) / 2).toFixed(1)} ${q[1].toFixed(1)} ${q[0].toFixed(1)} ${q[1].toFixed(1)}` : `M${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');
       const last = pts[pts.length - 1];
@@ -281,7 +284,7 @@
         + T(last[0] + 9, last[1] + 4.5, cut(nm.name, W - last[0] - 11, 12.5, nm.bold), { s: 12.5, w: nm.bold ? 780 : 620, f: 'var(--ink)' });
     }
     s += gwTicks(labels).map(i => T(sx(i), H - 2, labels[i], { a: 'middle' })).join('');
-    const p = labels.map((l, i) => ({ x: r1(sx(i)), t: gwWord(l), r: names_.map((nm, r) => grid[r][i] == null ? null : [nm.name, th(grid[r][i]), nm.color, r1(sy(grid[r][i])), grid[r][i]]).filter(Boolean).sort((a, b) => a[4] - b[4]).map(x => x.slice(0, 4)) })).filter(q => q.r.length);
+    const p = labels.map((l, i) => ({ x: r1(sx(i)), t: gwWord(l), r: names_.map((nm, r) => grid[r][i] == null ? null : [nm.name, th(grid[r][i]), nm.color, r1(sy(slot[r][i])), slot[r][i]]).filter(Boolean).sort((a, b) => a[4] - b[4]).map(x => x.slice(0, 4)) })).filter(q => q.r.length);
     return svg(H, s, { p });
   }
 
@@ -289,13 +292,16 @@
   // rows: [{ name, color, bold, a (place before), b (place after), tip (shown after the name on the right) }]
   function slope(rows) {
     const n = rows.length, rh = 24, H = n * rh + 8, xa = 104, xb = W - 104, sy = p => 12 + (p - 1) * rh;
+    // A row each side, so people level on points (the same place) sit one under the other.
+    const slots = k => { const at = new Map(); rows.map((r, i) => [r, i]).sort((x, y) => x[0][k] - y[0][k] || x[1] - y[1]).forEach(([r], i) => at.set(r, i + 1)); return at; };
+    const A = slots('a'), B = slots('b');
     let s = T(xa, 0 + 8, '', {});
     for (const r of rows.slice().sort((x, y) => (x.bold ? 1 : 0) - (y.bold ? 1 : 0))) {
-      const ya = sy(r.a), yb = sy(r.b), up = r.b < r.a, down = r.b > r.a;
+      const ya = sy(A.get(r)), yb = sy(B.get(r)), up = r.b < r.a, down = r.b > r.a;
       s += `<path d="M${xa} ${ya}C${(xa + xb) / 2} ${ya} ${(xa + xb) / 2} ${yb} ${xb} ${yb}" fill="none" stroke="${r.color}" stroke-width="${r.bold ? 3.2 : 2}" opacity="${up || down || r.bold ? 1 : .45}"/>`
         + `<circle cx="${xa}" cy="${ya}" r="4" fill="${r.color}"/><circle cx="${xb}" cy="${yb}" r="${r.bold ? 5.5 : 4.5}" fill="${r.color}" stroke="var(--card)" stroke-width="1.5"/>`
-        + T(xa - 10, ya + 4.5, `${r.a}  ${r.name}`, { a: 'end', s: 12.5, w: r.bold ? 760 : 600, f: 'var(--muted)' })
-        + T(xb + 10, yb + 4.5, `${r.b}  ${r.name}`, { s: 12.5, w: r.bold ? 780 : 650, f: up ? 'var(--accent)' : down ? 'var(--down)' : 'var(--ink)' });
+        + T(xa - 10, ya + 4.5, `${r.a}  ${cut(r.name, xa - 12 - wide(r.a + '  ', 12.5), 12.5, r.bold)}`, { a: 'end', s: 12.5, w: r.bold ? 760 : 600, f: 'var(--muted)' })
+        + T(xb + 10, yb + 4.5, `${r.b}  ${cut(r.name, W - xb - 12 - wide(r.b + '  ', 12.5), 12.5, r.bold)}`, { s: 12.5, w: r.bold ? 780 : 650, f: up ? 'var(--accent)' : down ? 'var(--down)' : 'var(--ink)' });
     }
     return svg(H, s);
   }
