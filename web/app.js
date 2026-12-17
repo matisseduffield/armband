@@ -362,8 +362,9 @@
       const r = document.createRange(); r.selectNodeContents(el);
       return r.getBoundingClientRect().width > el.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + .1;
     };
+    const shrunk = new Set(); // a name inside one already made smaller is not made smaller again
     for (const el of root.querySelectorAll('*')) {
-      if (el.scrollWidth < el.clientWidth || !el.clientWidth) continue;
+      if (el.scrollWidth < el.clientWidth || !el.clientWidth || shrunk.has(el.parentElement)) continue;
       const cs = getComputedStyle(el);
       if (cs.textOverflow !== 'ellipsis' || !over(el, cs)) continue;
       // The phone's larger text (iPhone Text Size, Android font size) scales a size set
@@ -373,6 +374,7 @@
       const k = parseFloat(getComputedStyle(el).fontSize) / size || 1;
       if (words >= 4 && size / k <= 13.5) { el.style.fontSize = ''; el.style.whiteSpace = 'normal'; continue; }
       for (let f = size - .5; f >= size * (+el.dataset.min || .8) && over(el, cs); f -= .5) el.style.fontSize = f / k + 'px';
+      shrunk.add(el);
     }
   }
   if (document.fonts) document.fonts.ready.then(() => fit(view));
