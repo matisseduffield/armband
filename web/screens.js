@@ -465,7 +465,7 @@
       const rows = st.members.filter(r => r.entry !== st.entry);
       // Seven or fewer others: that is the whole group, so it comes ticked.
       if (st.fresh !== st.league.id) { st.fresh = st.league.id; if (!st.picked.length && rows.length <= 7 && !got[got.length - 1].standings.has_next) st.picked = rows.map(r => r.entry); }
-      return head('Pick your rivals', { back: ['#/setup/league', 'League'], side: steps(3) }) + `<div class="pad"><p class="lead">Up to seven.</p><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(FPL.proper(r.player_name))}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}</div><div class="dock"><button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
+      return head('Pick your rivals', { back: ['#/setup/league', 'League'], side: steps(3), sub: 'Up to seven' }) + `<div class="pad"><div class="tile slim">${rows.map(r => `<button class="pick${st.picked.includes(r.entry) ? ' on' : ''}" data-act="setup-tick" data-id="${r.entry}"><span>${h(FPL.proper(r.player_name))}<small>${h(r.entry_name)}</small></span><i class="box"></i></button>`).join('')}</div>${got[got.length - 1].standings.has_next ? '<button class="btn quiet" data-act="setup-more">Show more</button>' : ''}</div><div class="dock"><button class="btn" id="setup-done" data-act="setup-done">${doneWord(st.picked.length)}</button></div>`;
     }
     // A league link was given: its members, to say which one you are.
     if (step === 'who' && st.who) {

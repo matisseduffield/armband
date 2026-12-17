@@ -488,7 +488,7 @@
     }
     // The official result, if you keep a screenshot of it with the report.
     const pic = await A.archive.get('shot/' + gw);
-    const shot = `<div class="tile slim shot">${pic ? `<div class="ct" style="margin:8px 0 10px">Official result<button data-act="shot-drop" data-gw="${gw}">Remove</button></div><img src="${h(pic)}" alt="Your screenshot of the official result">` : `<label class="lr tall">Add a screenshot of the official result<input type="file" accept="image/*" hidden data-input="shot" data-gw="${gw}"></label>`}</div>`;
+    const shot = `<div class="tile slim shot">${pic ? `<div class="ct" style="margin:8px 0 10px">Official result<button data-act="shot-drop" data-gw="${gw}">Remove</button></div><img src="${h(pic)}" alt="Your screenshot of the official result">` : `<label class="lr tall">Add a screenshot<input type="file" accept="image/*" hidden data-input="shot" data-gw="${gw}"></label>`}</div>`;
     const gone = rec.lost && rec.lost.length ? `<p class="note">Data missing for ${rec.lost.map(id => h(who(id))).join(', ')}.</p>` : '';
     return lead(`Gameweek ${gw} report`) + out.join('') + shot + list + gone + '</div>';
   };

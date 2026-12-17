@@ -354,7 +354,7 @@
   // Nicknames: the short name each person goes by on charts and tables.
   screens.names = async () => head('Nicknames', { back: ['#/settings', 'Settings'] }) + `<div class="pad"><div class="tile slim lst">${A.everyone().map(id => {
     const p = id === S.entry ? S.me : S.people[id];
-    return `<label class="lr tall nick"><i class="dot" style="background:${A.colour(id)}"></i><span class="who"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><small>${h(p ? FPL.proper(p.player) : '')}</small></span><em>Edit</em></label>`;
+    return `<label class="lr tall nick"><i class="dot" style="background:${A.colour(id)}"></i><span class="who"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><small>${h(p ? FPL.proper(p.player) : '')}</small></span><em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/></svg></em></label>`;
   }).join('')}</div></div>`;
   // Two taps, so a stray one doesn't sign you out.
   acts.signout = () => { if (!ui.signout) { ui.signout = true; A.draw(); setTimeout(() => { ui.signout = false; }, 4000); return; } ui.signout = false; A.native.tell({ type: 'signout' }); };

@@ -136,7 +136,7 @@ a.mv { text-decoration: none; color: inherit; }
 .rv em { font-style: normal; font-size: 13.5px; font-weight: 650; white-space: nowrap; }
 /* Chips in hand: a manager a row, a chip a column. */
 .cg { display: grid; grid-template-columns: 1fr repeat(4, 58px); gap: 6px 4px; align-items: center; }
-.cg .hd { font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; line-height: 1.2; }
+.cg .cgh { font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; line-height: 1.2; }
 .cg b { font-size: 14px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cg b.me { font-weight: 750; }
 .cg i { font-style: normal; text-align: center; font-size: 12px; font-weight: 700; border-radius: 8px; padding: 6px 0; }
@@ -774,6 +774,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .lr.nick .who small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .lr.nick em { color: var(--faint); font-size: 13px; font-weight: 600; min-width: 0; }
 .lr.nick:focus-within em { color: var(--accent); }
+.lr.nick em svg { width: 17px; height: 17px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .lst .lr span.nm { color: inherit; font-size: inherit; font-weight: 650; }
 .lst .lr select { max-width: 55%; }

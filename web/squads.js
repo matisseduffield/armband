@@ -59,7 +59,7 @@
 
     // 6. Chips: played, or still in hand for this half of the season.
     const upTo = s.next ? s.next.id : gw, chips = have.map((r, i) => hists[i] ? FPL.chips(c.b, hists[i], upTo) : null), until = (chips.find(Boolean) || []).map(x => x.until).find(Boolean);
-    if (chips.some(Boolean)) out.push(`<div class="tile"><div class="ct">Chips${until ? `<span>by Gameweek ${until}</span>` : ''}</div><div class="cg"><span></span>${Object.values(CHIP).map(w => `<span class="hd">${w}</span>`).join('')}`
+    if (chips.some(Boolean)) out.push(`<div class="tile"><div class="ct">Chips${until ? `<span>by Gameweek ${until}</span>` : ''}</div><div class="cg"><span></span>${Object.values(CHIP).map(w => `<span class="cgh">${w}</span>`).join('')}`
       + have.map((r, i) => `<b class="${r.id === S.entry ? 'me' : ''}">${h(who(r.id))}</b>` + (chips[i] ? chips[i].map(x => x.used ? `<i class="u">GW${x.used}</i>` : x.until ? '<i class="l">Left</i>' : '<i class="u">–</i>').join('') : '<i class="u" style="grid-column:span 4">Data missing</i>')).join('') + `</div></div>`);
 
     return lead + out.join('') + '</div>';
