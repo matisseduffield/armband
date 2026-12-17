@@ -16,7 +16,7 @@
 }
 [data-theme="light"] {
   --bg: #F2F3F0; --card: #FFFFFF; --raised: #ECEEEA; --ink: #15181A; --muted: #626867; --faint: #8D9392;
-  --accent: #12894A; --down: #B8402F; --line: #E4E6E2; --bar: #FFFFFF; --grid: #E8EAE6; --warn: #B98A0C; --kitline: rgba(0,0,0,.3); --kitwhite: #3A3F44;
+  --accent: #12894A; --down: #B8402F; --line: #E4E6E2; --bar: #FFFFFF; --grid: #E8EAE6; --warn: #B98A0C; --kitline: rgba(0,0,0,.4); --kitw: 1.6; --kitwhite: #3A3F44;
   --pitch: #DDEBDE; --pline: rgba(255,255,255,.8); --plate: rgba(255,255,255,.88);
   --m1: #257de0; --m2: #f47230; --m3: #009e80; --m4: #d99400; --m5: #ee7fac; --m6: #6a4ce2; --m7: #ec4647; --m8: #008a17;
   --f1: #149487; --f1t: #fff; --f2: #CBECE5; --f2t: #0E5A50; --f3: #E9EBE7; --f3t: #4C5251; --f4: #F6D3CE; --f4t: #8A2A21; --f5: #CF443C; --f5t: #fff;
@@ -206,6 +206,7 @@ a.mv { text-decoration: none; color: inherit; }
 .fg .two { flex-direction: column; font-size: 9.5px; line-height: 1.15; }
 .leg { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 20px 10px; justify-content: flex-end; }
 .leg i { width: 16px; height: 10px; border-radius: 3px; }
+.fil .leg { margin-left: auto; padding: 0 2px 0 0; flex: none; }
 .nx { display: flex; gap: 4px; }
 .nx i { flex: 1; font-style: normal; height: 26px; border-radius: 7px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 

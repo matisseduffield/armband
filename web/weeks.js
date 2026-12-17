@@ -380,7 +380,7 @@
     out.push(`<div class="tile glow" style="--t:var(--m4)"><div class="cap">Gameweek ${gw}<span>${rec.final ? 'Final' : 'Provisional'}</span></div><div class="hero" style="margin-top:8px"><b>${w.net}</b><span><em class="win">${n > 1 ? nm(w.id) + ' wins the week' : 'Your gameweek'}</em><br>${n > 1 ? h(Report.story(rec, who)) : ''}</span></div></div>`
       + `<div class="three">${n > 1 ? `<div class="st"><b>${me.net}</b><span>You, ${FPL.ordinal(at + 1)} of ${n}</span></div>` : ''}<div class="st"><b>${me.rank ? FPL.short(me.rank) + A.arrow(me.rankWas ? me.rankWas - me.rank : 0) : '–'}</b><span>Overall</span></div>`
       // On your own there is no place in a group: the week's average and best instead.
-      + (n > 1 ? `<div class="st"><b>${FPL.ordinal(me.place)}${A.arrow(me.was - me.place)}</b><span>League</span></div>` : ev && ev.average_entry_score ? `<div class="st"><b>${ev.average_entry_score}</b><span>Average</span></div><div class="st"><b>${ev.highest_score || '–'}</b><span>Top score</span></div>` : '') + `</div>`);
+      + (n > 1 ? `<div class="st"><b>${FPL.ordinal(me.place)}${A.arrow(me.was - me.place)}</b><span>Of ${n} in group</span></div>` : ev && ev.average_entry_score ? `<div class="st"><b>${ev.average_entry_score}</b><span>Average</span></div><div class="st"><b>${ev.highest_score || '–'}</b><span>Top score</span></div>` : '') + `</div>`);
 
     if (n > 1) {
       // 2. The table, before and after.

@@ -32,7 +32,7 @@
       + `<g clip-path="url(#${id})"><rect width="48" height="44" fill="${k.b}"/>${k.st ? [1, 3, 5].map(i => `<rect x="${12 + i * bw}" y="0" width="${bw}" height="44" fill="${k.st}"/>`).join('') : ''}`
       + `<path d="M15.6 2 12 17V26H-2V0ZM32.4 2 36 17V26H50V0Z" fill="${k.s}"/><path d="M1.5 20.2 9 23M46.5 20.2 39 23" stroke="${k.k}" stroke-width="3.2" fill="none"/>`
       + `<rect x="12" y="17" width="24" height="24" fill="url(#${id}g)"/><rect width="48" height="44" fill="url(#${id}v)"/><path d="M12 17.5V40M36 17.5V40" stroke="#000" stroke-opacity=".1"/>`
-      + `<path d="M17 3Q24 9.5 31 3" stroke="${k.c}" stroke-width="3.4" fill="none"/></g><path d="${BODY}" fill="none" stroke="var(--kitline)" stroke-width=".9" stroke-linejoin="round"/></svg>`;
+      + `<path d="M17 3Q24 9.5 31 3" stroke="${k.c}" stroke-width="3.4" fill="none"/></g><path d="${BODY}" fill="none" stroke="var(--kitline)" style="stroke-width:var(--kitw, .9)" stroke-linejoin="round"/></svg>`;
   }
   const WHITE = new Set(['TOT', 'LEE', 'FUL']);   // white sides whose trim is too dark to read as their colour
   // A club's colour for a bar or a dot: the first of its kit's colours that isn't plain white or black.

@@ -38,7 +38,7 @@
     // Your place among the people you track; with nobody tracked, your place in the league itself.
     const lg = S.league && ((entry.leagues || {}).classic || []).find(l => l.id === S.league.id);
     const grp = S.tracked.length ? await A.group() : [], mine = grp.find(r => r.id === S.entry && !r.lost) || null;
-    const place = mine ? [mine.place, mine.was] : lg && lg.entry_rank ? [lg.entry_rank, lg.entry_last_rank] : null;
+    const inGroup = grp.filter(r => !r.lost).length, place = mine ? [mine.place, mine.was] : lg && lg.entry_rank ? [lg.entry_rank, lg.entry_last_rank] : null;
     const done = c.b.events.filter(e => e.finished && e.average_entry_score);
     const avg = done.length ? Math.round(done.reduce((a, e) => a + e.average_entry_score, 0) / done.length) : null;
 
@@ -73,7 +73,7 @@
     const moved = prev ? prev.overall_rank - last.overall_rank : 0;
     const tiles = last ? `<div class="three tints"><div class="st" style="--t:var(--m1)"><b>${last.points}</b><span>GW${last.event}</span></div>`
       + `<div class="st" style="--t:var(--${moved > 0 ? 'accent' : moved < 0 ? 'down' : 'm6'})"><b>${FPL.short(last.overall_rank)}${arrow(moved)}</b><span>Overall</span></div>`
-      + (place ? `<div class="st" style="--t:var(--${place[0] === 1 ? 'm4' : 'm3'})"><b>${FPL.ordinal(place[0]) + arrow(place[1] ? place[1] - place[0] : 0)}</b><span>League</span></div></div>` : `<div class="st" style="--t:var(--m3)"><b>${FPL.short(last.total_points)}</b><span>Points</span></div></div>`) : '';
+      + (place ? `<div class="st" style="--t:var(--${place[0] === 1 ? 'm4' : 'm3'})"><b>${FPL.ordinal(place[0]) + arrow(place[1] ? place[1] - place[0] : 0)}</b><span>${mine ? `Of ${inGroup} in group` : 'League'}</span></div></div>` : `<div class="st" style="--t:var(--m3)"><b>${FPL.short(last.total_points)}</b><span>Points</span></div></div>`) : '';
     const chart = weeks.length ? `<div class="tile"><div class="ct">Your points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: weeks.length - 1, label: true, ref: avg != null ? ['Average', avg] : null, tone: v => avg != null && v >= avg ? 'var(--accent)' : 'var(--m1)' })}</div>` : '';
 
     // The next few matches, a day at a time, each saying how many of your players are in it.

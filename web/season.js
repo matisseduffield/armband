@@ -102,7 +102,7 @@
     }).join('') : `<p class="lead" style="padding:0">None played yet.</p>`}</div>`;
 
     const from1 = await A.start(), grp = others.length > 1 ? FPL.places(others.filter(x => x.weeks.length).map(x => [x.id, x.weeks[x.weeks.length - 1].total_points - A.carried(x.weeks, from1)]))[me] : null;
-    const tiles = `<div class="three"><div class="st"><b>${num(last.total_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(last.overall_rank)}</b><span>Overall</span></div><div class="st"><b>${grp ? FPL.ordinal(grp) : last.points}</b><span>${grp ? 'In the group' : 'GW' + last.event}</span></div></div>`;
+    const tiles = `<div class="three"><div class="st"><b>${num(last.total_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(last.overall_rank)}</b><span>Overall</span></div><div class="st"><b>${grp ? FPL.ordinal(grp) : last.points}</b><span>${grp ? `Of ${others.filter(x => x.weeks.length).length} in group` : 'GW' + last.event}</span></div></div>`;
     return top + `<div class="pad">${tiles}${points}${rank}${place}${transfers}${chips}</div>`;
   };
   acts['moves-more'] = () => { ui.movesN = 999; A.draw(); };

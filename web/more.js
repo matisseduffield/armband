@@ -53,7 +53,7 @@
       const ring = `<svg class="yring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="rt"/>${top == null ? '' : `<circle cx="32" cy="32" r="${R}" class="rf" stroke-dasharray="${(L * fill).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/>`}</svg>`;
       const ringBox = `<div class="ringb">${ring}<div><small>${pct == null ? '' : 'Top'}</small><b>${pct == null ? '–' : pct + '%'}</b></div></div>`;
       const mine2 = rows && rows.find(r => r.id === S.entry && !r.lost), of = rows ? rows.filter(r => !r.lost).length : 0;
-      const stats = [[rank ? short(rank) : '–', 'Rank'], [num(me.summary_overall_points), 'Points'], rank && mine2 && mine2.place ? [th(mine2.place), `Of ${of} in group`] : [num(me.summary_event_points), 'This week']];
+      const stats = [[rank ? short(rank) : '–', 'Overall'], [num(me.summary_overall_points), 'Points'], rank && mine2 && mine2.place ? [th(mine2.place), `Of ${of} in group`] : [num(me.summary_event_points), 'This week']];
       you = `<a class="youc" href="#/season">${ringBox}<div class="yn"><b>${h(me.name || (S.me && S.me.team) || '')}</b><span>Your season</span></div><div class="ys">${stats.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div></a>`;
     }
     // Each section with what's in it now.
@@ -115,7 +115,7 @@
     const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:max-content repeat(${gws.length},minmax(auto,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
       + teams.map(t => `<div class="t">${h(t.short_name)}</div>` + gws.map(g => { const m = games(t, g); return m.length === 0 ? '<div></div>' : m.length === 1 ? `<div ${cell(m[0])}</div>` : `<div class="dbl">${m.map(x => `<i ${cell(x)}</i>`).join('')}</div>`; }).join('')).join('') + '</div></div>';
     const legend = `<div class="leg">Easy${[1, 2, 3, 4, 5].map(d => `<i style="background:var(--f${d})"></i>`).join('')}Hard</div>`;
-    return head('Fixtures', { back }) + `<div class="pad" style="margin-bottom:10px">${views('run')}${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button></div></div>${legend}${grid}`;
+    return head('Fixtures', { back }) + `<div class="pad" style="margin-bottom:10px">${views('run')}${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button>${legend}</div></div>${grid}`;
   }
 
   // ---- The Premier League table (#/fixtures/table) -------------------------------
