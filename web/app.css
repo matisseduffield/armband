@@ -117,6 +117,8 @@ a.m { text-decoration: none; color: inherit; }
 .ev span { flex: 1; text-align: right; color: var(--muted); font-weight: 600; line-height: 1.35; }
 a.mv { text-decoration: none; color: inherit; }
 .seg.five a { padding: 6px 2px; font-size: 13px; }
+.ts-big .seg.five { flex-wrap: wrap; }
+.ts-big .seg.five a { flex: 1 0 auto; padding: 6px 8px; }
 /* The reveal: a manager, what they did, and who has the armband. */
 .rv { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; min-height: 50px; padding: 5px 0; text-decoration: none; color: inherit; }
 .rv > div { min-width: 0; }
@@ -164,6 +166,11 @@ a.mv { text-decoration: none; color: inherit; }
 .tr .s { font-size: 12.5px; font-weight: 550; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tr .v { font-size: 15px; font-weight: 650; }
 .tr .v.b { font-weight: 750; }
+/* Much larger phone text (html.ts-big): the four figures go on a line under the name. */
+.ts-big #plist .th, .ts-big #plist .tr { grid-template-columns: repeat(4, 1fr) !important; column-gap: 8px; }
+.ts-big #plist .th > span { display: none; }
+.ts-big #plist .tr > :first-child { grid-column: 1 / -1; }
+.ts-big #plist .tr { padding: 6px 0 8px; row-gap: 4px; }
 .tr.me { background: var(--raised); margin: 0 -10px; padding: 0 10px; border-radius: 14px; }
 .tr.me .n { font-weight: 750; }
 .search { background: var(--card); border-radius: 14px; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; color: var(--faint); }
@@ -620,7 +627,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .fit { padding: 12px 0 8px; }
 .fit > b { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 720; color: var(--accent); margin-bottom: 12px; }
 .fit > b:before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.3 7.7 12 13 6.4' stroke='%23fff' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px no-repeat; }
-.fit > div { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 4px; }
+.fit > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(56px * var(--ts, 1)), 1fr)); gap: 10px 4px; }
 .fit a { display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: var(--ink); min-width: 0; }
 .fit svg.sh { width: 32px; height: 29px; }
 .fit span { font-size: 11px; font-weight: 650; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -693,7 +700,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .fx > span:first-child { grid-template-columns: minmax(0, 1fr) auto; justify-content: stretch; }
 .fx > span:nth-child(3) { grid-template-columns: auto minmax(0, 1fr); }
 .fx > span i { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fx { grid-template-columns: minmax(0, 1fr) 74px minmax(0, 1fr); }
+.fx { grid-template-columns: minmax(0, 1fr) calc(74px * var(--ts, 1)) minmax(0, 1fr); }
 
 /* More: you, then the sections as cards. Settings: grouped rows with small tinted icons. */
 .ico { width: 30px; height: 30px; border-radius: 9px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--t); background: color-mix(in srgb, var(--t) 17%, transparent); }
@@ -706,8 +713,8 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .lst .lr.go:after { margin-left: 8px; }
 .lst .lr.go span { margin-left: auto; }
 .lst .lr.go span.nm { margin-left: 0; color: inherit; font-size: inherit; text-align: left; }
-.youc { display: grid; grid-template-columns: 64px 1fr; gap: 6px 14px; align-items: center; padding: 16px 18px; border-radius: 20px; text-decoration: none; color: inherit; margin-bottom: 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--m1) 18%, var(--card)), var(--card) 66%); }
-.youc .yring { width: 64px; height: 64px; grid-row: span 1; }
+.youc { display: grid; grid-template-columns: calc(64px * var(--ts, 1)) 1fr; gap: 6px 14px; align-items: center; padding: 16px 18px; border-radius: 20px; text-decoration: none; color: inherit; margin-bottom: 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--m1) 18%, var(--card)), var(--card) 66%); }
+.youc .yring { width: 100%; height: 100%; grid-row: span 1; }
 .yring .rt { fill: none; stroke: var(--raised); stroke-width: 6; }
 .yring .rf { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; }
 .yring text { font-size: 10px; font-weight: 650; fill: var(--muted); }
@@ -783,7 +790,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .three:not(.in) > .st:nth-child(3n+2) { --t: var(--m6); }
 .three:not(.in) > .st:nth-child(3n+3) { --t: var(--m3); }
 .mdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; flex: none; }
-.ringb { position: relative; width: 64px; height: 64px; }
+.ringb { position: relative; width: calc(64px * var(--ts, 1)); height: calc(64px * var(--ts, 1)); }
 .ringb > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
 .ringb small { font-size: 10px; font-weight: 650; color: var(--muted); }
 .ringb b { font-size: 15px; font-weight: 800; }
@@ -921,8 +928,13 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .stp > em { font-style: normal; font-weight: 750; font-size: 14px; color: var(--accent); min-width: 32px; text-align: right; }
 /* You against each rival (live forecast): your share in your colour, theirs after it. */
 .h2r { display: flex; align-items: center; gap: 10px; min-height: 30px; }
-.h2r > b { font-size: 14px; font-weight: 650; width: 76px; flex: none; }
+.h2r > b { font-size: 14px; font-weight: 650; width: calc(76px * var(--ts, 1)); flex: none; }
 .h2b { flex: 1; display: flex; gap: 2px; height: 10px; }
 .h2b i { display: block; height: 100%; border-radius: 5px; min-width: 3px; }
 .h2b i + i { flex: 1; opacity: .35; }
 .h2r > em { font-style: normal; font-weight: 750; font-size: 14px; width: 42px; text-align: right; }
+
+/* A comparison with nobody to compare with. */
+.tile.empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 16px; }
+.tile.empty b { font-size: 16px; font-weight: 700; }
+.tile.empty .btn { color: var(--ink); display: inline-flex; align-items: center; text-decoration: none; width: auto; padding: 0 22px; margin: 0; }

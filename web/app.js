@@ -27,6 +27,18 @@
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 
+  // How much bigger the phone draws text than asked (iPhone Text Size, Android font size), as
+  // --ts on the page: boxes sized for text (table columns, the rank ring) grow with it.
+  function textScale() {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;font-size:100px;line-height:1';
+    probe.textContent = 'x'; document.body.appendChild(probe);
+    const k = probe.getBoundingClientRect().height / 100; probe.remove();
+    document.documentElement.style.setProperty('--ts', Math.min(2, Math.max(.8, k || 1)).toFixed(3));
+    document.documentElement.classList.toggle('ts-big', k >= 1.2); // much larger: some rows rearrange
+  }
+  textScale();
+
   // ---- Fetching, and keeping what was fetched --------------------------------
   // Every answer is kept in memory and on the phone (IndexedDB). A screen is
   // drawn at once from what is kept; if that copy is older than its time, a
@@ -342,13 +354,23 @@
   // ---- Text that would end in "…": a long name is drawn a little smaller until it
   // fits (down to four fifths of its size); a line of several words wraps instead.
   function fit(root) {
+    // Measured to the fraction of a pixel: scrollWidth is rounded, and a name half a
+    // pixel too wide still ends in "…".
+    const over = (el, cs) => {
+      const r = document.createRange(); r.selectNodeContents(el);
+      return r.getBoundingClientRect().width > el.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + .1;
+    };
     for (const el of root.querySelectorAll('*')) {
-      if (el.scrollWidth <= el.clientWidth + 1 || !el.clientWidth) continue;
+      if (el.scrollWidth < el.clientWidth || !el.clientWidth) continue;
       const cs = getComputedStyle(el);
-      if (cs.textOverflow !== 'ellipsis') continue;
+      if (cs.textOverflow !== 'ellipsis' || !over(el, cs)) continue;
+      // The phone's larger text (iPhone Text Size, Android font size) scales a size set
+      // here once more, so learn that factor first: else a long name grows instead.
       const size = parseFloat(cs.fontSize), words = el.textContent.trim().split(/\s+/).length;
-      if (words >= 4 && size <= 13.5) { el.style.whiteSpace = 'normal'; continue; }
-      for (let f = size - .5; f >= size * (+el.dataset.min || .8) && el.scrollWidth > el.clientWidth + 1; f -= .5) el.style.fontSize = f + 'px';
+      el.style.fontSize = size + 'px';
+      const k = parseFloat(getComputedStyle(el).fontSize) / size || 1;
+      if (words >= 4 && size / k <= 13.5) { el.style.fontSize = ''; el.style.whiteSpace = 'normal'; continue; }
+      for (let f = size - .5; f >= size * (+el.dataset.min || .8) && over(el, cs); f -= .5) el.style.fontSize = f / k + 'px';
     }
   }
   if (document.fonts) document.fonts.ready.then(() => fit(view));
@@ -379,7 +401,7 @@
     }
   }
   let fitting;
-  addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => { fit(view); weeks(view); }, 150); });
+  addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => { textScale(); fit(view); weeks(view); }, 150); });
 
   // ---- While a screen loads for the first time: grey shapes like the screen to come.
   const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };

@@ -160,7 +160,7 @@
     const all = [...new Set([...kept, ...(active ? [active] : [])])].sort((a, b) => a - b);
     const gw = Number(asked) && all.includes(Number(asked)) ? Number(asked) : active || all[all.length - 1];
     const lead = top(c, gw ? `Gameweek ${gw} forecast` : '') + `<div class="pad">${A.leagueTabs('predict')}`;
-    if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">The season hasn’t started. The first forecast comes after the first deadline.</p></div></div>`;
+    if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">${s.current && !s.next ? 'The season is over.' : 'The first forecast comes after the first deadline.'}</p></div></div>`;
     const pick = all.length > 1 ? chooser('predict', gw, all) : '';
 
     let f;
@@ -296,7 +296,9 @@
     // 1. The headline.
     const w = ms[0], at = ms.indexOf(me);
     out.push(`<div class="tile glow" style="--t:var(--m4)"><div class="cap">Gameweek ${gw}<span>${rec.final ? 'Final' : 'Draft, bonus pending'}</span></div><div class="hero" style="margin-top:8px"><b>${w.net}</b><span><em class="win">${n > 1 ? nm(w.id) + ' wins the week' : 'Your gameweek'}</em><br>${n > 1 ? h(Report.story(rec, who)) : ''}</span></div></div>`
-      + `<div class="three"><div class="st"><b>${me.net}</b><span>${n > 1 ? `You, ${FPL.ordinal(at + 1)} of ${n}` : 'Points'}</span></div><div class="st"><b>${me.rank ? FPL.short(me.rank) + A.arrow(me.rankWas ? me.rankWas - me.rank : 0) : '–'}</b><span>Overall</span></div><div class="st"><b>${FPL.ordinal(me.place)}${A.arrow(me.was - me.place)}</b><span>League</span></div></div>`);
+      + `<div class="three">${n > 1 ? `<div class="st"><b>${me.net}</b><span>You, ${FPL.ordinal(at + 1)} of ${n}</span></div>` : ''}<div class="st"><b>${me.rank ? FPL.short(me.rank) + A.arrow(me.rankWas ? me.rankWas - me.rank : 0) : '–'}</b><span>Overall</span></div>`
+      // On your own there is no place in a group: the week's average and best instead.
+      + (n > 1 ? `<div class="st"><b>${FPL.ordinal(me.place)}${A.arrow(me.was - me.place)}</b><span>League</span></div>` : ev && ev.average_entry_score ? `<div class="st"><b>${ev.average_entry_score}</b><span>Average</span></div><div class="st"><b>${ev.highest_score || '–'}</b><span>Top score</span></div>` : '') + `</div>`);
 
     if (n > 1) {
       // 2. The table, before and after.

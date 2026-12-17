@@ -15,7 +15,7 @@
     const only = words => lead + `<div class="tile"><p class="lead" style="padding:0">${words}</p></div></div>`;
     if (!s.current) return only('Squads show after the first deadline.');
     const gw = s.current.id, g = await A.gameweek(gw, A.everyone()), have = g.rows.filter(r => !r.missing), n = have.length;
-    if (n < 2) return only('Track at least one rival in Settings to compare squads.');
+    if (n < 2) return lead + A.noRivals() + '</div>';
     const name = id => h((c.el[id] || { web_name: 'Player ' + id }).web_name);
     const [moves, hists] = await Promise.all([
       Promise.all(have.map(r => get(`entry/${r.id}/transfers/`).then(list => list.filter(t => t.event === gw), () => null))),

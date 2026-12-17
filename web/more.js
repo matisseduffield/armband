@@ -50,10 +50,10 @@
       const rank = me.summary_overall_rank, all = c.b.total_players || 0, top = rank && all ? Math.max(0.001, rank / all) : null;
       const pct = top == null ? null : top < 0.01 ? '<1' : String(Math.ceil(top * 100));
       const R = 25, L = 2 * Math.PI * R, fill = top == null ? 0 : Math.max(0.03, 1 - top);
-      const ring = `<svg class="yring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="rt"/><circle cx="32" cy="32" r="${R}" class="rf" stroke-dasharray="${(L * fill).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`;
+      const ring = `<svg class="yring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" class="rt"/>${top == null ? '' : `<circle cx="32" cy="32" r="${R}" class="rf" stroke-dasharray="${(L * fill).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 32 32)"/>`}</svg>`;
       const ringBox = `<div class="ringb">${ring}<div><small>${pct == null ? '' : 'Top'}</small><b>${pct == null ? '–' : pct + '%'}</b></div></div>`;
       const mine2 = rows && rows.find(r => r.id === S.entry && !r.lost), of = rows ? rows.filter(r => !r.lost).length : 0;
-      const stats = [[rank ? short(rank) : '–', 'Rank'], [num(me.summary_overall_points), 'Points'], mine2 && mine2.place ? [th(mine2.place), `Of ${of} in group`] : [num(me.summary_event_points), 'This week']];
+      const stats = [[rank ? short(rank) : '–', 'Rank'], [num(me.summary_overall_points), 'Points'], rank && mine2 && mine2.place ? [th(mine2.place), `Of ${of} in group`] : [num(me.summary_event_points), 'This week']];
       you = `<a class="youc" href="#/season">${ringBox}<div class="yn"><b>${h(me.name || (S.me && S.me.team) || '')}</b><span>Your season</span></div><div class="ys">${stats.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div></a>`;
     }
     // Each section with what's in it now.
@@ -102,6 +102,7 @@
   async function run() {
     const c = await core(), s = c.season, from = (s.next || s.current || { id: 1 }).id, gws = [];
     for (let g = from; g <= Math.min(38, from + 7); g++) gws.push(g);
+    if (!s.next && s.current && s.current.finished) return head('Fixtures', { back }) + `<div class="pad">${views('run')}<div class="tile"><p class="lead" style="padding:0">No matches left this season.</p></div></div>`;
     const mode = ui.fdr || 'fpl', easy = ui.fsort === 'easy';
     if (mode === 'form' && !c.rated) c.rated = FPL.ratings(c.f, c.b.teams.map(t => t.id));
     const hard = g => mode === 'form' ? FPL.ratedDifficulty(c.rated, g.opp, g.home) : g.fdr;
@@ -120,7 +121,7 @@
   const SORTS = [['now_cost', 'Price', e => FPL.money(e.now_cost)], ['form', 'Form', e => e.form], ['total_points', 'Points', e => e.total_points], ['selected_by_percent', 'Owned', e => e.selected_by_percent + '%']];
   let seen = null; // what the list was last drawn from, so typing redraws only the list
   function list() {
-    const { c, squad } = seen, q = ui.pq, words = plain(q.q).split(/\s+/).filter(Boolean), cols = 'grid-template-columns:1fr 46px 38px 40px 52px';
+    const { c, squad } = seen, q = ui.pq, words = plain(q.q).split(/\s+/).filter(Boolean), cols = 'grid-template-columns:1fr calc(46px * var(--ts, 1)) calc(38px * var(--ts, 1)) calc(40px * var(--ts, 1)) calc(52px * var(--ts, 1))';
     const rows = c.b.elements.filter(e => !e.removed && (!q.pos || e.element_type === q.pos) && (!q.mine || squad.includes(e.id)) && words.every(w => plain(`${e.web_name} ${e.first_name} ${e.second_name} ${c.teams[e.team].short_name} ${c.teams[e.team].name}`).includes(w)))
       .sort((a, b) => Number(b[q.sort]) - Number(a[q.sort]) || b.total_points - a.total_points);
     return `<div class="th" style="${cols}"><span></span>${SORTS.map(([k, word]) => `<button data-act="psort" data-v="${k}" class="${q.sort === k ? 'on' : ''}">${word}</button>`).join('')}</div>`

@@ -22,6 +22,13 @@
     }
     return x0;
   }
+  // A label cut with "…" to fit `room` units, for names at the right-hand end of a line.
+  function cut(name, room, size, bold) {
+    let t = String(name);
+    if (wide(t, size, bold) <= room) return t;
+    while (t.length > 2 && wide(t + '…', size, bold) > room) t = t.slice(0, -1);
+    return t.trimEnd() + '…';
+  }
   // Labels that want to sit at .want (a y), placed at least `gap` apart between lo and hi without
   // changing their order: overlapping ones are gathered into a block centred on where they want to be.
   function spread(items, gap, lo, hi) {
@@ -81,7 +88,7 @@
     s += spread(ends.map(e => ({ want: e.y, e })), 14, 12, H - 8).map(({ y, e }) => {
       const moved = Math.abs(y - e.y) > 3, lx = e.x + (moved ? 6 : 0);
       return (moved ? `<path d="M${e.x - 3} ${e.y - 4}L${lx - 3} ${y - 4}" stroke="${e.l.color}" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".7"/>` : '')
-        + T(lx, y, e.l.name, { s: 12, w: e.l.bold ? 750 : 600, f: 'var(--ink)' });
+        + T(lx, y, cut(e.l.name, W - lx - 2, 12, e.l.bold), { s: 12, w: e.l.bold ? 750 : 600, f: 'var(--ink)' });
     }).join('');
     // Held: every line's value that gameweek, top of the chart first.
     const say = o.tip || o.fmt || (v => r1(v)), one = series.length === 1;
@@ -271,7 +278,7 @@
       const d = pts.map((q, i) => i ? `C${((pts[i - 1][0] + q[0]) / 2).toFixed(1)} ${pts[i - 1][1].toFixed(1)} ${((pts[i - 1][0] + q[0]) / 2).toFixed(1)} ${q[1].toFixed(1)} ${q[0].toFixed(1)} ${q[1].toFixed(1)}` : `M${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');
       const last = pts[pts.length - 1];
       s += `<path d="${d}" fill="none" stroke="${nm.color}" stroke-width="${nm.bold ? 3.4 : 2.2}" stroke-linecap="round" opacity="${nm.bold ? 1 : .8}"/><circle cx="${last[0]}" cy="${last[1]}" r="${nm.bold ? 5 : 4}" fill="${nm.color}" stroke="var(--card)" stroke-width="1.5"/>`
-        + T(last[0] + 9, last[1] + 4.5, nm.name, { s: 12.5, w: nm.bold ? 780 : 620, f: 'var(--ink)' });
+        + T(last[0] + 9, last[1] + 4.5, cut(nm.name, W - last[0] - 11, 12.5, nm.bold), { s: 12.5, w: nm.bold ? 780 : 620, f: 'var(--ink)' });
     }
     s += gwTicks(labels).map(i => T(sx(i), H - 2, labels[i], { a: 'middle' })).join('');
     const p = labels.map((l, i) => ({ x: r1(sx(i)), t: gwWord(l), r: names_.map((nm, r) => grid[r][i] == null ? null : [nm.name, th(grid[r][i]), nm.color, r1(sy(grid[r][i])), grid[r][i]]).filter(Boolean).sort((a, b) => a[4] - b[4]).map(x => x.slice(0, 4)) })).filter(q => q.r.length);
