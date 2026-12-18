@@ -366,13 +366,15 @@
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     if (was) counted(was);
     if (fresh && shown) moved(r);
+    if (fresh) enter();
     requestAnimationFrame(() => { fit(view); pager(view); weeks(view); });
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
     // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
     view.classList.toggle('bare', tabs.hidden);
     view.classList.toggle('docked', !!view.querySelector('.dock'));
-    tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
+    const popped = tab !== tabs.dataset.on && tabs.dataset.on != null; tabs.dataset.on = tab;
+    tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' + (popped ? ' pop' : '') : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
     if (fresh) { scrollTo(0, 0); shown = location.hash; pager.at = 0; }
     tick();
     if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
@@ -461,13 +463,35 @@
     }
   }
 
-  // ---- Movement: a screen opened from another slides in; a tab or Back fades in.
-  let deep = 0;
+  // ---- Movement: a screen opened from another slides in from the right, Back slides
+  // in from the left, a tab fades in.
+  let deep = 0, entered = 0;
   function moved(r) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const depth = trail.length, cls = depth > deep && !TABS.some(t => t[0] === r.name && !r.arg.length) ? 'in' : 'fade';
+    const depth = trail.length, tab = TABS.some(t => t[0] === r.name && !r.arg.length);
+    const cls = tab ? 'fade' : depth > deep ? 'in' : depth < deep ? 'back' : 'fade';
     deep = depth;
-    view.classList.remove('in', 'fade'); void view.offsetWidth; view.classList.add(cls);
+    view.classList.remove('in', 'back', 'fade'); void view.offsetWidth; view.classList.add(cls);
+  }
+  // A screen just opened: its cards rise in one after another, charts draw from the left,
+  // bars and rings fill, and the big numbers count up. Only on opening: a refresh that
+  // redraws the same screen keeps still (the class is gone by then).
+  function enter() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
+    clearTimeout(entered); entered = setTimeout(() => view.classList.remove('enter'), 1200);
+    for (const el of view.querySelectorAll('.hero > b, .st > b, .ys b, .chr b')) {
+      const end = el.textContent.trim(), to = /^\d{1,3}(,\d{3})*$|^\d+$/.test(end) ? Number(end.replace(/,/g, '')) : null;
+      if (to == null || to < 2 || to > 5000 || el.firstElementChild) continue;
+      const start = performance.now() + 120, comma = end.includes(',');
+      el.textContent = '0';
+      const step = now => {
+        const k = Math.max(0, Math.min(1, (now - start) / 700)), v = Math.round(to * (1 - Math.pow(1 - k, 3)));
+        el.textContent = k < 1 ? (comma ? v.toLocaleString('en-GB') : String(v)) : end;
+        if (k < 1 && el.isConnected) requestAnimationFrame(step); else if (!el.isConnected) el.textContent = end;
+      };
+      requestAnimationFrame(step);
+    }
   }
 
   // ---- A light tap from the phone, for choices and for a refresh that has landed.

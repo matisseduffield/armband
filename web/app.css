@@ -846,13 +846,37 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 #view.fade { animation: fadein .18s ease-out; }
 @keyframes slidein { from { opacity: .4; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes fadein { from { opacity: .3; } to { opacity: 1; } }
+#view.back { animation: slideback .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes slideback { from { opacity: .4; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+/* A screen just opened (#view.enter, for about a second): cards rise in turn, charts draw
+   from the left, race bars and rings fill. */
+#view.enter .pad > * { animation: rise .42s cubic-bezier(.2, .8, .2, 1) both; }
+#view.enter .pad > :nth-child(2) { animation-delay: .04s; }
+#view.enter .pad > :nth-child(3) { animation-delay: .08s; }
+#view.enter .pad > :nth-child(4) { animation-delay: .12s; }
+#view.enter .pad > :nth-child(5) { animation-delay: .16s; }
+#view.enter .pad > :nth-child(6) { animation-delay: .2s; }
+#view.enter .pad > :nth-child(n+7) { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+#view.enter .chart svg { animation: wipe .8s .12s cubic-bezier(.3, .7, .2, 1) both; }
+@keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+#view.enter .brow .bf { animation: fill .7s .15s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes fill { from { clip-path: inset(0 100% 0 0 round 12px); } to { clip-path: inset(0 0 0 0 round 12px); } }
+#view.enter .yring .rf, #view.enter svg.donut circle[stroke-dasharray] { animation: ring .9s .1s cubic-bezier(.3, .7, .2, 1) both; }
+@keyframes ring { from { stroke-dasharray: 0 999; } }
+#view.enter .pltq i, #view.enter .cg i.l { animation: pop .3s cubic-bezier(.3, 1.6, .5, 1) both; }
+#view.enter .pltq i:nth-child(2) { animation-delay: .03s; } #view.enter .pltq i:nth-child(3) { animation-delay: .06s; }
+#view.enter .pltq i:nth-child(4) { animation-delay: .09s; } #view.enter .pltq i:nth-child(5) { animation-delay: .12s; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+#tabs a.pop svg { animation: tabpop .32s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes tabpop { 0% { transform: scale(.82); } 60% { transform: scale(1.12); } 100% { transform: none; } }
 
 /* Pressed */
 a, button, .lr, .pick, .cat, .mc, .tr { transition: opacity .12s, transform .12s; }
 a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .cat:active, .mc:active, .tile:is(a):active { transform: scale(.98); opacity: .8; }
 
-@media (prefers-reduced-motion: reduce) { .skel .sk, .skel .skr i, #ptr.spin svg { animation: none; } #view.in, #view.fade { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .skel .sk, .skel .skr i, #ptr.spin svg { animation: none; } #view.in, #view.fade, #view.back { animation: none; } #view.enter *, #tabs a.pop svg { animation: none !important; } }
 /* Live: your week (points, place this week, the group's week as dots on a line, gap to average, captain) and the race: each manager a card with a rounded bar in their colour as far as their week's points go. */
 .lxt { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 8px; }
 .lxp { text-align: right; padding-bottom: 3px; }
