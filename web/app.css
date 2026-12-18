@@ -1130,3 +1130,8 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 .ts-big .pltr .tm b.sn { display: block; }
 .ts-big .pltr .tm svg { display: none; }
 .ts-big .cnx { grid-template-columns: repeat(3, 1fr); }
+/* Home: one team news tile (starters who may not play, then the bench, dimmed). */
+.tn .tr { min-height: 50px; gap: 10px; }
+.tn .tr + .tr { border-top: 1px solid var(--line); }
+.tn .tr.dim .pid { opacity: .6; }
+.tn .tr .pill { min-width: 46px; text-align: center; }

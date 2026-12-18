@@ -60,9 +60,19 @@
       const gone = Math.min(1, Math.max(0.03, (Date.now() - from) / (end - from)));
       top += `<a class="tile glow dl" style="--t:var(--accent)" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div><div class="wkb"><i style="width:${(gone * 100).toFixed(1)}%"></i></div></a>`;
     }
-    // Before the deadline: starters who may not play, the captain first.
+    // One tile for team news: starters who may not play (captain first, then any without a
+    // match), then flagged players on the bench. Before the deadline it sits near the top.
     const warn = !c.playing && s.next ? A.warnings(c, picks, s.next.id) : [];
-    if (warn.length) top += `<a class="tile glow" style="--t:var(--${warn.some(w => w.bad) ? 'down' : 'warn'})" href="#/team"><div class="ct">Check your team</div>${warn.map(w => `<div class="lr wn">${h(w.e.web_name)}${w.cap ? '<b class="wc">C</b>' : ''}<span class="clip">${h(String(w.e.news || '').split(' - ')[0])}</span><em style="color:var(--${w.bad ? 'down' : 'warn'})">${w.word}</em></div>`).join('')}</a>`;
+    const benched = new Set(picks.filter(p => p.bench).map(p => p.element));
+    const rest = squad.map(id => c.el[id]).filter(e => e && flag(e) && !warn.some(w => w.e === e))
+      .map(e => ({ e, word: flag(e), bad: !/%|Doubt/.test(flag(e)), bench: benched.has(e.id) }));
+    const all = [...warn, ...rest];
+    const why = e => h(String(e.news || '').split(' - ')[0].replace(/\s*-\s*\d+% chance.*$/i, ''));
+    const newsTile = all.length ? `<a class="tile glow tn" style="--t:var(--${warn.some(w => w.bad) ? 'down' : 'warn'})" href="#/news"><div class="ct">Team news</div>${all.map(w => {
+      const sub = [w.cap ? 'Captain' : w.bench ? 'Bench' : warn.includes(w) ? 'Starting' : '', why(w.e)].filter(Boolean).join(' · ');
+      return `<div class="tr${w.bench ? ' dim' : ''}" style="grid-template-columns:1fr auto">${A.pl(c, w.e, sub)}<div class="v"><span class="pill ${w.bad ? 'out' : 'doubt'}">${h(w.word)}</span></div></div>`;
+    }).join('')}</a>` : '';
+    if (warn.length) top += newsTile;
     // Between gameweeks: the report on the one just gone.
     if (!c.playing && s.current && s.current.finished) {
       const won = grp.filter(r => !r.lost && r.gw != null).sort((a, b) => b.gw - a.gw)[0];
@@ -82,8 +92,8 @@
     let day = '';
     const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/fixtures">All</a></div>${soon.map(f => { const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return head_ + A.fixture(c, f, { short: true, note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
 
-    const hurt = squad.map(id => c.el[id]).filter(e => e && flag(e) && !warn.some(w => w.e === e));
-    const news = hurt.length ? `<a class="tile glow" style="--t:var(--warn)" href="#/news"><div class="ct">Your squad</div>${hurt.map(e => `<div class="lr">${h(e.web_name)}<span class="clip">${h(String(e.news || '').split(' - ')[0])}</span><em style="color:var(--warn)">${flag(e)}</em></div>`).join('')}</a>` : '';
+    // With nothing to check before the deadline, the news tile waits at the bottom.
+    const news = warn.length ? '' : newsTile;
 
     return head(S.me ? S.me.team : 'Fantasy Sidekick', { over: S.league ? S.league.name : '' }) + `<div class="pad">${top}${tiles}${chart}${kicks}${news}</div>`;
   };
