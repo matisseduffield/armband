@@ -422,11 +422,11 @@
     return { owners, shared, only };
   }
 
-  // One manager against each of the others, gameweek by gameweek, on what each week counted for
-  // (points less what extra transfers cost). histories: { manager id: weeks }. Answers
+  // One manager against each of the others, gameweek by gameweek, on each week's score: FPL's
+  // points, or with hits taken off when the group counts them (hitsWeek). histories: { manager id: weeks }. Answers
   // [{ id, won, drawn, lost, weeks: [{ gw, by (your margin: above nothing is a win) }] }].
-  function headToHead(histories, me) {
-    const net = w => w.points - (w.event_transfers_cost || 0), mine = {};
+  function headToHead(histories, me, hitsWeek = false) {
+    const net = w => w.points - (hitsWeek ? w.event_transfers_cost || 0 : 0), mine = {};
     for (const w of histories[me] || []) mine[w.event] = net(w);
     return Object.keys(histories).map(Number).filter(id => id !== me).map(id => {
       const weeks = (histories[id] || []).filter(w => mine[w.event] != null).map(w => ({ gw: w.event, by: mine[w.event] - net(w) }));
@@ -479,19 +479,21 @@
   // the first. Either is read back from wherever it was pasted. At most eight
   // teams: a group is one manager and up to seven rivals.
   // An invite can also carry the group's house rules, as a third part: which
-  // totals the table shows and the ledger, packed as letters and digits.
+  // totals the table shows, the ledger and whether hits come off the week score,
+  // packed as letters and digits.
   const b64 = { to: t => btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), from: t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))) };
   const SHOWS = ['official', 'adjusted', 'both'];
   function packRules(rules, ids) {
     const rows = ((rules && rules.ledger) || []).filter(x => ids.includes(x.who)).map(x => [ids.indexOf(x.who), x.points, x.on, x.why || '']);
-    return rows.length ? '/' + b64.to(JSON.stringify([Math.max(0, SHOWS.indexOf(rules.show)), rows])) : '';
+    const hits = rules && rules.hitsWeek ? 1 : 0;
+    return rows.length || hits ? '/' + b64.to(JSON.stringify([Math.max(0, SHOWS.indexOf(rules.show)), rows, hits])) : '';
   }
   function unpackRules(text, ids) {
     try {
-      const [show, rows] = JSON.parse(b64.from(text));
+      const [show, rows, hits] = JSON.parse(b64.from(text));
       const ledger = rows.filter(r => Number.isInteger(r[0]) && ids[r[0]] && Number.isInteger(r[1]) && r[1] && Math.abs(r[1]) <= 999 && /^\d{4}-\d\d-\d\d$/.test(r[2]))
         .map((r, i) => ({ id: 'L' + i, who: ids[r[0]], points: r[1], on: r[2], why: String(r[3] || '').slice(0, 60) }));
-      return ledger.length ? { show: SHOWS[show] || 'official', ledger } : null;
+      return ledger.length || hits === 1 ? { show: SHOWS[show] || 'official', ledger, ...(hits === 1 ? { hitsWeek: true } : {}) } : null;
     } catch { return null; }
   }
   const tail = (league, ids, rules) => `${league}/${ids.join('.')}${packRules(rules, ids)}`;

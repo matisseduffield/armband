@@ -181,7 +181,7 @@
 
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x && c.el[x.id] ? c.el[x.id] : null; };
     const capPts = r => { const k = cap(r), x = k && r.m.lineup.find(l => l.id === k.id); return k ? (g.players[k.id] || { points: 0 }).points * Math.max(x.mult, 1) : 0; };
-    const net = r => r.m.points - (r.m.hits || 0);
+    const net = r => A.wk(r.m.points, r.m.hits);
     const week = have.slice().sort((a, b) => net(b) - net(a)), best = week.length ? net(week[0]) : 0;
 
     // You this week: the points and your place among the week's scores, and the group's week
@@ -376,12 +376,12 @@
     const bump = Charts.bump(order.map(i => named(hs[i])), order.map(i => place[i]), gws);
     const sum = (x, key) => x.weeks.reduce((a, w) => a + (w[key] || 0), 0);
     // Head to head: your week against each of theirs, won, level or lost, with the margin.
-    const duels = hs.some(x => x.id === S.entry) ? FPL.headToHead(Object.fromEntries(hs.map(x => [x.id, x.weeks])), S.entry).sort((a, b) => (b.won - b.lost) - (a.won - a.lost)) : [];
+    const duels = hs.some(x => x.id === S.entry) ? FPL.headToHead(Object.fromEntries(hs.map(x => [x.id, x.weeks])), S.entry, A.hitsWeek()).sort((a, b) => (b.won - b.lost) - (a.won - a.lost)) : [];
     const h2h = duels.length ? `<div class="tile"><div class="ct">Head to head<span>you against each, by gameweek</span></div>${Charts.results(duels.map(d => ({ name: who(d.id), weeks: d.weeks, tip: `${d.won}–${d.drawn}–${d.lost}` })), gws)}<p class="key"><i style="background:var(--f1)"></i>Won<i style="background:var(--f3)"></i>Level<i style="background:var(--f5)"></i>Lost</p></div>` : '';
 
     // The group week by week: its range from lowest to highest shaded, its average, everyone's, and you.
     const c = await core(), evAvg = Object.fromEntries(c.b.events.map(e => [e.id, e.average_entry_score || null]));
-    const ptsAt = (x, g) => { const w = x.weeks.find(v => v.event === g); return w ? w.points - (w.event_transfers_cost || 0) : null; };
+    const ptsAt = (x, g) => { const w = x.weeks.find(v => v.event === g); return w ? A.wk(w.points, w.event_transfers_cost) : null; };
     const grid = gws.map(g => hs.map(x => ptsAt(x, g)).filter(v => v != null));
     const gAvg = grid.map(v => v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10 : null), lo = grid.map(v => v.length ? Math.min(...v) : null), hi = grid.map(v => v.length ? Math.max(...v) : null);
     const mineX = hs.find(x => x.id === S.entry), peak = Math.max(...hi.filter(v => v != null), 40), st = [10, 20, 25, 30, 40, 50].find(v => v * 4 >= peak) || 50;
@@ -645,7 +645,7 @@
     ui.join = { league: { id: asked.league, name }, people: found, rules: asked.rules || null };
     // Already in this group: the link may only be bringing the group's house rules up to date.
     const mine = asked.rules && S.entry && S.league && S.league.id === asked.league && asked.ids.includes(S.entry);
-    const rules = mine ? `<div class="tile"><div class="ct">House rules</div><p class="lead" style="padding:0 0 12px">This link carries your group’s house rules: ${asked.rules.ledger.length === 1 ? 'one entry' : asked.rules.ledger.length + ' entries'}.</p><button class="btn" data-act="join-rules">Use these house rules</button></div>` : '';
+    const rules = mine ? `<div class="tile"><div class="ct">House rules</div><p class="lead" style="padding:0 0 12px">This link carries your group’s house rules: ${[asked.rules.ledger.length ? (asked.rules.ledger.length === 1 ? 'one entry' : asked.rules.ledger.length + ' entries') : '', asked.rules.hitsWeek ? 'hits off the week score' : ''].filter(Boolean).join(' and ')}.</p><button class="btn" data-act="join-rules">Use these house rules</button></div>` : '';
     if (A.native.signin && !mine && !ui.joinList) return `<div class="start">${S.entry ? `<a class="lg bk" href="#/home" data-act="back" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>` : ''}${MARK}<h1>${h(name)}</h1><p>Sign in to FPL to join your group.</p>`
       + `<button class="btn" data-act="setup-signin">Sign in to FPL</button><button class="alt" data-act="join-list">Pick yourself instead</button><div class="foot"></div></div>`;
     return head(mine ? 'Your group' : 'Which one is you?', { over: name, back: S.entry ? ['#/home', 'Home'] : null })

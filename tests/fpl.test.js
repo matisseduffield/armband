@@ -179,6 +179,9 @@ test('an invite link can carry the house rules, and they read back the same', ()
   assert.equal(FPL.inviteLink(314, [11, 22], { show: 'both', ledger: [] }), 'https://sidekick.teloone.au/join/314/11.22', 'an empty ledger adds nothing');
   assert.deepStrictEqual(FPL.inviteFrom('#/join/314/11.22/not-a-ledger-at-all'), { league: 314, ids: [11, 22] }, 'a part that does not read as rules is ignored');
   assert.equal(FPL.invite(314, [11, 22, 33], rules), '#' + link.slice('https://sidekick.teloone.au'.length));
+  assert.equal(back.rules.hitsWeek, undefined, 'hits stay off the total only unless the group says otherwise');
+  const hits = FPL.inviteFrom(FPL.inviteLink(314, [11, 22], { show: 'official', ledger: [], hitsWeek: true }));
+  assert.deepStrictEqual([hits.rules.hitsWeek, hits.rules.ledger.length], [true, 0], 'hits off the week travel on their own');
 });
 test('a league link, and what counts as a link to start from', () => {
   assert.equal(FPL.leagueId('https://fantasy.premierleague.com/leagues/41522/standings/c'), 41522);
@@ -226,11 +229,14 @@ test('squads overlap: who shares what, and what only one has', () => {
   assert.deepStrictEqual(o.owners[12], [1, 2, 3]);
   assert.deepStrictEqual(o.only, { 1: [10], 2: [13], 3: [14] });
 });
-test('head to head counts each week on points less transfer costs', () => {
+test('head to head counts each week as FPL does, or less transfer costs when the group says so', () => {
   const wk = (event, points, cost = 0) => ({ event, points, event_transfers_cost: cost });
-  const [d] = FPL.headToHead({ 1: [wk(1, 60), wk(2, 50, 4), wk(3, 40)], 2: [wk(1, 55), wk(2, 46), wk(3, 70), wk(4, 80)] }, 1);
+  const hs = { 1: [wk(1, 60), wk(2, 50, 4), wk(3, 40)], 2: [wk(1, 55), wk(2, 46), wk(3, 70), wk(4, 80)] };
+  const [d] = FPL.headToHead(hs, 1, true);
   assert.deepStrictEqual([d.id, d.won, d.drawn, d.lost], [2, 1, 1, 1]);
   assert.deepStrictEqual(d.weeks, [{ gw: 1, by: 5 }, { gw: 2, by: 0 }, { gw: 3, by: -30 }], 'a week only one of them played is left out');
+  const [f] = FPL.headToHead(hs, 1);
+  assert.deepStrictEqual([f.won, f.drawn, f.lost], [2, 0, 1], 'FPL takes hits off the total, not the week');
 });
 
 test('fpl: the league table, finished matches and those under way', () => {

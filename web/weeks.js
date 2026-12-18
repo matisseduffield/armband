@@ -68,7 +68,7 @@
     }
     const have = got.filter(x => !x.lost).map(x => solo
       ? { id: x.id, before: (x.picks.entry_history || {}).total_points || 0, picks: now || { ...x.picks, active_chip: null, entry_history: {} } } : x);
-    const mgrs = Predict.squads(have, c.typeOf), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
+    const mgrs = Predict.squads(have, c.typeOf, A.hitsWeek()), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
     const inputs = (solo ? 'solo:' : '') + Predict.inputs(mod, mgrs, c.b), began = c.f.some(f => f.event === gw && f.started);
     const lost = got.filter(x => x.lost).map(x => x.id);
     let rec = made[gw] || (solo ? null : await A.archive.get('predict/' + gw));
@@ -95,7 +95,7 @@
     if (!games.length || games.every(f => f.finished_provisional || f.finished) || !games.some(f => f.started)) return null;
     const g = await A.gameweek(gw, A.everyone()), rows = g.rows.filter(r => !r.missing);
     if (!rows.some(r => r.id === S.entry)) return null;
-    const mgrs = Predict.squads(rows.map(r => ({ id: r.id, picks: r.picks })), c.typeOf), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
+    const mgrs = Predict.squads(rows.map(r => ({ id: r.id, picks: r.picks })), c.typeOf, A.hitsWeek()), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
     const sofar = Predict.now(mod, c.f, g.players);
     const key = gw + ':' + mod.players.map((p, i) => sofar.players[i].pts + '.' + sofar.players[i].min).join(',') + '|' + games.map(f => `${f.started ? 1 : 0}${f.finished_provisional || f.finished ? 1 : 0}${f.minutes || 0}`).join('');
     const last = inplay[gw];
@@ -119,7 +119,7 @@
   // The live part of the forecast: where each week ends, the chance of each place, you against each
   // rival, expected against what came so far, and who is still to play.
   function liveView(c, rec, L) {
-    const net = r => r.m.points - (r.m.hits || 0), byId = FPL.byId(L.rows);
+    const net = r => A.wk(r.m.points, r.m.hits), byId = FPL.byId(L.rows);
     if (!L.res) return `<div class="tile"><div class="ct">Playing the rest of Gameweek ${rec.gw}</div><div class="run"><i style="width:60%"></i></div></div>`;
     const ms = L.res.managers.slice().sort((a, b) => b.mean - a.mean), n = ms.length, me = ms.find(m => m.id === S.entry);
     // You first: where your week should end, the chance you win it, and the place you most often take.
@@ -252,6 +252,10 @@
   let shown = null;   // the report on the screen: { gw, rec }
   const DARK = { m1: '#338ced', m2: '#e76624', m3: '#00a888', m4: '#d28e05', m5: '#e24d8b', m6: '#9887ef', m7: '#eb6263', m8: '#0aac23', faint: '#6A706F' };
   const hex = v => DARK[(/--([\w-]+)/.exec(v) || [])[1]] || DARK.faint;
+  // A report as the group counts each week: FPL's score, less transfer hits only when the house
+  // rules take them off the week. Totals and places stay as they were worked out.
+  const weekView = rec => ({ ...rec, managers: rec.managers.map(m => ({ ...m, net: m.gross != null ? A.wk(m.gross, m.hits) : m.net })).sort((a, b) => b.net - a.net || b.total - a.total) });
+
   async function picture(gw, rec) {
     const F = '"Hanken Grotesk", "Segoe UI", Roboto, sans-serif';
     try { await Promise.all([700, 800].map(w => document.fonts.load(`${w} 40px "Hanken Grotesk"`))); } catch { /* the phone's own font */ }
@@ -370,7 +374,7 @@
     const lead = over => head(S.league ? S.league.name : 'League', { over, side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' }) + `<div class="pad">${A.leagueTabs('report')}`;
     if (!gw) return lead('') + `<div class="tile"><p class="lead" style="padding:0">The first report comes when the first gameweek is over.</p></div></div>`;
     const ev = c.b.events.find(e => e.id === gw), final = !!(ev.finished && ev.data_checked);
-    const rec = await reportFor(c, gw, final), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
+    const rec = weekView(await reportFor(c, gw, final)), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
     shown = { gw, rec };
     const pn = id => h((rec.players[id] || { n: 'Player' }).n), nm = id => h(who(id));
     const out = [];
@@ -448,7 +452,7 @@
 
     if (n > 1) {
       // 11. The season so far.
-      const hist = Object.fromEntries(ms.map(m => [m.id, (rec.totals[m.id] || []).map(x => ({ event: x[0], points: x[2], event_transfers_cost: x[3], points_on_bench: x[4] }))])), ss = Report.season(hist, gw);
+      const hist = Object.fromEntries(ms.map(m => [m.id, (rec.totals[m.id] || []).map(x => ({ event: x[0], points: A.wk(x[2], x[3]), event_transfers_cost: x[3], points_on_bench: x[4] }))])), ss = Report.season(hist, gw);
       const kept = await Promise.all((await A.archive.names('report/')).map(name => A.archive.get(name))), before = kept.filter(r => r && r.gw < gw), worn = Report.armbands(before.concat(rec));
       const high = (c, label, x) => `<div class="sxc" style="--c:${c}"><span>${label}</span><b>${x.points}</b><small><i class="mdot" style="background:${colour(x.id)}"></i>${nm(x.id)} · GW${x.gw}</small></div>`;
       const board = (k, c, label, rows, name, tone) => rows.length ? `<div class="ldb"><div class="ldh" style="--c:${c}">${ri(k)}${label}</div>${rows.map((r, i) => `<div class="ldr${i ? '' : ' top'}"><span>${name(r)}</span><i style="width:${(r.value / rows[0].value * 100).toFixed(1)}%;background:${tone(r)}"></i><em>${r.value}</em></div>`).join('')}</div>` : '';
@@ -470,7 +474,7 @@
     if (done.length > 1) {
       const tot = Object.fromEntries(ms.map(m => [m.id, Object.fromEntries((rec.totals[m.id] || []).map(x => [x[0], x]))])), latest = done[done.length - 1];
       // Your score against the week's winner, both on one scale, and your place in the group after it.
-      const net = (m, g) => tot[m.id][g][2] - tot[m.id][g][3];
+      const net = (m, g) => A.wk(tot[m.id][g][2], tot[m.id][g][3]);
       const row = g => {
         const have = ms.filter(m => tot[m.id][g]), pill = `<b class="owp"><small>GW</small>${g}</b>`;
         if (!have.some(m => m.id === S.entry)) return `<a class="owr" href="#/report/${g}" data-act="week">${pill}<span></span><span></span></a>`;

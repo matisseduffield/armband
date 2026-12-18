@@ -333,7 +333,7 @@
     const tiles = [
       tile('#/setup/rivals', '', 'rivals', 'm2', 'Rivals', S.tracked.length ? `${S.tracked.length} tracked` : 'Add'),
       S.tracked.length ? tile('#/names', '', 'names', 'm5', 'Nicknames', named ? `${named} set` : 'None yet') : '',
-      S.tracked.length ? tile('#/rules', '', 'rules', 'm8', 'House rules', kept ? `${kept} kept` : 'None yet') : '',
+      S.tracked.length ? tile('#/rules', '', 'rules', 'm8', 'House rules', kept ? `${kept} kept` : R.hitsWeek ? 'Hits off the week' : 'None yet') : '',
       S.league && S.tracked.length ? tile('', 'invite', 'invite', 'm3', 'Invite', ui.invited || 'Share a link') : '',
     ].filter(Boolean);
     const group = `<div class="sl">Group</div><div class="gts${tiles.length % 2 ? ' odd' : ''}">${tiles.join('')}</div>`;
@@ -361,8 +361,9 @@
   acts.signout = () => { if (!ui.signout) { ui.signout = true; A.draw(); setTimeout(() => { ui.signout = false; }, 4000); return; } ui.signout = false; A.native.tell({ type: 'signout' }); };
   // ---- House rules -------------------------------------------------------------
   // A group's own penalties and bonuses: a ledger kept on this phone and sent
-  // along with the invite link. Each entry counts once towards season totals;
-  // gameweek scores stay as FPL has them.
+  // along with the invite link. Each entry counts once towards season totals.
+  // Gameweek scores are FPL's (hits come off the total only) unless the group
+  // also takes hits off the week (hitsWeek), which goes with the invite too.
   const today = () => { const p = {}; for (const x of new Intl.DateTimeFormat('en-CA', { timeZone: A.zone(), year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())) p[x.type] = x.value; return `${p.year}-${p.month}-${p.day}`; };
   const dated = on => { const d = new Date(on + 'T00:00:00Z'); return isNaN(d) ? '' : new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(d); };
   const signed = v => (v > 0 ? '+' : '−') + Math.abs(v);
@@ -384,6 +385,7 @@
       + `<button class="btn" style="height:46px;margin:8px 0 6px" id="rule-add" data-act="rule-add"${Number(f.points) > 0 ? '' : ' disabled'}>Add</button></div>`;
     return head('House rules', { back: ['#/settings', 'Settings'] }) + `<div class="pad">${chart}`
       + `<div class="tile"><div class="ct">League table shows</div>${shows}${R.show === 'adjusted' ? '<p class="take">Totals and places count these.</p>' : R.show === 'both' ? '<p class="take">Adjusted totals shown under FPL’s.</p>' : ''}</div>`
+      + `<div class="tile slim lst"><button class="lr tall tg${R.hitsWeek ? ' on' : ''}" data-act="rule-hits">Take hits off the week score<i class="tog"></i></button></div>`
       + list + form + `</div>`;
   };
   typed['rule-who!'] = el => { ui.rule.who = Number(el.value); };
@@ -392,6 +394,7 @@
   typed['rule-on!'] = el => { ui.rule.on = el.value || today(); };
   acts['rule-sign'] = el => { ui.rule.sign = Number(el.dataset.v); A.draw(); };
   acts['rule-show'] = el => { S.rules.show = el.dataset.v; A.save(); A.draw(); };
+  acts['rule-hits'] = () => { S.rules.hitsWeek = !S.rules.hitsWeek; A.save(); A.draw(); };
   acts['rule-add'] = () => {
     const f = ui.rule, n = Number(f.points);
     if (!(n > 0) || !/^\d{4}-\d\d-\d\d$/.test(f.on)) return;

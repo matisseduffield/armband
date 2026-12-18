@@ -117,12 +117,12 @@
   }
 
   // The managers' fifteens. list: [{ id, picks (the picks answer), before (season total before this gameweek) }].
-  function squads(list, types) {
+  function squads(list, types, hitsWeek = true) {
     return list.map(({ id, picks, before }) => {
       const rows = picks.picks.slice().sort((a, b) => a.position - b.position);
       const h = picks.entry_history || {};
       return {
-        id, chip: picks.active_chip || null, hits: h.event_transfers_cost || 0,
+        id, chip: picks.active_chip || null, hits: h.event_transfers_cost || 0, keep: hitsWeek ? 0 : h.event_transfers_cost || 0,
         before: before != null ? before : (h.total_points || 0) - (h.points || 0) + (h.event_transfers_cost || 0),
         els: rows.map(p => p.element), types: rows.map(p => p.element_type || types[p.element]),
         captain: rows.findIndex(p => p.is_captain), vice: rows.findIndex(p => p.is_vice_captain),
@@ -314,18 +314,18 @@
         for (let i = 0; i < n; i++) { sum[i] += pts[i]; sq[i] += pts[i] * pts[i]; }
         let high = -999, sharing = 0;
         for (let m = 0; m < nm; m++) {
-          const s = score[m] = squadScore(squad[m], pts, on);
+          const s = score[m] = squadScore(squad[m], pts, on) + (squad[m].keep || 0); // the week's score, as the group counts it
           hist[m][clamp(s + LOW, 0, SPAN - 1)]++; total[m] += s;
           if (s > high) { high = s; sharing = 1; } else if (s === high) sharing++;
         }
         for (let m = 0; m < nm; m++) {
           if (score[m] === high) top[m] += 1 / sharing;
           // Where the season total would leave them among the group, and who they out-scored this week.
-          const mine = squad[m].before + score[m];
+          const mine = squad[m].before + score[m] - (squad[m].keep || 0);
           let ahead = 0;
           for (let o = 0; o < nm; o++) {
             if (o === m) continue;
-            if (squad[o].before + score[o] > mine) ahead++;
+            if (squad[o].before + score[o] - (squad[o].keep || 0) > mine) ahead++;
             if (score[m] > score[o]) beat[m][o] += 1; else if (score[m] === score[o]) beat[m][o] += 0.5;
           }
           place[m][ahead]++;
@@ -407,7 +407,7 @@
   // A fingerprint of what a prediction was made from: a different one means run it again.
   function inputs(mod, mgrs, bootstrap) {
     const el = FPL.byId(bootstrap.elements);
-    const squadsText = mgrs.map(m => [m.id, m.chip, m.hits, m.captain, m.vice, m.els.join('.')].join(':')).join('|');
+    const squadsText = mgrs.map(m => [m.id, m.chip, m.hits, m.keep || 0, m.captain, m.vice, m.els.join('.')].join(':')).join('|');
     const news = mod.players.map(p => `${p.id}:${el[p.id].chance_of_playing_this_round ?? ''}${el[p.id].status}`).join(',');
     let h = 2166136261;
     for (const ch of squadsText + '#' + news + '#' + mod.matches.map(m => m.id).join('.')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }

@@ -185,7 +185,8 @@
       try {
         const [e, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`).catch(() => null)]);
         const weeks = (hist && hist.current) || [], had = carried(weeks, from);
-        return { id, team: e.name, gw: e.summary_event_points, total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
+        const now = weeks.find(w => w.event === e.current_event) || {};
+        return { id, team: e.name, gw: e.summary_event_points == null ? null : wk(e.summary_event_points, now.event_transfers_cost), total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
       } catch (e) { return { id, lost: e.code || 'unavailable' }; }
     }));
     // House rules: the group's own penalties and bonuses. They are added to the
@@ -205,6 +206,10 @@
   }
   // What house rules add to a season total wherever one is shown: nothing unless the table is set to adjusted totals.
   const adj = id => S.rules && S.rules.show === 'adjusted' ? FPL.adjustments(S.rules.ledger)[id] || 0 : 0;
+  // A gameweek's score as FPL shows it: transfer hits come off the season total only, unless the
+  // group's house rules take them off the week as well.
+  const hitsWeek = () => !!(S.rules && S.rules.hitsWeek);
+  const wk = (points, hits) => (points || 0) - (hitsWeek() ? hits || 0 : 0);
   const first = full => FPL.proper(full).split(' ')[0] || 'Manager';   // MITCHELL arrives from FPL in capitals: shown as Mitchell
   // Names a glance could mix up: the same, or one letter changed, added or dropped (4 letters or more).
   function close(a, b) {
@@ -608,6 +613,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();
