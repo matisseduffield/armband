@@ -362,11 +362,12 @@
     clearTimeout(slow);
     if (my !== turn) return;
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
-    const was = fresh ? null : numbers();
+    const was = fresh ? null : numbers(), segsWere = segs();
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
+    const segMove = pills(segsWere);
     if (was) counted(was);
-    if (fresh && shown) moved(r);
-    if (fresh) enter();
+    if (fresh && shown) moved(r, segMove);
+    if (fresh) enter(segMove);
     requestAnimationFrame(() => { fit(view); pager(view); weeks(view); });
     const tab = UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
@@ -465,20 +466,43 @@
 
   // ---- Movement: a screen opened from another slides in from the right, Back slides
   // in from the left, a tab fades in.
-  let deep = 0, entered = 0;
-  function moved(r) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const depth = trail.length, tab = TABS.some(t => t[0] === r.name && !r.arg.length);
-    const cls = tab ? 'fade' : depth > deep ? 'in' : depth < deep ? 'back' : 'fade';
+  let deep = 0, entered = 0, weekWay = 0;
+  // A tap on ‹ or › of a gameweek chooser: the next screen slides the way you went.
+  document.addEventListener('click', e => { const a = e.target.closest('.wk a'); weekWay = a ? (a.textContent.includes('‹') ? -1 : 1) : 0; }, true);
+  function moved(r, segMove) {
+    const depth = trail.length, way = weekWay; weekWay = 0;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { deep = depth; return; }
+    const tab = TABS.some(t => t[0] === r.name && !r.arg.length);
+    // A switch along the top (Matches | Table | Difficulty, the League tabs) keeps the
+    // header and the switch still; only what's under it moves.
+    const cls = way ? (way > 0 ? 'wkr' : 'wkl') : segMove ? 'sgmv' : tab ? 'fade' : depth > deep ? 'in' : depth < deep ? 'back' : 'fade';
     deep = depth;
-    view.classList.remove('in', 'back', 'fade'); void view.offsetWidth; view.classList.add(cls);
+    view.classList.remove('in', 'back', 'fade', 'wkr', 'wkl', 'sgmv'); void view.offsetWidth; view.classList.add(cls);
+  }
+  // ---- Switches (.seg): the highlight is a pill of its own that slides to the option
+  // just picked, from where it was before the screen was drawn again.
+  function segs() { return [...view.querySelectorAll('.seg')].map(s => { const on = s.querySelector('.on'), n = s.querySelectorAll('a, button').length; return on ? { n, x: on.offsetLeft, w: on.offsetWidth, t: on.textContent } : { n }; }); }
+  function pills(before) {
+    let slid = false;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    [...view.querySelectorAll('.seg')].forEach((s, i) => {
+      const on = s.querySelector('.on'); if (!on) return;
+      const p = document.createElement('i'); p.className = 'pill'; s.prepend(p); s.classList.add('sgp');
+      const was = before[i], place = (x, w) => { p.style.transform = `translateX(${x}px)`; p.style.width = w + 'px'; };
+      if (!calm && was && was.n === s.querySelectorAll('a, button').length && was.x != null && was.t !== on.textContent) {
+        place(was.x, was.w); void p.offsetWidth; p.classList.add('go'); slid = slid || i === 0;
+      }
+      place(on.offsetLeft, on.offsetWidth);
+    });
+    return slid;
   }
   // A screen just opened: its cards rise in one after another, charts draw from the left,
   // bars and rings fill, and the big numbers count up. Only on opening: a refresh that
   // redraws the same screen keeps still (the class is gone by then).
-  function enter() {
+  function enter(segMove) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
+    view.classList.toggle('keep', !!segMove);
     clearTimeout(entered); entered = setTimeout(() => view.classList.remove('enter'), 1200);
     for (const el of view.querySelectorAll('.hero > b, .st > b, .ys b, .chr b')) {
       const end = el.textContent.trim(), to = /^\d{1,3}(,\d{3})*$|^\d+$/.test(end) ? Number(end.replace(/,/g, '')) : null;

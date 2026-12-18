@@ -165,6 +165,11 @@ a.mv { text-decoration: none; color: inherit; }
 .seg { display: flex; background: var(--raised); border-radius: 12px; padding: 3px; font-size: 13.5px; font-weight: 650; color: var(--muted); }
 .seg a, .seg button { flex: 1; text-align: center; padding: 6px 10px; border-radius: 9px; text-decoration: none; color: inherit; font-weight: 650; }
 .seg .on { background: var(--card); color: var(--ink); }
+.seg.sgp { position: relative; isolation: isolate; }
+.seg.sgp .on { background: none; }
+.seg > i.pill { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 9px; background: var(--card); z-index: -1; pointer-events: none; }
+.seg > i.pill.go { transition: transform .3s cubic-bezier(.3, .8, .2, 1), width .3s cubic-bezier(.3, .8, .2, 1); }
+.seg a, .seg button { transition: color .2s; }
 .th, .tr { display: grid; align-items: center; }
 .th { font-size: 12px; font-weight: 650; color: var(--muted); min-height: 24px; }
 .th span, .th button, .tr .v { text-align: right; }
@@ -869,6 +874,24 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 #view.enter .pltq i:nth-child(4) { animation-delay: .09s; } #view.enter .pltq i:nth-child(5) { animation-delay: .12s; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 #tabs a.pop svg { animation: tabpop .32s cubic-bezier(.3, 1.6, .5, 1); }
+/* Gameweek ‹ ›: what's under the header slides the way you went. A switch along the top:
+   the header and the switch keep still, the rest fades up. */
+#view.wkr .pad > :not(.wk):not(.seg), #view.wkr .hd ~ :not(.pad) { animation: wkr .26s cubic-bezier(.2, .8, .2, 1); }
+#view.wkl .pad > :not(.wk):not(.seg), #view.wkl .hd ~ :not(.pad) { animation: wkl .26s cubic-bezier(.2, .8, .2, 1); }
+@keyframes wkr { from { opacity: .3; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes wkl { from { opacity: .3; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+#view.enter.keep .pad > .seg, #view.enter .pad > .wk, #view.wkr.enter .pad > *, #view.wkl.enter .pad > * { animation-name: none; }
+#view.wkr.enter .pad > :not(.wk):not(.seg) { animation-name: wkr; animation-delay: 0s; }
+#view.wkl.enter .pad > :not(.wk):not(.seg) { animation-name: wkl; animation-delay: 0s; }
+/* Team: the pitch cards pop in row by row; the deadline bar fills. */
+#view.enter .pitch .prow > * { animation: pop .34s cubic-bezier(.3, 1.4, .5, 1) both; }
+#view.enter .pitch .prow:nth-child(2) > * { animation-delay: .06s; }
+#view.enter .pitch .prow:nth-child(3) > * { animation-delay: .12s; }
+#view.enter .pitch .prow:nth-child(4) > * { animation-delay: .18s; }
+#view.enter .wkb i { animation: fill .8s .15s cubic-bezier(.3, .7, .2, 1) both; }
+/* Rows press down a touch. */
+.tr, .pltr, .own2, .brow, a.grp, .cfx, .cbp { transition: transform .12s, opacity .12s; }
+.tr:active, .pltr:active, .own2:active, .brow:active, a.grp:active, .cfx:active, .cbp:active { transform: scale(.985); opacity: .75; }
 @keyframes tabpop { 0% { transform: scale(.82); } 60% { transform: scale(1.12); } 100% { transform: none; } }
 
 /* Pressed */
@@ -876,7 +899,7 @@ a, button, .lr, .pick, .cat, .mc, .tr { transition: opacity .12s, transform .12s
 a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .cat:active, .mc:active, .tile:is(a):active { transform: scale(.98); opacity: .8; }
 
-@media (prefers-reduced-motion: reduce) { .skel .sk, .skel .skr i, #ptr.spin svg { animation: none; } #view.in, #view.fade, #view.back { animation: none; } #view.enter *, #tabs a.pop svg { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .skel .sk, .skel .skr i, #ptr.spin svg { animation: none; } #view.in, #view.fade, #view.back { animation: none; } #view.wkr *, #view.wkl * { animation: none !important; } .seg > i.pill.go { transition: none; } #view.enter *, #tabs a.pop svg { animation: none !important; } }
 /* Live: your week (points, place this week, the group's week as dots on a line, gap to average, captain) and the race: each manager a card with a rounded bar in their colour as far as their week's points go. */
 .lxt { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 8px; }
 .lxp { text-align: right; padding-bottom: 3px; }
