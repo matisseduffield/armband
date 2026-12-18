@@ -186,7 +186,25 @@
   const POS = { 1: 'goalkeeper', 2: 'defender', 3: 'midfielder', 4: 'forward' };
   const nth = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const one = v => (Math.round(v * 10) / 10).toFixed(1);
-  screens.player = async ([raw]) => {
+  // How a player's points for one gameweek were made: each thing that scored, what it was worth,
+  // match by match (two in a double gameweek), from FPL's own breakdown.
+  const SCORED = { minutes: 'Minutes played', goals_scored: 'Goals', assists: 'Assists', clean_sheets: 'Clean sheet', defensive_contribution: 'Defensive contribution', saves: 'Saves', penalties_saved: 'Penalty saved', penalties_missed: 'Penalty missed', goals_conceded: 'Goals conceded', own_goals: 'Own goal', yellow_cards: 'Yellow card', red_cards: 'Red card', bonus: 'Bonus' };
+  async function weekScore(c, e, gw) {
+    const live = await get(`event/${gw}/live/`, 3600).catch(() => null), l = live && (live.elements || []).find(x => x.id === e.id);
+    const games = c.f.filter(f => f.event === gw && (f.team_h === e.team || f.team_a === e.team));
+    const short = t => (c.teams[t] || {}).short_name || '';
+    const match = f => { const home = f.team_h === e.team, them = short(home ? f.team_a : f.team_h);
+      return `${home ? '' : '@ '}${h(them)}${f.started && f.team_h_score != null ? ` ${home ? f.team_h_score : f.team_a_score}–${home ? f.team_a_score : f.team_h_score}` : ''}`; };
+    const total = l ? l.stats.total_points : 0;
+    const blocks = games.map(f => {
+      const x = l && (l.explain || []).find(v => v.fixture === f.id), rows = x ? x.stats.filter(s => s.points || s.identifier === 'minutes') : [];
+      const lines = rows.length && rows.some(s => s.identifier !== 'minutes' || s.value) ? rows.map(s => `<div class="lr">${SCORED[s.identifier] || h(s.identifier.replace(/_/g, ' '))}<span>${s.identifier === 'minutes' ? s.value + '′' : s.value}</span><em class="${s.points > 0 ? 'gn' : s.points < 0 ? 'rd' : ''}">${s.points > 0 ? '+' + s.points : s.points < 0 ? '−' + -s.points : 0}</em></div>`).join('')
+        : `<div class="lr">${f.started ? 'Didn’t play' : 'Not played yet'}<span></span><em>0</em></div>`;
+      return (games.length > 1 ? `<div class="wsm">${match(f)}</div>` : '') + lines;
+    }).join('');
+    return `<div class="tile wsc"><div class="ct">Gameweek ${gw}<span>${games.length === 1 ? match(games[0]) : games.length ? 'two matches' : 'no match'}</span></div>${blocks || '<div class="lr">No match this week<span></span><em>0</em></div>'}<div class="lr wst">Points<span></span><em>${total}</em></div></div>`;
+  }
+  screens.player = async ([raw, wk]) => {
     const id = Number(raw), c = await core(), e = c.el[id];
     if (!e) return A.problem({ code: 'notfound' }, '', '#/more');
     const sum = await get(`element-summary/${id}/`, 1800), team = c.teams[e.team], s = c.season, type = e.element_type, short = t => (c.teams[t] || {}).short_name || '';
@@ -262,7 +280,9 @@
       // Nobody in the group has him: the tile is left out rather than saying so.
       if (has.length) owners = `<div class="tile"><div class="ct">Among you${sell ? `<span>${sell}</span>` : `<span>${has.length} of ${A.everyone().length}</span>`}</div>${has.length ? `<div class="oc">${has.sort((a, b) => role(a) - role(b)).map(m => `<i class="${role(m) === 3 ? 'bn' : ''}${m === S.entry ? ' me' : ''}" style="--c:${A.colour(m)}">${role(m) === 0 ? '<u>C</u>' : role(m) === 1 ? '<u>V</u>' : ''}${h(who(m))}</i>`).join('')}</div>` : ''}</div>`;
     }
-    return head(e.web_name, { back: ['#/players', 'Players'] }) + `<div class="pad">${hero}${run}${points}${owners}${time}${dc}${per90}${price}${totals}</div>`;
+    const now = c.season.current ? c.season.current.id : 0, gw = Number(wk) > 0 && Number(wk) <= now ? Number(wk) : 0;
+    const week = gw ? await weekScore(c, e, gw).catch(() => '') : '';
+    return head(e.web_name, { back: ['#/players', 'Players'] }) + `<div class="pad">${hero}${week}${run}${points}${owners}${time}${dc}${per90}${price}${totals}</div>`;
   };
 
   // ---- Prices ----------------------------------------------------------------

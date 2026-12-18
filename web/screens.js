@@ -14,15 +14,16 @@
   const progress = m => [[m.played - m.on, 'played'], [m.on, 'playing'], [m.left, 'to play']].filter(x => x[0] > 0).map(x => x.join(' ')).join(', ');
 
   // Fifteen players laid out as a pitch and a bench. under(player, row) is what goes below each name.
-  function pitch(c, lineup, under) {
+  // o.gw: the gameweek shown, so a player opens on how he scored in it; o.past: no flags, they are about today.
+  function pitch(c, lineup, under, o = {}) {
     const card = r => {
       const e = c.el[r.id];
       if (!e) return '';
       // On the shirt: C or V at the top left; a star at the top right for a player in FPL's Dream Team of the season so far.
       // A card: C or V in its top left corner, the Dream Team star in its top right, the shirt,
       // then a plate in two parts: the name (amber or red when he may not play) over points or the next match.
-      const w = flag(e), doubt = !w ? '' : /^(Out|Injured|Banned)$/.test(w) ? ' out' : ' doubt';
-      return `<a class="pl pc${r.out ? ' off' : ''}${r.fresh ? ' new' : ''}" href="#/player/${e.id}">${r.role ? `<b class="rl${r.role === 'C' ? ' c' : ''}">${r.role}</b>` : ''}${e.in_dreamteam ? '<i class="star" title="Dream Team"></i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<div class="plate"><div class="nm${doubt}"><span>${h(e.web_name)}</span></div>${under(e, r)}</div></a>`;
+      const w = o.past ? '' : flag(e), doubt = !w ? '' : /^(Out|Injured|Banned)$/.test(w) ? ' out' : ' doubt';
+      return `<a class="pl pc${r.out ? ' off' : ''}${r.fresh ? ' new' : ''}" href="#/player/${e.id}${o.gw ? '/' + o.gw : ''}">${r.role ? `<b class="rl${r.role === 'C' ? ' c' : ''}">${r.role}</b>` : ''}${e.in_dreamteam ? '<i class="star" title="Dream Team"></i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<div class="plate"><div class="nm${doubt}"><span>${h(e.web_name)}</span></div>${under(e, r)}</div></a>`;
     };
     const on = lineup.filter(r => !r.bench), off = lineup.filter(r => r.bench);
     return `<div class="pitch">${[1, 2, 3, 4].map(t => `<div class="prow">${on.filter(r => r.type === t).map(card).join('')}</div>`).join('')}</div>`
@@ -114,7 +115,7 @@
     let tiles, field, foot, said = '';
     if (mode === 'pts') {
       tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
-      field = pitch(c, me.m.lineup, scored(g.players));
+      field = pitch(c, me.m.lineup, scored(g.players), { gw: s.status !== 'locked' ? gw : 0 });
       foot = '';
     } else {
       // Signed in to FPL on this phone: the team as it stands, transfers made and all (native.js).
@@ -448,7 +449,7 @@
       : `<div class="three"><div class="st"><b>${num(entry.summary_overall_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(entry.summary_overall_rank)}</b><span>Overall</span></div><div class="st"><b>${last ? last.points : '–'}</b><span>${last ? 'GW' + last.event : 'Gameweek'}</span></div></div></div>`;
     if (gw) {
       const g = await A.gameweek(gw, [id]), r = g.rows[0];
-      body += r.missing ? `<div class="pad">${lost(r.missing)}</div>` : pitch(c, r.m.lineup, scored(g.players));
+      body += r.missing ? `<div class="pad">${lost(r.missing)}</div>` : pitch(c, r.m.lineup, scored(g.players), { gw: past || s.status !== 'locked' ? gw : 0, past });
       if (!r.missing) {
         let moves = [];
         try { moves = FPL.netMoves((await get(`entry/${id}/transfers/`)).filter(t => t.event === gw)); } catch { /* left out */ }
