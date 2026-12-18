@@ -50,7 +50,7 @@
       try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* shown, not kept */ }
     } else if (m.error === 'signin') { mine = { entry: N.kept, at: Date.now(), team: mine && mine.team, expired: true }; }
     else if (mine) mine.failed = Date.now();
-    if (/^#\/team/.test(location.hash)) A.draw();
+    if (/^#\/team/.test(location.hash)) A.later(); // after the screen has finished opening
   }
   // { team, at, expired } for the team set up on this phone, or null; asks the shell for a fresh copy when due.
   N.team = () => {

@@ -79,7 +79,7 @@
     play(gw + ':' + inputs, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
       made[gw] = { gw, squadGw, at: Date.now(), inputs, solo: !!solo, late: began, res };
       if (!solo) A.archive.put('predict/' + gw, made[gw]);
-      if (A.where().name === 'predict') A.draw();
+      if (A.where().name === 'predict') A.soft();
     });
     return { wait: true };
   }
@@ -108,7 +108,7 @@
           while (sim.runs < LIVE_RUNS && performance.now() - t < 40) sim.step(200);
           if (sim.runs < LIVE_RUNS) return setTimeout(burst, 0);
           liveJob = null; inplay[gw] = { key, res: sim.result() };
-          if (A.where().name === 'predict') A.draw();
+          if (A.where().name === 'predict') A.soft();
         };
         setTimeout(burst, 30);
       }

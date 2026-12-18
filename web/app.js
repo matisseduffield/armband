@@ -352,7 +352,7 @@
     return true;
   }
   window.sidekickBack = goBack;
-  async function draw() {
+  async function draw(o) {
     const my = ++turn, r = where(), fresh = location.hash !== shown;
     if (!S.entry && r.name !== 'setup' && r.name !== 'join') { location.replace('#/setup'); return; }
     const screen = screens[r.name] || screens.home;
@@ -373,6 +373,7 @@
     if (was) counted(was);
     if (fresh && shown && !skel) moved(r, segMove);
     if (fresh) enter(segMove, skel);
+    else if (o && o.soft) enter(false, true); // a result that was being worked out fades in where it stands
     requestAnimationFrame(() => { fit(view); pager(view); weeks(view); });
     // A player, match, club or manager opened from a tab keeps that tab lit (no jump to More).
     const tab = DETAIL.has(r.name) && tabs.dataset.on ? tabs.dataset.on : UNDER[r.name] || r.name;
@@ -576,14 +577,14 @@
   function tick() {
     for (const el of document.querySelectorAll('[data-until]')) {
       const left = Number(el.dataset.until) - Date.now();
-      if (left <= 0 && !el.dataset.done) { el.dataset.done = 1; setTimeout(draw, 1500); }
+      if (left <= 0 && !el.dataset.done) { el.dataset.done = 1; setTimeout(again, 1500); }
       el.innerHTML = FPL.countdown(left).map(([n, unit]) => `${unit === 'd' || unit === 'h' ? n : String(n).padStart(2, '0')}<s>${unit}</s>`).join('') || 'Now';
     }
   }
   setInterval(tick, 1000);
   // While matches are on, ask again every minute; and whenever the app comes back to the front.
-  setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'manager'].includes(where().name)) draw(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) draw(); });
+  setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'manager'].includes(where().name)) again(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) again(); });
   // A screen that couldn't load tries again by itself once the connection is back.
   addEventListener('online', () => { if (view.querySelector('.oops')) draw(); });
 
@@ -607,6 +608,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();
