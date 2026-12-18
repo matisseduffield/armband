@@ -332,6 +332,7 @@
     more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
   };
   const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
+  const DETAIL = new Set(['player', 'match', 'club', 'manager']);
   const UNDER = { club: 'more', fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', names: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league', squads: 'league', match: 'live' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
@@ -356,7 +357,10 @@
     if (!S.entry && r.name !== 'setup' && r.name !== 'join') { location.replace('#/setup'); return; }
     const screen = screens[r.name] || screens.home;
     usedStale = 0;
-    const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = skeleton(r.name); }, 300);
+    // A slow screen shows its outline first, and the outline is what slides in: the page
+    // then fades in over it, so the move happens once (not a slide, a pause and a second slide).
+    let skel = false;
+    const slow = fresh && setTimeout(() => { if (my !== turn) return; view.innerHTML = skeleton(r.name); skel = true; if (shown) moved(r, false); }, 300);
     let html;
     try { html = await screen(r.arg); } catch (e) { if (!e.code) console.error(e); html = problem(e, '', UNDER[r.name] ? '#/' + UNDER[r.name] : ''); }
     clearTimeout(slow);
@@ -366,10 +370,11 @@
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     const segMove = pills(segsWere);
     if (was) counted(was);
-    if (fresh && shown) moved(r, segMove);
-    if (fresh) enter(segMove);
+    if (fresh && shown && !skel) moved(r, segMove);
+    if (fresh) enter(segMove, skel);
     requestAnimationFrame(() => { fit(view); pager(view); weeks(view); });
-    const tab = UNDER[r.name] || r.name;
+    // A player, match, club or manager opened from a tab keeps that tab lit (no jump to More).
+    const tab = DETAIL.has(r.name) && tabs.dataset.on ? tabs.dataset.on : UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
     // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
     view.classList.toggle('bare', tabs.hidden);
@@ -470,6 +475,8 @@
   // ---- Movement: a screen opened from another slides in from the right, Back slides
   // in from the left, a tab fades in.
   let deep = 0, entered = 0, weekWay = 0;
+  // A player's numbers start loading as a finger lands on him, before the tap ends.
+  document.addEventListener('pointerdown', e => { const a = e.target.closest && e.target.closest('a[href^="#/player/"]'); if (a) get(`element-summary/${a.getAttribute('href').split('/')[2]}/`, 1800).catch(() => {}); }, { passive: true });
   // A tap on ‹ or › of a gameweek chooser: the next screen slides the way you went.
   document.addEventListener('click', e => { const a = e.target.closest('.wk a'); weekWay = a ? (a.textContent.includes('‹') ? -1 : 1) : 0; }, true);
   function moved(r, segMove) {
@@ -503,10 +510,11 @@
   // A screen just opened: its cards rise in one after another, charts draw from the left,
   // bars and rings fill, and the big numbers count up. Only on opening: a refresh that
   // redraws the same screen keeps still (the class is gone by then).
-  function enter(segMove) {
+  function enter(segMove, soft) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
     view.classList.toggle('keep', !!segMove);
+    view.classList.toggle('soft', !!soft); // after the outline: cards fade in where they stand
     clearTimeout(entered); entered = setTimeout(() => view.classList.remove('enter'), 1200);
     for (const el of view.querySelectorAll('.hero > b, .st > b, .ys b, .chr b')) {
       const end = el.textContent.trim(), to = /^\d{1,3}(,\d{3})*$|^\d+$/.test(end) ? Number(end.replace(/,/g, '')) : null;

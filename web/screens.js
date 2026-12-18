@@ -268,7 +268,7 @@
     const hs = f.team_h_score ?? 0, as = f.team_a_score ?? 0, res = (a, b) => !f.started || a === b ? '' : a > b ? 'w' : 'l';
     const until = f.kickoff_time ? Date.parse(f.kickoff_time) : 0;
     const sub = t => !f.started && played ? `<small class="tp">${FPL.ordinal(place(t.id))}<span> · </span><em>${table[t.id].p} pts</em></small>` : '';
-    const board = `<div class="tile sb"><div class="${res(hs, as)}">${Kits.shirt(home.short_name)}<b>${h(home.name)}</b>${sub(home)}</div><strong class="${f.started && !over ? 'on' : ''}">${f.started ? `<i class="${res(hs, as)}">${hs}</i>–<i class="${res(as, hs)}">${as}</i>` : at ? at.time : 'TBC'}<small>${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.day : ''}</small>${!f.started && until > Date.now() ? `<em class="cdm" data-until="${until}"></em>` : ''}</strong><div class="${res(as, hs)}">${Kits.shirt(away.short_name)}<b>${h(away.name)}</b>${sub(away)}</div></div>`;
+    const board = `<div class="tile sb"><div class="${res(hs, as)}">${Kits.shirt(home.short_name)}<b>${h(home.name)}</b>${sub(home)}</div><strong class="${f.started && !over ? 'on' : ''}">${f.started ? `<i class="${res(hs, as)}">${hs}</i><em>–</em><i class="${res(as, hs)}">${as}</i>` : at ? at.time : 'TBC'}<small>${over ? 'Full time' : f.started ? (f.minutes || 0) + ' min' : at ? at.day : ''}</small>${!f.started && until > Date.now() ? `<em class="cdm" data-until="${until}"></em>` : ''}</strong><div class="${res(as, hs)}">${Kits.shirt(away.short_name)}<b>${h(away.name)}</b>${sub(away)}</div></div>`;
     if (!f.started) {
       // Win chance: each side's expected goals from the forecast's model, played out as scorelines.
       let chance = '';
