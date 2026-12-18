@@ -319,10 +319,14 @@
   function mini(vals, color, o = {}) {
     const w = o.w || 120, hgt = o.h || 34, ok = vals.filter(v => v != null);
     if (ok.length < 2) return '';
-    const lo = Math.min(...ok, o.lo ?? Infinity), hi = Math.max(...ok, o.hi ?? -Infinity), sx = i => 3 + i / (vals.length - 1) * (w - 6), sy = v => 3 + (hi - v) / Math.max(hi - lo, 1) * (hgt - 6);
+    const refs = (o.ref || []).filter(v => v != null);
+    const lo = Math.min(...ok, ...refs, o.lo ?? Infinity), hi = Math.max(...ok, ...refs, o.hi ?? -Infinity), sx = i => 3 + i / (vals.length - 1) * (w - 6), sy = v => 3 + (hi - v) / Math.max(hi - lo, 1) * (hgt - 6);
     const p = vals.map((v, i) => v == null ? null : [sx(i), sy(v)]).filter(Boolean), d = 'M' + p.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L'), g = 'mn' + (grad++), last = p[p.length - 1];
+    // o.ref: a value for each point (the group's average that week), drawn as a dashed line.
+    const rp = (o.ref || []).map((v, i) => v == null ? null : [sx(i), sy(v)]).filter(Boolean);
+    const ref = rp.length > 1 ? `<path d="M${rp.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L')}" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="3 3" opacity=".75" vector-effect="non-scaling-stroke"/>` : '';
     const avg = o.avg != null ? `<line x1="0" x2="${w}" y1="${sy(o.avg)}" y2="${sy(o.avg)}" stroke="var(--muted)" stroke-dasharray="3 3" opacity=".6"/>` : '';
-    return `<svg class="mini" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".3"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${avg}<path d="${d}L${last[0]} ${hgt}L${p[0][0]} ${hgt}Z" fill="url(#${g})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+    return `<svg class="mini" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".3"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${avg}${ref}<path d="${d}L${last[0]} ${hgt}L${p[0][0]} ${hgt}Z" fill="url(#${g})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
 
   // Lines with a shaded band behind them, from each week's lowest to its highest (the group's range).

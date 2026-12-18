@@ -390,10 +390,22 @@
     const beat = mineX ? gws.filter((g, k) => ptsAt(mineX, g) != null && gAvg[k] != null && ptsAt(mineX, g) > gAvg[k]).length : 0;
     const groupTile = `<div class="tile"><div class="ct">Group average<span>${mineX ? `you beat it ${beat} of ${gws.length}` : ''}</span></div>${Charts.banded(series, { lo, hi, color: 'var(--m1)' }, { top: st * 4, bot: 0, ticks: [0, st, st * 2, st * 3, st * 4], labels: gws, h: 170, gut: 66 })}</div>`;
 
-    // Form: each one's last eight weeks as a small line, with their average for the season.
-    const recent = hs.map(x => { const v = gws.slice(-8).map(g => ptsAt(x, g)), all = gws.map(g => ptsAt(x, g)).filter(q => q != null); return { x, v, avg: all.reduce((a, b) => a + b, 0) / Math.max(all.length, 1), last: v.filter(q => q != null).slice(-3) }; }).sort((a, b) => b.avg - a.avg);
-    const lowAll = Math.min(...recent.flatMap(r => r.v).filter(v => v != null)), highAll = Math.max(...recent.flatMap(r => r.v).filter(v => v != null));
-    const form = `<div class="tile"><div class="ct">Form<span>last 8 gameweeks</span></div><div class="fsm">${recent.map(r => { const l3 = r.last.length ? r.last.reduce((a, b) => a + b, 0) / r.last.length : 0, hot = l3 - r.avg; return `<a href="#/manager/${r.x.id}" class="${r.x.id === S.entry ? 'me' : ''}"><div class="smh"><b style="--c:${colour(r.x.id)}">${h(who(r.x.id))}</b><em class="${hot >= 3 ? 'gn' : hot <= -3 ? 'rd' : ''}">${hot >= 3 ? 'hot' : hot <= -3 ? 'cold' : ''}</em></div>${Charts.mini(r.v, colour(r.x.id) === 'var(--faint)' ? 'var(--m1)' : colour(r.x.id), { avg: r.avg, lo: lowAll, hi: highAll })}<small>${Math.round(r.avg)} a week</small></a>`; }).join('')}</div></div>`;
+    // Form: each one's last five weeks against the group's average in those same weeks, so a
+    // week that was low for everyone doesn't count against anyone. Hot: above the group in four
+    // or five of them; cold: in one or none. The line is the last eight weeks, the dashes the group.
+    const last5 = gws.slice(-5), last8 = gws.slice(-8), gAt = g => gAvg[gws.indexOf(g)];
+    const recent = hs.map(x => {
+      const wk = last5.map(g => { const v = ptsAt(x, g), a = gAt(g); return v == null || a == null ? null : v - a; });
+      const ok = wk.filter(d => d != null);
+      return { x, wk, by: ok.reduce((t, d) => t + d, 0), above: ok.filter(d => d > 0).length, n: ok.length, v: last8.map(g => ptsAt(x, g)) };
+    }).filter(r => r.n).sort((a, b) => b.by - a.by);
+    const lowAll = Math.min(...recent.flatMap(r => r.v).filter(v => v != null), ...last8.map(gAt).filter(v => v != null));
+    const highAll = Math.max(...recent.flatMap(r => r.v).filter(v => v != null), ...last8.map(gAt).filter(v => v != null));
+    const form = recent.length ? `<div class="tile"><div class="ct">Form<span>last 5 gameweeks</span></div><div class="fsm">${recent.map(r => {
+      const tag = r.n >= 4 && r.above >= r.n - 1 ? ['gn', 'Hot'] : r.n >= 4 && r.above <= 1 ? ['rd', 'Cold'] : null, by = Math.round(r.by);
+      const boxes = r.wk.map(d => `<i class="${d == null ? '' : d > 0 ? 'w' : d < 0 ? 'l' : 'd'}"></i>`).join('');
+      return `<a href="#/manager/${r.x.id}" class="${r.x.id === S.entry ? 'me' : ''}"><div class="smh"><b style="--c:${colour(r.x.id)}">${h(who(r.x.id))}</b>${tag ? `<em class="${tag[0]}">${tag[1]}</em>` : ''}</div>${Charts.mini(r.v, colour(r.x.id) === 'var(--faint)' ? 'var(--m1)' : colour(r.x.id), { ref: last8.map(gAt), lo: lowAll, hi: highAll })}<div class="fbx"><span>${boxes}</span><strong class="${by > 0 ? 'gn' : by < 0 ? 'rd' : ''}">${by > 0 ? '+' : by < 0 ? '−' : ''}${Math.abs(by)}</strong></div></a>`;
+    }).join('')}</div></div>` : '';
 
     // Points left on the bench, as stems; hits as cards, only for those who took any.
     const benched = hs.map(x => ({ ...named(x), value: sum(x, 'points_on_bench') })).filter(r => r.value > 0).sort((a, b) => b.value - a.value);

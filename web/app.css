@@ -1150,3 +1150,11 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 .chm .n small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .chm .v { font-weight: 750; font-variant-numeric: tabular-nums; }
 .sb strong em { font-style: normal; margin: 0 .16em; color: var(--faint); font-weight: 700; }
+/* League > Season > Form: five squares (above or below the group each week) and the sum. */
+.fbx { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fbx span { display: flex; gap: 3px; }
+.fbx i { width: 11px; height: 11px; border-radius: 3px; background: var(--line); }
+.fbx i.w { background: var(--accent); } .fbx i.l { background: var(--down); } .fbx i.d { background: var(--faint); }
+.fbx strong { font-size: 14px; font-weight: 780; font-variant-numeric: tabular-nums; }
+.fbx strong.gn { color: var(--accent); } .fbx strong.rd { color: var(--down); }
+#view.enter .fbx i { animation: pop .3s cubic-bezier(.3, 1.6, .5, 1) both; }
