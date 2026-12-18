@@ -183,6 +183,16 @@ test('an invite link can carry the house rules, and they read back the same', ()
   const hits = FPL.inviteFrom(FPL.inviteLink(314, [11, 22], { show: 'official', ledger: [], hitsWeek: true }));
   assert.deepStrictEqual([hits.rules.hitsWeek, hits.rules.ledger.length], [true, 0], 'hits off the week travel on their own');
 });
+test('every-gameweek house rules: top score gains, lowest loses, ties share, only weeks all played', () => {
+  const wk = (event, points, cost = 0) => ({ event, points, event_transfers_cost: cost });
+  const hs = { 1: [wk(1, 60), wk(2, 50, 8), wk(3, 40), wk(4, 70)], 2: [wk(1, 55), wk(2, 46), wk(3, 40), wk(4, 30)], 3: [wk(1, 55), wk(2, 30), wk(3, 40)] };
+  assert.deepStrictEqual(FPL.weekly(hs, { win: 3, low: 2 }), { 1: 6, 2: -2, 3: -4 }, 'week 3 all level counts for nobody, week 4 not all played');
+  assert.deepStrictEqual(FPL.weekly(hs, { win: 3, low: 2, hitsWeek: true }), { 1: 3, 2: 1, 3: -4 }, 'a hit can cost the week');
+  assert.deepStrictEqual(FPL.weekly(hs, { win: 3 }, 2, 2), { 1: 3 });
+  assert.deepStrictEqual(FPL.weekly(hs, {}), {});
+  const back = FPL.inviteFrom(FPL.inviteLink(314, [11, 22], { show: 'adjusted', ledger: [], win: 3, low: 25 }));
+  assert.deepStrictEqual([back.rules.win, back.rules.low, back.rules.show], [3, undefined, 'adjusted'], 'more than 20 is not read');
+});
 test('a league link, and what counts as a link to start from', () => {
   assert.equal(FPL.leagueId('https://fantasy.premierleague.com/leagues/41522/standings/c'), 41522);
   assert.equal(FPL.leagueId('https://fantasy.premierleague.com/entry/123456/event/15'), null);

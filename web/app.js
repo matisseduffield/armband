@@ -186,15 +186,20 @@
         const [e, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`).catch(() => null)]);
         const weeks = (hist && hist.current) || [], had = carried(weeks, from);
         const now = weeks.find(w => w.event === e.current_event) || {};
-        return { id, team: e.name, gw: e.summary_event_points == null ? null : wk(e.summary_event_points, now.event_transfers_cost), total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
+        return { id, weeks, team: e.name, gw: e.summary_event_points == null ? null : wk(e.summary_event_points, now.event_transfers_cost), total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
       } catch (e) { return { id, lost: e.code || 'unavailable' }; }
     }));
-    // House rules: the group's own penalties and bonuses. They are added to the
-    // totals when the table is set to show adjusted totals, and carried beside
-    // them (plus) when it shows both. Last week's places count only what was
-    // entered before this gameweek's deadline.
-    const rules = S.rules || {}, plus = FPL.adjustments(rules.ledger), c = await core(), at = c.season.current ? Date.parse(c.season.current.deadline_time) : null;
-    const old = at ? FPL.adjustments(rules.ledger, at) : plus;
+    // House rules: the group's own penalties and bonuses, entered by hand or earned every
+    // finished gameweek. They are added to the totals when the table is set to show adjusted
+    // totals, and carried beside them (plus) when it shows both. Last week's places count only
+    // what was entered before this gameweek's deadline and the weeks before this one.
+    const rules = S.rules || {}, c = await core(), cur = c.season.current, at = cur ? Date.parse(cur.deadline_time) : null;
+    const hs = Object.fromEntries(rows.filter(r => !r.lost).map(r => [r.id, r.weeks])), done = Math.max(0, ...c.b.events.filter(e => e.finished).map(e => e.id));
+    auto = FPL.weekly(hs, rules, from, done);
+    const add = (x, y) => { const o = { ...x }; for (const k in y) o[k] = (o[k] || 0) + y[k]; return o; };
+    const plus = add(FPL.adjustments(rules.ledger), auto);
+    const old = at ? add(FPL.adjustments(rules.ledger, at), FPL.weekly(hs, rules, from, Math.min(done, cur.id - 1))) : plus;
+    for (const r of rows) delete r.weeks;
     for (const r of rows) if (!r.lost) {
       r.official = r.total; r.plus = plus[r.id] || 0;
       if (rules.show === 'adjusted') { r.total += r.plus; if (r.before != null) r.before += old[r.id] || 0; }
@@ -205,7 +210,10 @@
     return rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
   }
   // What house rules add to a season total wherever one is shown: nothing unless the table is set to adjusted totals.
-  const adj = id => S.rules && S.rules.show === 'adjusted' ? FPL.adjustments(S.rules.ledger)[id] || 0 : 0;
+  // auto: what the every-gameweek rules have earned each manager, as group() last worked it out.
+  let auto = {};
+  const adj = id => S.rules && S.rules.show === 'adjusted' ? (FPL.adjustments(S.rules.ledger)[id] || 0) + (auto[id] || 0) : 0;
+  const earned = () => auto;
   // A gameweek's score as FPL shows it: transfer hits come off the season total only, unless the
   // group's house rules take them off the week as well.
   const hitsWeek = () => !!(S.rules && S.rules.hitsWeek);
@@ -613,6 +621,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, earned, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();

@@ -333,7 +333,7 @@
     const tiles = [
       tile('#/setup/rivals', '', 'rivals', 'm2', 'Rivals', S.tracked.length ? `${S.tracked.length} tracked` : 'Add'),
       S.tracked.length ? tile('#/names', '', 'names', 'm5', 'Nicknames', named ? `${named} set` : 'None yet') : '',
-      S.tracked.length ? tile('#/rules', '', 'rules', 'm8', 'House rules', kept ? `${kept} kept` : R.hitsWeek ? 'Hits off the week' : 'None yet') : '',
+      S.tracked.length ? tile('#/rules', '', 'rules', 'm8', 'House rules', kept ? `${kept} kept` : R.win || R.low ? 'Every gameweek' : R.hitsWeek ? 'Hits off the week' : 'None yet') : '',
       S.league && S.tracked.length ? tile('', 'invite', 'invite', 'm3', 'Invite', ui.invited || 'Share a link') : '',
     ].filter(Boolean);
     const group = `<div class="sl">Group</div><div class="gts${tiles.length % 2 ? ' odd' : ''}">${tiles.join('')}</div>`;
@@ -367,12 +367,18 @@
   const today = () => { const p = {}; for (const x of new Intl.DateTimeFormat('en-CA', { timeZone: A.zone(), year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())) p[x.type] = x.value; return `${p.year}-${p.month}-${p.day}`; };
   const dated = on => { const d = new Date(on + 'T00:00:00Z'); return isNaN(d) ? '' : new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(d); };
   const signed = v => (v > 0 ? '+' : '−') + Math.abs(v);
+  // A number from Off to 20 with a minus and a plus: what the week's top or lowest score earns.
+  const step = (k, word, sign) => { const v = (S.rules && S.rules[k]) || 0;
+    return `<div class="lr tall">${word}<div class="nst"><button data-act="rule-step" data-k="${k}" data-d="-1" aria-label="Less"${v ? '' : ' disabled'}>−</button><b class="${v ? sign > 0 ? 'gn' : 'rd' : ''}">${v ? (sign > 0 ? '+' : '−') + v : 'Off'}</b><button data-act="rule-step" data-k="${k}" data-d="1" aria-label="More"${v >= 20 ? ' disabled' : ''}>+</button></div></div>`; };
   screens.rules = async () => {
     const R = S.rules ||= { show: 'official', ledger: [] }, ids = A.everyone();
     const f = ui.rule ||= { who: ids[0], sign: -1, points: '', why: '', on: today() };
     if (!ids.includes(f.who)) f.who = ids[0];
-    const sums = FPL.adjustments(R.ledger), moved = ids.filter(id => sums[id]);
-    const chart = moved.length ? `<div class="tile"><div class="ct">Added and taken off<span>${R.ledger.length === 1 ? 'one entry' : R.ledger.length + ' entries'}</span></div>${Charts.diverge(moved.sort((a, b) => sums[b] - sums[a]).map(id => ({ name: who(id), value: sums[id], color: A.colour(id), bold: id === S.entry })), { x0: 62, fmt: signed })}</div>` : '';
+    if (R.win || R.low) await A.group().catch(() => null); // works out what the every-gameweek rules have earned
+    const sums = FPL.adjustments(R.ledger), got = R.win || R.low ? A.earned() : {};
+    for (const id in got) sums[id] = (sums[id] || 0) + got[id];
+    const moved = ids.filter(id => sums[id]);
+    const chart = moved.length ? `<div class="tile"><div class="ct">Added and taken off<span>${R.win || R.low || !R.ledger.length ? 'this season' : R.ledger.length === 1 ? 'one entry' : R.ledger.length + ' entries'}</span></div>${Charts.diverge(moved.sort((a, b) => sums[b] - sums[a]).map(id => ({ name: who(id), value: sums[id], color: A.colour(id), bold: id === S.entry })), { x0: 62, fmt: signed })}</div>` : '';
     const list = R.ledger.length ? `<div class="tile slim">${R.ledger.slice().sort((a, b) => b.on.localeCompare(a.on)).map(x =>
       `<button class="mv rule" data-act="rule-open" data-id="${h(x.id)}"><div><b>${h(who(x.who))}</b><small>${h([x.why, dated(x.on)].filter(Boolean).join(' · '))}</small></div>${ui.ruleOpen === x.id ? `<i data-act="rule-drop" data-id="${h(x.id)}">Remove</i>` : ''}<em>${signed(x.points)}</em></button>`).join('')}</div>` : '';
     const shows = `<div class="seg">${[['official', 'Official'], ['adjusted', 'Adjusted'], ['both', 'Both']].map(([v, word]) => `<button data-act="rule-show" data-v="${v}" class="${R.show === v ? 'on' : ''}">${word}</button>`).join('')}</div>`;
@@ -385,7 +391,9 @@
       + `<button class="btn" style="height:46px;margin:8px 0 6px" id="rule-add" data-act="rule-add"${Number(f.points) > 0 ? '' : ' disabled'}>Add</button></div>`;
     return head('House rules', { back: ['#/settings', 'Settings'] }) + `<div class="pad">${chart}`
       + `<div class="tile"><div class="ct">League table shows</div>${shows}${R.show === 'adjusted' ? '<p class="take">Totals and places count these.</p>' : R.show === 'both' ? '<p class="take">Adjusted totals shown under FPL’s.</p>' : ''}</div>`
-      + `<div class="tile slim lst"><button class="lr tall tg${R.hitsWeek ? ' on' : ''}" data-act="rule-hits">Take hits off the week score<i class="tog"></i></button></div>`
+      + `<div class="tile slim lst"><div class="ct" style="margin:8px 0 2px">Every gameweek</div>`
+      + `<button class="lr tall tg${R.hitsWeek ? ' on' : ''}" data-act="rule-hits">Hits off the week score<i class="tog"></i></button>`
+      + step('win', 'Top score', 1) + step('low', 'Lowest score', -1) + `</div>`
       + list + form + `</div>`;
   };
   typed['rule-who!'] = el => { ui.rule.who = Number(el.value); };
@@ -395,6 +403,13 @@
   acts['rule-sign'] = el => { ui.rule.sign = Number(el.dataset.v); A.draw(); };
   acts['rule-show'] = el => { S.rules.show = el.dataset.v; A.save(); A.draw(); };
   acts['rule-hits'] = () => { S.rules.hitsWeek = !S.rules.hitsWeek; A.save(); A.draw(); };
+  acts['rule-step'] = el => {
+    const k = el.dataset.k, was = S.rules[k] || 0, v = Math.max(0, Math.min(20, was + Number(el.dataset.d)));
+    if (v) S.rules[k] = v; else delete S.rules[k];
+    // Turning one on switches the table to adjusted totals: that is why it was set.
+    if (!was && v && S.rules.show === 'official') S.rules.show = 'adjusted';
+    A.save(); A.draw();
+  };
   acts['rule-add'] = () => {
     const f = ui.rule, n = Number(f.points);
     if (!(n > 0) || !/^\d{4}-\d\d-\d\d$/.test(f.on)) return;

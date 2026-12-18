@@ -357,6 +357,28 @@
     return out;
   }
 
+  // Every-gameweek house rules: the week's top score gets rules.win, the lowest loses rules.low
+  // (a tie gives it to each of them). Weeks count from `from` to `upTo`, and only those all of
+  // them played. Week scores are FPL's, less hits when the group takes them off the week.
+  // histories: { manager id: weeks }. Answers { manager id: points }.
+  function weekly(histories, rules, from = 1, upTo = 99) {
+    const out = {}, win = (rules && rules.win) || 0, low = (rules && rules.low) || 0, ids = Object.keys(histories).map(Number);
+    if ((!win && !low) || ids.length < 2) return out;
+    const score = w => w.points - (rules.hitsWeek ? w.event_transfers_cost || 0 : 0);
+    const by = ids.map(id => Object.fromEntries((histories[id] || []).map(w => [w.event, score(w)])));
+    for (let g = from; g <= Math.min(upTo, 38); g++) {
+      const s = by.map(m => m[g]);
+      if (s.some(v => v == null)) continue;
+      const hi = Math.max(...s), lo = Math.min(...s);
+      if (hi === lo) continue;
+      ids.forEach((id, i) => {
+        if (win && s[i] === hi) out[id] = (out[id] || 0) + win;
+        if (low && s[i] === lo) out[id] = (out[id] || 0) - low;
+      });
+    }
+    return out;
+  }
+
   // ---- Small helpers the page shares ---------------------------------------
 
   // 412345 -> "412k", 1234567 -> "1.2m", 987 -> "987".
@@ -479,21 +501,22 @@
   // the first. Either is read back from wherever it was pasted. At most eight
   // teams: a group is one manager and up to seven rivals.
   // An invite can also carry the group's house rules, as a third part: which
-  // totals the table shows, the ledger and whether hits come off the week score,
-  // packed as letters and digits.
+  // totals the table shows, the ledger, whether hits come off the week score and
+  // the every-gameweek bonus and penalty, packed as letters and digits.
   const b64 = { to: t => btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), from: t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))) };
   const SHOWS = ['official', 'adjusted', 'both'];
   function packRules(rules, ids) {
     const rows = ((rules && rules.ledger) || []).filter(x => ids.includes(x.who)).map(x => [ids.indexOf(x.who), x.points, x.on, x.why || '']);
-    const hits = rules && rules.hitsWeek ? 1 : 0;
-    return rows.length || hits ? '/' + b64.to(JSON.stringify([Math.max(0, SHOWS.indexOf(rules.show)), rows, hits])) : '';
+    const hits = rules && rules.hitsWeek ? 1 : 0, win = (rules && rules.win) || 0, low = (rules && rules.low) || 0;
+    return rows.length || hits || win || low ? '/' + b64.to(JSON.stringify([Math.max(0, SHOWS.indexOf(rules.show)), rows, hits, win, low])) : '';
   }
   function unpackRules(text, ids) {
     try {
-      const [show, rows, hits] = JSON.parse(b64.from(text));
+      const [show, rows, hits, win, low] = JSON.parse(b64.from(text)), each = v => Number.isInteger(v) && v > 0 && v <= 20 ? v : 0;
       const ledger = rows.filter(r => Number.isInteger(r[0]) && ids[r[0]] && Number.isInteger(r[1]) && r[1] && Math.abs(r[1]) <= 999 && /^\d{4}-\d\d-\d\d$/.test(r[2]))
         .map((r, i) => ({ id: 'L' + i, who: ids[r[0]], points: r[1], on: r[2], why: String(r[3] || '').slice(0, 60) }));
-      return ledger.length || hits === 1 ? { show: SHOWS[show] || 'official', ledger, ...(hits === 1 ? { hitsWeek: true } : {}) } : null;
+      const more = { ...(hits === 1 ? { hitsWeek: true } : {}), ...(each(win) ? { win: each(win) } : {}), ...(each(low) ? { low: each(low) } : {}) };
+      return ledger.length || Object.keys(more).length ? { show: SHOWS[show] || 'official', ledger, ...more } : null;
     } catch { return null; }
   }
   const tail = (league, ids, rules) => `${league}/${ids.join('.')}${packRules(rules, ids)}`;
@@ -570,5 +593,5 @@
     return { seasons, table, most, top };
   }
 
-  return { table, invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments, allTime };
+  return { table, invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments, weekly, allTime };
 });
