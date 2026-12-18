@@ -282,7 +282,7 @@
     const goal = (v, me) => `<i class="${way === 0 ? '' : way === me ? 'w' : 'l'}">${v}</i>`;
     const mid = f.started ? `<b class="sc${over ? '' : ' on'}">${goal(hs, 1)}<em>–</em>${goal(as, -1)}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : 'TBC'}</b>`;
     const side = me => way === 0 ? '' : way === me ? ' class="w"' : ' class="l"';
-    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i data-min=".66">${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i data-min=".66">${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}${o.odds ? odds(th, ta, o.odds) : ''}</a>`;
+    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i data-min=".66" data-short="${h(th.short_name || '')}">${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i data-min=".66" data-short="${h(ta.short_name || '')}">${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}${o.odds ? odds(th, ta, o.odds) : ''}</a>`;
   }
   // Win chance in a thin bar under a fixture: home, draw, away, each in its share.
   function odds(th, ta, o) {
@@ -387,12 +387,13 @@
     // pixel too wide still ends in "…".
     const over = (el, cs) => {
       const r = document.createRange(); r.selectNodeContents(el);
-      return r.getBoundingClientRect().width > el.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + .1;
+      return r.getBoundingClientRect().width > el.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + .01;
     };
     const shrunk = new Set(); // a name inside one already made smaller is not made smaller again
     for (const el of root.querySelectorAll('*')) {
-      if (el.scrollWidth < el.clientWidth || !el.clientWidth || shrunk.has(el.parentElement)) continue;
+      if (el.scrollWidth < el.clientWidth || !el.clientWidth) continue;
       const cs = getComputedStyle(el);
+      if (shrunk.has(el.parentElement)) { if (el.dataset.short && cs.textOverflow === 'ellipsis' && over(el, cs)) el.textContent = el.dataset.short; continue; }
       if (cs.textOverflow !== 'ellipsis' || !over(el, cs)) continue;
       // The phone's larger text (iPhone Text Size, Android font size) scales a size set
       // here once more, so learn that factor first: else a long name grows instead.
@@ -401,6 +402,8 @@
       const k = parseFloat(getComputedStyle(el).fontSize) / size || 1;
       if (words >= 4 && size / k <= 13.5) { el.style.fontSize = ''; el.style.whiteSpace = 'normal'; continue; }
       for (let f = size - .5; f >= size * (+el.dataset.min || .8) && over(el, cs); f -= .5) el.style.fontSize = f / k + 'px';
+      // Still too long at the smallest size: a short name, where there is one (BOU for Bournemouth).
+      if (el.dataset.short && over(el, cs)) { el.style.fontSize = ''; el.textContent = el.dataset.short; }
       shrunk.add(el);
     }
   }
@@ -493,6 +496,7 @@
         place(was.x, was.w); void p.offsetWidth; p.classList.add('go'); slid = slid || i === 0;
       }
       place(on.offsetLeft, on.offsetWidth);
+      if (s.scrollWidth > s.clientWidth + 1) s.scrollLeft = on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2; // keep the chosen one in sight
     });
     return slid;
   }

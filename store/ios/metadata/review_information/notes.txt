@@ -11,3 +11,5 @@ Third-party material: only public game data that FPL publishes to all players (p
 In-App Purchase: none. The app is free with no ads.
 
 Widgets: add the Sidekick widgets from the Home Screen or Lock Screen widget gallery.
+
+Advertising: none. The app shows no ads of any kind.

@@ -126,8 +126,12 @@ a.m { text-decoration: none; color: inherit; }
 .ev span { flex: 1; text-align: right; color: var(--muted); font-weight: 600; line-height: 1.35; }
 a.mv { text-decoration: none; color: inherit; }
 .seg.five a { padding: 6px 2px; font-size: 13px; }
-.ts-big .seg.five { flex-wrap: wrap; }
-.ts-big .seg.five a { flex: 1 0 auto; padding: 6px 8px; }
+/* Much larger text: the five League switches stay on one row and scroll sideways. */
+.ts-big .seg.five { overflow-x: auto; scrollbar-width: none; }
+.ts-big .seg.five::-webkit-scrollbar { display: none; }
+.ts-big .seg.five a { flex: 1 0 auto; padding: 6px 12px; white-space: nowrap; }
+/* A tile's side note goes under its title when both don't fit on one line. */
+.ts-big .ct { flex-wrap: wrap; column-gap: 10px; row-gap: 2px; }
 /* The reveal: a manager, what they did, and who has the armband. */
 .rv { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; min-height: 50px; padding: 5px 0; text-decoration: none; color: inherit; }
 .rv > div { min-width: 0; }
@@ -608,6 +612,8 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .oc i.bn:before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
 .oc i u { text-decoration: none; order: 2; margin-left: -1px; display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--ink); color: var(--card); font-size: 9.5px; font-weight: 850; }
 .sb .tp { font-size: 11.5px; font-weight: 650; color: var(--muted); margin-top: -3px; }
+.sb .tp em { font-style: normal; } .ts-big .sb .tp span { display: none; } .ts-big .sb .tp em { display: block; }
+.ctw .nw { white-space: nowrap; font-style: normal; } .ctw .gdot { font-style: normal; } .ts-big .ctw .gdot { display: none; } .ts-big .ctw .nw { display: block; }
 .sb .cdm { display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 99px; background: var(--raised); font-style: normal; font-size: 13px; font-weight: 750; letter-spacing: 0; color: var(--ink); }
 .sb .cdm s { text-decoration: none; font-size: 11px; font-weight: 650; color: var(--muted); margin: 0 4px 0 1px; }
 .sb .cdm s:last-child { margin-right: 0; }

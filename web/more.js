@@ -152,7 +152,7 @@
     return head('', { back: ['#/fixtures/table', 'Table'] }) + `<div class="pad">${hero}`
       + (last ? `<div class="tile"><div class="ct">Last five</div>${last}</div>` : '')
       + (next ? `<div class="tile"><div class="ct">Next five</div><div class="cnx">${next}</div></div>` : '')
-      + (r.p ? `<div class="tile"><div class="ctw"><div><span>Home</span><b>${rec(r.home)}</b></div><div><span>Away</span><b>${rec(r.away)}</b></div><div><span>Goals a game</span><b>${per(r.gf)} <small>for</small> · ${per(r.ga)} <small>against</small></b></div><div><span>Clean sheets</span><b>${r.cs}</b></div></div></div>` : '')
+      + (r.p ? `<div class="tile"><div class="ctw"><div><span>Home</span><b>${rec(r.home)}</b></div><div><span>Away</span><b>${rec(r.away)}</b></div><div><span>Goals a game</span><b><i class="nw">${per(r.gf)} <small>for</small></i><em class="gdot"> · </em><i class="nw">${per(r.ga)} <small>against</small></i></b></div><div><span>Clean sheets</span><b>${r.cs}</b></div></div></div>` : '')
       + (best.length ? `<div class="tile"><div class="ct">Top FPL scorers</div>${best.map(e => `<a class="cbp" href="#/player/${e.id}">${Kits.shirt(t.short_name, e.element_type === 1)}<div><b>${h(e.web_name)}${squad.includes(e.id) ? '<i>Yours</i>' : ''}</b><small>${FPL.money(e.now_cost)} · ${e.selected_by_percent}%</small></div><em>${e.total_points}</em></a>`).join('')}</div>` : '')
       + '</div>';
   };
@@ -207,7 +207,8 @@
       cost.push(played.length ? played[played.length - 1].value : (cost.length ? cost[cost.length - 1] : null));
     }
     const labels = weeks.map((_, i) => i + 1);
-    const points = weeks.length ? `<div class="tile"><div class="ct">Points<span>${one(e.total_points / Math.max(1, sum.history.filter(x => x.minutes > 0).length))} a match</span></div>${Charts.columns(weeks, { labels, hi: weeks.length - 1, label: true })}</div>` : '';
+    const games = sum.history.filter(x => x.minutes > 0).length;
+    const points = games ? `<div class="tile"><div class="ct">Points<span>${one(e.total_points / games)} a match</span></div>${Charts.columns(weeks, { labels, hi: weeks.length - 1, label: true })}</div>` : '';
 
     // The next matches, each a small card: the other side's shirt, where, when, and how hard.
     const coming = sum.fixtures.filter(f => f.event).slice(0, 5), ep = s.next && Number(e.ep_next);
