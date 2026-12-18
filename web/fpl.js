@@ -537,5 +537,36 @@
     return Object.values(rows).sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.name.localeCompare(y.name));
   }
 
-  return { table, invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments };
+  // The group's past seasons (each history's `past`), counted only where two or more of you
+  // played. pasts: { id: [{ season_name, total_points, rank }] }. Answers
+  // { seasons: [{ season, rows: [{ id, points, rank, place }] }] newest first,
+  //   table: [{ id, titles, seasons, avg, best, bestRank }] (titles, then average place),
+  //   most: { id, season, points }, top: { id, season, rank } } or null when nothing to compare.
+  function allTime(pasts) {
+    const by = {};
+    for (const [id, past] of Object.entries(pasts)) for (const p of past || []) {
+      if (!p || !p.season_name || p.total_points == null) continue;
+      (by[p.season_name] = by[p.season_name] || []).push({ id: +id, points: p.total_points, rank: p.rank || null });
+    }
+    const seasons = Object.keys(by).filter(k => by[k].length > 1).sort().reverse().map(season => {
+      const rows = by[season].sort((a, b) => b.points - a.points);
+      for (const r of rows) r.place = 1 + rows.filter(o => o.points > r.points).length;
+      return { season, rows };
+    });
+    if (!seasons.length) return null;
+    const me = {};
+    for (const s of seasons) for (const r of s.rows) {
+      const m = me[r.id] = me[r.id] || { id: r.id, titles: 0, seasons: 0, places: 0, best: null, bestRank: null };
+      m.seasons++; m.places += r.place; if (r.place === 1) m.titles++;
+      if (!m.best || r.points > m.best.points) m.best = { season: s.season, points: r.points };
+      if (r.rank && (!m.bestRank || r.rank < m.bestRank.rank)) m.bestRank = { season: s.season, rank: r.rank };
+    }
+    const table = Object.values(me).map(m => ({ id: m.id, titles: m.titles, seasons: m.seasons, avg: m.places / m.seasons, best: m.best, bestRank: m.bestRank }))
+      .sort((a, b) => b.titles - a.titles || a.avg - b.avg || b.seasons - a.seasons);
+    const most = table.reduce((x, m) => !x || m.best.points > x.points ? { id: m.id, ...m.best } : x, null);
+    const top = table.filter(m => m.bestRank).reduce((x, m) => !x || m.bestRank.rank < x.rank ? { id: m.id, ...m.bestRank } : x, null);
+    return { seasons, table, most, top };
+  }
+
+  return { table, invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments, allTime };
 });

@@ -1135,3 +1135,15 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 .tn .tr + .tr { border-top: 1px solid var(--line); }
 .tn .tr.dim .pid { opacity: .6; }
 .tn .tr .pill { min-width: 46px; text-align: center; }
+/* League > Season: all-time records, table of titles and each season's champion. */
+.atr small.rby { display: block; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atr b { font-size: 22px; }
+.att .ttl { display: flex; align-items: center; justify-content: flex-end; gap: 3px; color: var(--faint); }
+.att .ttl.won { color: var(--m4); font-weight: 800; }
+.att .ttl .cup, .chm .cup { width: 15px; height: 15px; }
+.chm { min-height: 40px; gap: 10px; }
+.chm + .chm { border-top: 1px solid var(--line); }
+.chm .yr { font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chm .n { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chm .n small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.chm .v { font-weight: 750; font-variant-numeric: tabular-nums; }

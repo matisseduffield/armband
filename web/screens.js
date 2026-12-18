@@ -358,9 +358,11 @@
 
   // The season so far for the managers you track, as four charts.
   async function seasonCharts(ids) {
-    const hs = (await Promise.all(ids.map(id => get(`entry/${id}/history/`).then(x => ({ id, weeks: x.current || [] }), () => ({ id, weeks: [] }))))).filter(x => x.weeks.length);
+    const got = await Promise.all(ids.map(id => get(`entry/${id}/history/`).then(x => ({ id, weeks: x.current || [], past: x.past || [] }), () => ({ id, weeks: [], past: [] }))));
+    const hs = got.filter(x => x.weeks.length);
     if (ids.length < 2) return A.noRivals();
-    if (hs.length < 2) return `<div class="tile"><p class="lead" style="padding:0">Fills in after the first gameweek.</p></div>`;
+    const ever = allTime(got);
+    if (hs.length < 2) return `<div class="tile"><p class="lead" style="padding:0">Fills in after the first gameweek.</p></div>` + ever;
     // Counted as FPL's league table counts: from the gameweek the league started.
     const from = await A.start(), gws = [...new Set(hs.flatMap(x => x.weeks.map(w => w.event)))].filter(g => g >= from).sort((a, b) => a - b);
     const totals = hs.map(x => { const m = {}, had = A.carried(x.weeks, from); for (const w of x.weeks) if (w.event >= from) m[w.event] = w.total_points - had; return m; });
@@ -400,7 +402,25 @@
       + groupTile
       + `<div class="tile"><div class="ct">Place among you<span>by gameweek</span></div>${bump}</div>` + form + h2h
       + (benched.length ? `<div class="tile"><div class="ct">Left on the bench</div>${Charts.lolly(benched, { room: 34 })}</div>` : '')
-      + (hitters.length ? `<div class="tile"><div class="ct">Spent on hits<span>${hs.length - hitters.length ? `${hs.length - hitters.length} took none` : ''}</span></div><div class="hcards">${hitters.map(r => `<div style="--c:${colour(r.x.id)}"><b>−${r.v}</b><span>${h(who(r.x.id))}</span><small>${r.n} ${r.n === 1 ? 'week' : 'weeks'}</small></div>`).join('')}</div></div>` : '');
+      + (hitters.length ? `<div class="tile"><div class="ct">Spent on hits<span>${hs.length - hitters.length ? `${hs.length - hitters.length} took none` : ''}</span></div><div class="hcards">${hitters.map(r => `<div style="--c:${colour(r.x.id)}"><b>−${r.v}</b><span>${h(who(r.x.id))}</span><small>${r.n} ${r.n === 1 ? 'week' : 'weeks'}</small></div>`).join('')}</div></div>` : '') + ever;
+  }
+
+  // All-time: your group's past FPL seasons. The records, a table of titles (finishing top of
+  // the group in a season), average place and best overall rank, and each season's winner.
+  const CUP = '<svg class="cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M10 16.5h4"/></svg>';
+  function allTime(got) {
+    const a = FPL.allTime(Object.fromEntries(got.map(x => [x.id, x.past])));
+    if (!a) return '';
+    const name = id => `<i class="mdot" style="background:${colour(id)}"></i>${id === S.entry ? 'You' : h(who(id))}`;
+    const yr = sn => h(String(sn).replace(/^20(\d\d)\/(\d\d)$/, '$1/$2'));
+    const rec = (word, big, m) => `<div><span>${word}</span><b>${big}</b><small class="rby">${name(m.id)} · ${yr(m.season)}</small></div>`;
+    const records = `<div class="tile glow" style="--t:var(--m4)"><div class="ct">All-time<span>${a.seasons.length === 1 ? '1 season' : a.seasons.length + ' seasons'}</span></div><div class="ctw atr">${rec('Most points', num(a.most.points), a.most)}${a.top ? rec('Best rank', FPL.short(a.top.rank), a.top) : ''}</div></div>`;
+    const cols = 'grid-template-columns:24px minmax(0,1fr) calc(48px * var(--ts, 1)) calc(40px * var(--ts, 1)) calc(52px * var(--ts, 1))';
+    const table = `<div class="tile slim att"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>Titles</span><span>Avg</span><span>Best</span></div>${a.table.map((m, i) =>
+      `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}" style="${cols}"><div class="rk">${i + 1}</div><div style="min-width:0"><div class="n">${name(m.id)}</div><div class="s">${m.seasons === 1 ? '1 season' : m.seasons + ' seasons'}</div></div><div class="v ttl${m.titles ? ' won' : ''}">${m.titles ? CUP + m.titles : '–'}</div><div class="v">${m.avg.toFixed(1)}</div><div class="v">${m.bestRank ? FPL.short(m.bestRank.rank) : '–'}</div></a>`).join('')}</div>`;
+    const champs = `<div class="tile"><div class="ct">Champions</div>${a.seasons.map(se => { const won = se.rows.filter(r => r.place === 1);
+      return `<div class="tr chm" style="grid-template-columns:52px minmax(0,1fr) auto"><div class="yr">${yr(se.season)}</div><div class="n">${won.map(r => name(r.id)).join(' <small>and</small> ')}</div><div class="v">${num(won[0].points)}</div></div>`; }).join('')}</div>`;
+    return records + table + champs;
   }
 
   // ---- One manager -----------------------------------------------------------

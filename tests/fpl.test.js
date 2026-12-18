@@ -251,3 +251,18 @@ test('fpl: the league table, finished matches and those under way', () => {
   assert.deepStrictEqual(before.map(r => r.id), [1, 3, 2]);
   assert.strictEqual(before.find(r => r.id === 2).live, false);
 });
+
+test('allTime: titles, places, ties, seasons with one player left out', () => {
+  const s = n => ({ season_name: n[0], total_points: n[1], rank: n[2] });
+  const a = FPL.allTime({
+    1: [s(['2023/24', 2400, 50000]), s(['2024/25', 2300, 90000]), s(['2022/23', 2100, 300000])],
+    2: [s(['2023/24', 2350, 70000]), s(['2024/25', 2300, 95000])],
+    3: [s(['2024/25', 2200, 200000])],
+  });
+  assert.deepStrictEqual(a.seasons.map(x => x.season), ['2024/25', '2023/24']); // 2022/23 had one of you
+  assert.deepStrictEqual(a.seasons[0].rows.map(r => r.place), [1, 1, 3]); // tied on 2300
+  assert.deepStrictEqual(a.table.map(m => [m.id, m.titles, m.seasons]), [[1, 2, 2], [2, 1, 2], [3, 0, 1]]);
+  assert.deepStrictEqual(a.most, { id: 1, season: '2023/24', points: 2400 });
+  assert.deepStrictEqual(a.top, { id: 1, season: '2023/24', rank: 50000 });
+  assert.strictEqual(FPL.allTime({ 1: [s(['2024/25', 1, 1])], 2: [] }), null);
+});
