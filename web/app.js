@@ -366,6 +366,7 @@
     clearTimeout(slow);
     if (my !== turn) return;
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
+    if (!fresh && view.classList.contains('enter')) { view.classList.remove('enter', 'soft'); clearTimeout(entered); } // a redraw never replays the opening
     const was = fresh ? null : numbers(), segsWere = segs();
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     const segMove = pills(segsWere);
@@ -567,7 +568,9 @@
 
   // A fresh copy landed behind the screen: draw once more, however many landed together.
   let pending = 0;
-  function again() { clearTimeout(pending); pending = setTimeout(draw, 150); }
+  // Fresher data redraws the screen, but not while it is still coming in: new cards would
+  // rise in a second time. It waits until the opening has finished.
+  function again() { clearTimeout(pending); pending = setTimeout(draw, view.classList.contains('enter') ? 1250 : 150); }
 
   // Countdowns count down every second; anything marked data-until holds the time it ends.
   function tick() {
