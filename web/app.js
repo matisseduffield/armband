@@ -110,13 +110,18 @@
   let C = null;
   async function core() {
     const quick = C && C.playing ? 60 : 300;
-    const [b, f] = await Promise.all([get('bootstrap-static/', quick), get('fixtures/', quick)]);
-    if (!C || C.b !== b || C.f !== f) {
-      const typeOf = {};
+    const [b, all] = await Promise.all([get('bootstrap-static/', quick), get('fixtures/', quick)]);
+    // While a gameweek is played its own matches (scores, minutes) come from that week's list,
+    // which the server keeps for a minute only; the season's list can be a few minutes behind.
+    let wk = null;
+    const was = C && C.all === all && C.b === b ? C.season : FPL.season(b, all, Date.now());
+    if (was.current && ['locked', 'live', 'provisional'].includes(was.status)) try { wk = await get(`fixtures/?event=${was.current.id}`, 45); } catch { wk = null; }
+    if (!C || C.b !== b || C.all !== all || C.wk !== wk) {
+      const typeOf = {}, by = wk && wk.length ? FPL.byId(wk) : null, f = by ? all.map(x => by[x.id] || x) : all;
       for (const e of b.elements) typeOf[e.id] = e.element_type;
-      C = { b, f, el: FPL.byId(b.elements), teams: FPL.byId(b.teams), types: FPL.byId(b.element_types), typeOf, grid: FPL.fixtureGrid(f), rated: null };
+      C = { b, f, all, wk, el: FPL.byId(b.elements), teams: FPL.byId(b.teams), types: FPL.byId(b.element_types), typeOf, grid: FPL.fixtureGrid(f), rated: null };
     }
-    C.season = FPL.season(b, f, Date.now());
+    C.season = FPL.season(b, C.f, Date.now());
     // A gameweek is being played: its deadline has passed and FPL has not yet made it final.
     C.playing = !!C.season.current && ['locked', 'live', 'provisional'].includes(C.season.status);
     return C;

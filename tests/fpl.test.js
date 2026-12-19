@@ -221,7 +221,15 @@ test('a match: points by player, bonus as it stands, and what happened', () => {
   const boot = { elements: [{ id: 1, team: 1 }, { id: 2, team: 1 }, { id: 3, team: 2 }, { id: 4, team: 3 }] };
   const live = { elements: [line(1, [['minutes', 2, 90], ['goals_scored', 8, 2]]), line(2, [['minutes', 1, 30]]), line(3, [['minutes', 2, 90], ['yellow_cards', -1, 1]]), line(4, [['minutes', 2, 90]])] };
   const stats = [{ identifier: 'goals_scored', h: [{ element: 1, value: 2 }], a: [] }, { identifier: 'yellow_cards', h: [], a: [{ element: 3, value: 1 }] }, { identifier: 'bps', h: [{ element: 1, value: 40 }, { element: 2, value: 5 }], a: [{ element: 3, value: 12 }] }];
-  const on = FPL.match(boot, { id: 9, team_h: 1, team_a: 2, started: true, finished: false, stats }, live);
+  // While the match is played, no bonus yet: the bonus points system moves too much.
+  const playing = FPL.match(boot, { id: 9, team_h: 1, team_a: 2, started: true, finished_provisional: false, finished: false, stats }, live);
+  assert.equal(playing.provisional, false);
+  assert.deepStrictEqual(playing.players.map(p => [p.id, p.points, p.bonus]), [[1, 10, 0], [3, 1, 0], [2, 1, 0]]);
+  const players = FPL.livePlayers({ elements: boot.elements }, [{ id: 9, event: 3, team_h: 1, team_a: 2, started: true, finished_provisional: false, finished: false, stats }], { elements: [{ id: 1, stats: { total_points: 10, minutes: 90, bonus: 0 }, explain: [] }] }, 3);
+  assert.equal(players[1].points, 10, 'no bonus during the match');
+  const over = FPL.livePlayers({ elements: boot.elements }, [{ id: 9, event: 3, team_h: 1, team_a: 2, started: true, finished_provisional: true, finished: false, stats }], { elements: [{ id: 1, stats: { total_points: 10, minutes: 90, bonus: 0 }, explain: [] }] }, 3);
+  assert.equal(over[1].points, 13, 'bonus as it stands once the match is over');
+  const on = FPL.match(boot, { id: 9, team_h: 1, team_a: 2, started: true, finished_provisional: true, finished: false, stats }, live);
   assert.equal(on.provisional, true);
   assert.deepStrictEqual(on.players.map(p => [p.id, p.points, p.bonus]), [[1, 13, 3], [3, 3, 2], [2, 2, 1]], 'only this match counts, and only its two teams');
   assert.deepStrictEqual(on.events.goals_scored, [{ id: 1, value: 2 }]);

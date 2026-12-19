@@ -114,10 +114,11 @@
     for (const f of games) for (const t of [f.team_h, f.team_a]) (teamGames[t] ||= []).push(f);
     const liveById = byId(live && live.elements);
 
-    // Matches under way or just over, where FPL has not handed out bonus yet.
+    // Matches over, where FPL has not handed out bonus yet. A match still being played gets
+    // none: the bonus points system moves too much until the final whistle.
     const provisional = {};
     for (const f of games) {
-      if (!f.started || f.finished) continue;
+      if (!f.finished_provisional || f.finished) continue;
       const bps = (f.stats || []).find(s => s.identifier === 'bps');
       if (!bps) continue;
       const rows = [...bps.a, ...bps.h].map(r => ({ element: r.element, bps: r.value }));
@@ -422,7 +423,7 @@
       players.push({ id: l.id, team: teamOf[l.id], points, minutes: parts.minutes ? parts.minutes.value : 0, bps: bps[l.id] || 0, bonus: parts.bonus ? parts.bonus.points : 0, parts });
     }
     let provisional = false;
-    if (f.started && !f.finished && !players.some(p => p.bonus) && stat('bps').length) {
+    if (f.finished_provisional && !f.finished && !players.some(p => p.bonus) && stat('bps').length) {
       const awarded = bonusFromBps(stat('bps').map(r => ({ element: r.element, bps: r.value })));
       for (const p of players) if (awarded[p.id]) { p.bonus = awarded[p.id]; p.points += awarded[p.id]; }
       provisional = true;

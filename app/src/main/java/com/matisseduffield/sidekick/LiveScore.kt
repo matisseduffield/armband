@@ -19,7 +19,7 @@ import java.net.URL
 
 /**
  * Your gameweek on the lock screen while matches are on, with the app closed: your points, your place in
- * the group and the nearest rival. On Android 16 and later it asks to be a Live Update.
+ * the group this week and the rival nearest you this week. On Android 16 and later it asks to be a Live Update.
  *
  * The page sends a kit when it is open (web/native.js live()): the group, each player's club, and when each
  * gameweek's matches run. From the first kick-off to two and a half hours after the last, an inexact alarm
@@ -31,7 +31,7 @@ object LiveScore {
     private const val KIT = "kit"
     private const val CHANNEL = "live"
     private const val ID = 2
-    private const val EVERY_MS = 5 * 60 * 1000L
+    private const val EVERY_MS = 2 * 60 * 1000L
     private const val API = "https://sidekick.teloone.au/api/fpl/"
     // Notification.EXTRA_REQUEST_PROMOTED_ONGOING, by its value.
     private const val PROMOTED = "android.requestPromotedOngoing"
@@ -76,7 +76,9 @@ object LiveScore {
                 else -> null
             }
         }.minOrNull() ?: return
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wake)
+        // Exact where the phone allows it (scores move by the minute); otherwise Android may push the wake back a few minutes.
+        if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wake)
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wake)
     }
 
     fun cancel(context: Context) {
@@ -116,15 +118,15 @@ object LiveScore {
         val players = players(fixtures, live, teams, gw)
 
         val people = kit.optJSONArray("people") ?: return
-        data class Row(val name: String, val me: Boolean, val gw: Int, val total: Int, val sum: Sum)
+        // The week's scores as the app's Race shows them: hits come off only under the group's house rule.
+        val hitsWeek = kit.optBoolean("hitsWeek")
+        data class Row(val name: String, val me: Boolean, val gw: Int, val sum: Sum)
         val rows = (0 until people.length()).mapNotNull { people.optJSONObject(it) }.mapNotNull { p ->
             val picks = fetch("entry/${p.optLong("id")}/event/$gw/picks/")?.let { JSONObject(it) } ?: return@mapNotNull null
             val m = sum(picks, players)
-            val h = picks.optJSONObject("entry_history") ?: JSONObject()
-            val hits = h.optInt("event_transfers_cost")
-            val before = h.optInt("total_points") - h.optInt("points") + hits
-            Row(p.optString("name"), p.optBoolean("me"), m.points - hits, before + m.points - hits + p.optInt("adj"), m)
-        }.sortedByDescending { it.total }
+            val hits = picks.optJSONObject("entry_history")?.optInt("event_transfers_cost") ?: 0
+            Row(p.optString("name"), p.optBoolean("me"), m.points - if (hitsWeek) hits else 0, m)
+        }.sortedByDescending { it.gw }
         val at = rows.indexOfFirst { it.me }
         if (at < 0) return
         val me = rows[at]
@@ -158,10 +160,10 @@ object LiveScore {
         val byId = HashMap<Int, JSONObject>()
         for (i in 0 until elements.length()) elements.optJSONObject(i)?.let { byId[it.optInt("id")] = it }
 
-        // Matches under way or just over, where FPL has not handed out bonus yet: bonus from the bonus points system.
+        // Matches over, where FPL has not handed out bonus yet: bonus from the bonus points system (none while a match is played).
         val provisional = HashMap<Int, Int>()
         for (f in games) {
-            if (!f.optBoolean("started") || f.optBoolean("finished")) continue
+            if (!f.optBoolean("finished_provisional") || f.optBoolean("finished")) continue
             val stats = f.optJSONArray("stats") ?: continue
             val bps = (0 until stats.length()).mapNotNull { stats.optJSONObject(it) }.firstOrNull { it.optString("identifier") == "bps" } ?: continue
             val list = mutableListOf<Pair<Int, Int>>()
@@ -257,7 +259,7 @@ object LiveScore {
         }
         val open = Widgets.open(context, "live")
         // Your points and place lead; then each game on now with your players in it; the nearest rival last.
-        val title = "$points pts · ${ordinal(place)} of $of"
+        val title = "$points pts · ${ordinal(place)} of $of this week"
         val lines = games + listOfNotNull(rival.takeIf { it.isNotEmpty() })
         val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)

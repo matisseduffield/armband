@@ -133,7 +133,7 @@
         const ko = c.f.filter(f => f.event === e.id && f.kickoff_time).map(f => Date.parse(f.kickoff_time));
         return ko.length ? { gw: e.id, from: Math.min(...ko) - 5 * 60e3, until: Math.max(...ko) + 150 * 60e3 } : null;
       }).filter(Boolean);
-      const kit = JSON.stringify({ type: 'livekit', on: S.live !== false && N.allowed !== false, people, teams: teams.map(t => t || 0).join(','), names: Array.from(names, n => n || '').join('|'), short: Array.from(short, n => n || '').join('|'), events });
+      const kit = JSON.stringify({ type: 'livekit', on: S.live !== false && N.allowed !== false, hitsWeek: A.hitsWeek(), people, teams: teams.map(t => t || 0).join(','), names: Array.from(names, n => n || '').join('|'), short: Array.from(short, n => n || '').join('|'), events });
       if (kit !== kitSent) { kitSent = kit; app.postMessage(kit); }
       // The first time the app is open while matches are on, ask once for leave to show the live score.
       if (S.live !== false && !S.liveAsked && c.playing && N.allowed === false) { S.liveAsked = true; A.save(); tell({ type: 'askNotifications' }); }
