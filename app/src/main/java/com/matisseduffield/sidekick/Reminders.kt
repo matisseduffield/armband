@@ -83,7 +83,7 @@ object Reminders {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
             // A tap opens the screen it is about: the squad before a deadline, the forecast once teams are out.
-            val route = intent.getStringExtra("route")?.takeIf { MainActivity.ROUTE.matches(it) } ?: "team"
+            val route = intent.getStringExtra("route")?.takeIf { Regex("^[a-z]+$").matches(it) } ?: "team"
             val open = Widgets.open(context, route)
             val note = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
