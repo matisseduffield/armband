@@ -50,26 +50,23 @@ jobs:
             adb shell getprop ro.build.version.release
             adb shell settings put system screen_off_timeout 600000
             adb shell cmd uimode night yes && sleep 3
-            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity && sleep 3
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity && sleep 8
             adb shell input keyevent 3 && sleep 2 && adb exec-out screencap -p > shots/1-status-bar.png
             adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/2-live-shade-dark.png
             adb shell cmd statusbar collapse && sleep 1
-            adb shell input keyevent 26 && sleep 2 && adb shell input keyevent 224 && sleep 3 && adb exec-out screencap -p > shots/3-live-lock-dark.png
-            adb shell wm dismiss-keyguard; sleep 2
-            adb shell cmd uimode night no && sleep 3
-            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/4-live-shade-light.png
+            adb shell cmd uimode night no && sleep 4
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/3-live-shade-light.png
             adb shell cmd statusbar collapse && sleep 1
-            adb shell cmd uimode night yes && sleep 3
-            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ez plain true && sleep 3
+            adb shell dumpsys notification --noredact | grep -A6 "pkg=com.matisseduffield.sidekick" | head -20
+            adb shell cmd uimode night yes && sleep 4
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ez plain true && sleep 8
             adb shell input keyevent 3 && sleep 1
-            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/5-card-shade-dark.png
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/4-card-shade-dark.png
             adb shell cmd statusbar collapse && sleep 1
-            adb shell input keyevent 26 && sleep 2 && adb shell input keyevent 224 && sleep 3 && adb exec-out screencap -p > shots/6-card-lock-dark.png
-            adb shell wm dismiss-keyguard; sleep 2
-            adb shell cmd uimode night no && sleep 3
-            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/7-card-shade-light.png
+            adb shell cmd uimode night no && sleep 4
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/5-card-shade-light.png
             adb shell cmd statusbar collapse
-            adb shell dumpsys notification --noredact | grep -A30 "pkg=com.matisseduffield.sidekick" | head -60
+            adb logcat -d -s LiveShots
       - name: Print the pictures
         run: for f in shots/*.png; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done
       - uses: actions/upload-artifact@v4

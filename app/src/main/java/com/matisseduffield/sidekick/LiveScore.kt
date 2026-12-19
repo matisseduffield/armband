@@ -289,17 +289,19 @@ object LiveScore {
 
     /** A made-up week, for pictures of the notification (debug builds' LiveShotsActivity). */
     fun sample(context: Context, plain: Boolean) {
+        context.getSystemService(NotificationManager::class.java)?.let { android.util.Log.i("LiveShots", "promotable=${promotable(it)} sdk=${Build.VERSION.SDK_INT}") }
         val bre = "#D5202C,#FAFAFA,#D5202C,#161616,#161616"; val new = "#FAFAFA,#161616,#161616,#161616,#161616"
         val ars = "#DB1F2A,,#FAFAFA,#FAFAFA,#DB1F2A"; val che = "#1848B0,,#1848B0,#FAFAFA,#FAFAFA"
         val line = Line(16, 34, 5, 8, "Mitchell", 41, 6, 3, 2, listOf(
             Game("BRE", "NEW", bre, new, 2, 1, 67, false, "Wissa 9 (C), Thiago 2"),
             Game("ARS", "CHE", ars, che, 0, 0, 23, false, "Saka 2"),
         ))
-        show(context, line, plain)
+        show(context, line, if (plain) false else null)
     }
 
     @SuppressLint("MissingPermission")
-    private fun show(context: Context, l: Line, plain: Boolean = false) {
+    // live: null lets the phone decide; true or false draws that look anyway (pictures only).
+    private fun show(context: Context, l: Line, live: Boolean? = null) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL) == null) {
@@ -329,7 +331,7 @@ object LiveScore {
             .setTimeoutAfter(3 * 60 * 60 * 1000L)
             .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-        if (!plain && promotable(manager)) {
+        if (live ?: promotable(manager)) {
             // A Live Update: the system's own layout. Points and place lead, then each game with your players in it,
             // the rival last; the bar is your eleven: played, playing, still to play.
             val lines = l.games.map { it.line } + listOfNotNull(rival.takeIf { it.isNotEmpty() })
@@ -464,7 +466,7 @@ object LiveScore {
         line.color = collar; line.strokeWidth = 3.4f
         canvas.drawPath(Path().apply { moveTo(17f, 3f); quadTo(24f, 9.5f, 31f, 3f) }, line)
         canvas.restore()
-        line.color = 0x55000000; line.strokeWidth = 1.2f
+        line.color = 0x66808080; line.strokeWidth = 1.2f
         canvas.drawPath(BODY, line)
         return bitmap
     }
