@@ -51,25 +51,50 @@ jobs:
             adb shell settings put system screen_off_timeout 600000
             adb shell cmd uimode night yes && sleep 3
             adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity && sleep 20
-            adb shell dumpsys notification --noredact | grep -A6 "pkg=com.matisseduffield.sidekick" | head -20
-            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity && sleep 8
-            adb shell input keyevent 3 && sleep 2 && adb exec-out screencap -p > shots/1-status-bar.png
-            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/2-live-shade-dark.png
-            adb shell cmd statusbar collapse && sleep 1
-            adb shell cmd uimode night no && sleep 4
-            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/3-live-shade-light.png
-            adb shell cmd statusbar collapse && sleep 1
-            adb shell dumpsys notification --noredact | grep -A6 "pkg=com.matisseduffield.sidekick" | head -20
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity && sleep 6
+            adb shell input keyevent 3 && sleep 2 && adb exec-out screencap -p > shots/1-live-status-bar.png
             adb shell cmd uimode night yes && sleep 4
-            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ez plain true && sleep 8
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity  && sleep 6
             adb shell input keyevent 3 && sleep 1
-            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/4-card-shade-dark.png
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/2-live-1-dark.png
+            adb shell cmd statusbar collapse && sleep 1
+            adb shell cmd uimode night yes && sleep 4
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ei games 2 && sleep 6
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/3-live-2-dark.png
             adb shell cmd statusbar collapse && sleep 1
             adb shell cmd uimode night no && sleep 4
-            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/5-card-shade-light.png
-            adb shell cmd statusbar collapse
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity  && sleep 6
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/4-live-1-light.png
+            adb shell cmd statusbar collapse && sleep 1
+            adb shell cmd uimode night yes && sleep 4
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ez plain true && sleep 6
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/5-card-1-dark.png
+            adb shell cmd statusbar collapse && sleep 1
+            adb shell cmd uimode night yes && sleep 4
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ez plain true --ei games 2 && sleep 6
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/6-card-2-dark.png
+            adb shell cmd statusbar collapse && sleep 1
+            adb shell cmd uimode night yes && sleep 4
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ez plain true --ei games 4 && sleep 6
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/7-card-4-dark.png
+            adb shell cmd statusbar collapse && sleep 1
+            adb shell cmd uimode night no && sleep 4
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ez plain true && sleep 6
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/8-card-1-light.png
+            adb shell cmd statusbar collapse && sleep 1
+            adb shell cmd uimode night no && sleep 4
+            adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ez plain true --ei games 2 && sleep 6
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/9-card-2-light.png
+            adb shell cmd statusbar collapse && sleep 1
+            adb shell dumpsys notification --noredact | grep -A6 "pkg=com.matisseduffield.sidekick" | head -20
             adb logcat -d -s LiveShots
-            adb logcat -d | grep -iE "sidekick|NotificationService" | grep -iE "exception|error|warn|W Notif|E Notif" | head -40
       - name: Print the pictures
         run: for f in shots/*.png; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done
       - uses: actions/upload-artifact@v4

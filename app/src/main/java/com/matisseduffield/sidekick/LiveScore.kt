@@ -29,18 +29,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Your gameweek on the lock screen while matches are on, with the app closed: your points, your place in
- * the group this week and the rival nearest you this week. On Android 16 and later it asks to be a Live Update.
+ * The Premier League scores while matches are on, with the app closed: just the games, as scoreboards.
  *
- * The page sends a kit when it is open (web/native.js live()): the group, each player's club, and when each
- * gameweek's matches run. From the first kick-off to two and a half hours after the last, an inexact alarm
- * wakes this every few minutes; it asks FPL (through Sidekick's server) for the picks, the live points and the
- * matches, sums them as the page does (fpl.js managerLive and livePlayers), and updates the notification.
+ * The page sends a kit when it is open (web/native.js live()): the clubs' short names and kit colours, and when
+ * each gameweek's matches run. From the first kick-off to two and a half hours after the last, an alarm wakes this
+ * every two minutes; it asks FPL (through Sidekick's server) for the week's matches and updates the notification.
  *
  * Two looks. Where the phone lets it be a Live Update (Android 16, and on ColorOS once Live notifications are on
- * for Sidekick), the system draws it: your points and place, the games on now, and a bar of your eleven (played,
- * playing, still to play), with your points in the status bar chip. Anywhere else it is a card of its own
- * (res/layout/live_*.xml): your points large, the games on now as small scoreboards with both kits, the rival.
+ * for Sidekick), the system draws it: the score as the title, the minute, a bar through the two halves, and the
+ * score in the status bar chip. Anywhere else it is a card of its own (res/layout/live_*.xml): one or two games
+ * as large scoreboards with both kits, more than two as rows.
  */
 object LiveScore {
     private const val PREFS = "live"
@@ -56,11 +54,9 @@ object LiveScore {
     // Notification.EXTRA_REQUEST_PROMOTED_ONGOING, by its value.
     private const val PROMOTED = "android.requestPromotedOngoing"
     private const val ACCENT = 0xFF4ADE80.toInt()
-    // The bar's pieces: played, playing, still to play (Android lifts anything fainter than 3:1, so no dim pieces).
+    // The bar's pieces: played, still to play (Android lifts anything fainter than 3:1, so no dim pieces).
     private const val DONE = 0xFF22C55E.toInt()
-    private const val ON = 0xFF86EFAC.toInt()
     private const val AHEAD = 0xFF747478.toInt()
-    private val FORMATION = mapOf(1 to (1..1), 2 to (3..5), 3 to (2..5), 4 to (1..3))
 
     /** The page's kit: kept, and the next wake set from it. */
     fun keep(context: Context, kit: JSONObject) {
@@ -129,202 +125,75 @@ object LiveScore {
         try { if (c.responseCode == 200) c.inputStream.bufferedReader().readText() else null } finally { c.disconnect() }
     }.getOrNull()
 
-    private data class Player(val points: Int, val minutes: Int, val state: String)
-
     private fun update(context: Context) {
         val kit = kit(context) ?: return
         if (!kit.optBoolean("on", true)) return
         val now = System.currentTimeMillis()
         val gw = windows(kit).firstOrNull { now in it.second..it.third }?.first ?: return
-        val teams = kit.optString("teams").split(',').map { it.toIntOrNull() ?: 0 }
         val fixtures = JSONArray(fetch("fixtures/?event=$gw") ?: return)
-        val live = JSONObject(fetch("event/$gw/live/") ?: return)
-        val players = players(fixtures, live, teams, gw)
-
-        val people = kit.optJSONArray("people") ?: return
-        // The week's scores as the app's Race shows them: hits come off only under the group's house rule.
-        val hitsWeek = kit.optBoolean("hitsWeek")
-        data class Row(val name: String, val me: Boolean, val gw: Int, val sum: Sum)
-        val rows = (0 until people.length()).mapNotNull { people.optJSONObject(it) }.mapNotNull { p ->
-            val picks = fetch("entry/${p.optLong("id")}/event/$gw/picks/")?.let { JSONObject(it) } ?: return@mapNotNull null
-            val m = sum(picks, players)
-            val hits = picks.optJSONObject("entry_history")?.optInt("event_transfers_cost") ?: 0
-            Row(p.optString("name"), p.optBoolean("me"), m.points - if (hitsWeek) hits else 0, m)
-        }.sortedByDescending { it.gw }
-        val at = rows.indexOfFirst { it.me }
-        if (at < 0) return
-        val me = rows[at]
-        val rival = rows.getOrNull(if (at == 0) 1 else at - 1)
-        val line = Line(
-            gw, me.gw, at + 1, rows.size, rival?.name ?: "", rival?.gw ?: 0,
-            me.sum.played - me.sum.playing, me.sum.playing, me.sum.starters - me.sum.played,
-            games(kit, fixtures, gw, players, teams, me.sum.lineup),
-        )
-        show(context, line)
+        val games = games(kit, fixtures, gw)
+        if (games.isEmpty()) return
+        show(context, gw, games)
     }
 
-    /** One game for the notification: both clubs (short name and kit colours), the score, the minute, and your players in it. */
-    class Game(val home: String, val away: String, val homeKit: String, val awayKit: String, val homeScore: Int, val awayScore: Int, val minute: Int, val over: Boolean, val mine: String) {
+    /** One game: both clubs (short name and kit colours), the score, the minute, and whether it is over. */
+    class Game(val home: String, val away: String, val homeKit: String, val awayKit: String, val homeScore: Int, val awayScore: Int, val minute: Int, val over: Boolean) {
         val score get() = "$homeScore–$awayScore"
-        val line get() = "$home $score $away" + if (mine.isNotEmpty()) "  ·  $mine" else ""
+        val clock get() = if (over) "FT" else if (minute > 0) "$minute′" else "KO"
+        val line get() = "$home $score $away"
     }
 
-    /** What the notification shows: your week's points and place, your eleven so far, the games, the rival nearest you. */
-    class Line(val gw: Int, val points: Int, val place: Int, val of: Int, val rival: String, val rivalPoints: Int, val done: Int, val playing: Int, val toPlay: Int, val games: List<Game>)
-
-    /** The games on now (or, between kick-offs, the last ones played), each with your players in it and what they've scored for you. */
-    private fun games(kit: JSONObject, fixtures: JSONArray, gw: Int, players: Map<Int, Player>, teams: List<Int>, lineup: List<Pair<Int, Int>>): List<Game> {
-        val names = kit.optString("names").split('|')
+    /** The games on now, earliest first; between kick-offs, the last ones played. */
+    private fun games(kit: JSONObject, fixtures: JSONArray, gw: Int): List<Game> {
         val short = kit.optString("short").split('|')
         val kits = kit.optString("kits").split('|')
         val club = { t: Int -> short.getOrNull(t)?.takeIf { it.isNotEmpty() } ?: "" }
         val all = (0 until fixtures.length()).mapNotNull { fixtures.optJSONObject(it) }.filter { it.optInt("event") == gw && it.optBoolean("started") }
         val over = { f: JSONObject -> f.optBoolean("finished_provisional") || f.optBoolean("finished") }
         val on = all.filter { !over(it) }.ifEmpty { all.filter(over).sortedByDescending { it.optString("kickoff_time") }.take(2) }
-        return on.sortedBy { it.optString("kickoff_time") }.map { f ->
+        return on.sortedWith(compareBy({ it.optString("kickoff_time") }, { it.optInt("id") })).map { f ->
             val h = f.optInt("team_h"); val a = f.optInt("team_a")
-            val mine = lineup.filter { (id, _) -> teams.getOrNull(id) == h || teams.getOrNull(id) == a }
-                .sortedByDescending { (id, mult) -> (players[id]?.points ?: 0) * mult }
-                .joinToString(", ") { (id, mult) -> "${names.getOrNull(id) ?: ""} ${(players[id]?.points ?: 0) * mult}${if (mult > 1) " (C)" else ""}" }
-            Game(club(h), club(a), kits.getOrNull(h) ?: "", kits.getOrNull(a) ?: "", f.optInt("team_h_score"), f.optInt("team_a_score"), f.optInt("minutes"), over(f), mine)
+            Game(club(h), club(a), kits.getOrNull(h) ?: "", kits.getOrNull(a) ?: "", f.optInt("team_h_score"), f.optInt("team_a_score"), f.optInt("minutes"), over(f))
         }
     }
 
-    /** Every player's gameweek as it stands, as fpl.js livePlayers: points with bonus not yet confirmed, and their state. */
-    private fun players(fixtures: JSONArray, live: JSONObject, teams: List<Int>, gw: Int): Map<Int, Player> {
-        val games = (0 until fixtures.length()).mapNotNull { fixtures.optJSONObject(it) }.filter { it.optInt("event") == gw }
-        val teamGames = HashMap<Int, MutableList<JSONObject>>()
-        for (f in games) for (t in listOf(f.optInt("team_h"), f.optInt("team_a"))) teamGames.getOrPut(t) { mutableListOf() }.add(f)
-        val elements = live.optJSONArray("elements") ?: JSONArray()
-        val byId = HashMap<Int, JSONObject>()
-        for (i in 0 until elements.length()) elements.optJSONObject(i)?.let { byId[it.optInt("id")] = it }
-
-        // Matches over, where FPL has not handed out bonus yet: bonus from the bonus points system (none while a match is played).
-        val provisional = HashMap<Int, Int>()
-        for (f in games) {
-            if (!f.optBoolean("finished_provisional") || f.optBoolean("finished")) continue
-            val stats = f.optJSONArray("stats") ?: continue
-            val bps = (0 until stats.length()).mapNotNull { stats.optJSONObject(it) }.firstOrNull { it.optString("identifier") == "bps" } ?: continue
-            val list = mutableListOf<Pair<Int, Int>>()
-            for (side in listOf("a", "h")) bps.optJSONArray(side)?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { list.add(it.optInt("element") to it.optInt("value")) } }
-            val confirmed = list.any { (el, _) ->
-                val explain = byId[el]?.optJSONArray("explain") ?: return@any false
-                (0 until explain.length()).mapNotNull { explain.optJSONObject(it) }.any { x ->
-                    x.optInt("fixture") == f.optInt("id") && x.optJSONArray("stats")?.let { s -> (0 until s.length()).any { s.optJSONObject(it)?.let { st -> st.optString("identifier") == "bonus" && st.optInt("points") != 0 } == true } } == true
-                }
-            }
-            if (confirmed) continue
-            val sorted = list.sortedByDescending { it.second }
-            var place = 0; var i = 0
-            while (i < sorted.size && place < 3) {
-                var j = i
-                while (j < sorted.size && sorted[j].second == sorted[i].second) j++
-                for (k in i until j) provisional[sorted[k].first] = (provisional[sorted[k].first] ?: 0) + (3 - place)
-                place += j - i; i = j
-            }
-        }
-
-        val out = HashMap<Int, Player>()
-        for (id in teams.indices) {
-            val team = teams[id]
-            if (team == 0) continue
-            val mine = teamGames[team] ?: emptyList<JSONObject>()
-            val stats = byId[id]?.optJSONObject("stats")
-            val state = when {
-                mine.isEmpty() -> "blank"
-                mine.all { it.optBoolean("finished_provisional") || it.optBoolean("finished") } -> "done"
-                mine.any { it.optBoolean("started") && !(it.optBoolean("finished_provisional") || it.optBoolean("finished")) } -> "on"
-                else -> "todo"
-            }
-            out[id] = Player((stats?.optInt("total_points") ?: 0) + (provisional[id] ?: 0), stats?.optInt("minutes") ?: 0, state)
-        }
-        return out
-    }
-
-    private class Sum(val points: Int, val played: Int, val playing: Int, val starters: Int, val lineup: List<Pair<Int, Int>>)
-
-    /** One manager's points before hits, as fpl.js managerLive: automatic substitutions and the armband. */
-    private fun sum(picks: JSONObject, players: Map<Int, Player>): Sum {
-        val chip = picks.optString("active_chip").takeIf { it.isNotEmpty() && it != "null" }
-        class R(val id: Int, val type: Int, val captain: Boolean, val vice: Boolean, var start: Boolean, var used: Boolean = false, var mult: Int = 0)
-        val list = picks.optJSONArray("picks") ?: JSONArray()
-        val rows = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.sortedBy { it.optInt("position") }.map {
-            R(it.optInt("element"), it.optInt("element_type"), it.optBoolean("is_captain"), it.optBoolean("is_vice_captain"), chip == "bboost" || it.optInt("position") <= 11)
-        }
-        val p = { r: R -> players[r.id] ?: Player(0, 0, "blank") }
-        val missed = { r: R -> p(r).minutes == 0 && (p(r).state == "done" || p(r).state == "blank") }
-        val canPlay = { r: R -> p(r).minutes > 0 || p(r).state == "todo" || p(r).state == "on" }
-        val settled = (picks.optJSONArray("automatic_subs")?.length() ?: 0) > 0
-        if (!settled && chip != "bboost") {
-            val bench = rows.filter { !it.start }
-            for (r in rows.filter { it.start }) {
-                if (!missed(r)) continue
-                for (b in bench) {
-                    if (b.start || b.used || !canPlay(b)) continue
-                    if ((r.type == 1) != (b.type == 1)) continue
-                    val c = HashMap<Int, Int>()
-                    for (x in rows) if (x.start) c[x.type] = (c[x.type] ?: 0) + 1
-                    c[r.type] = (c[r.type] ?: 0) - 1; c[b.type] = (c[b.type] ?: 0) + 1
-                    if (!FORMATION.all { (t, range) -> (c[t] ?: 0) in range }) continue
-                    r.start = false; b.start = true; b.used = true
-                    break
-                }
-            }
-        }
-        val cap = rows.firstOrNull { it.captain }
-        val vice = rows.firstOrNull { it.vice }
-        val factor = if (chip == "3xc") 3 else 2
-        for (r in rows) r.mult = if (r.start) 1 else 0
-        if (cap != null && cap.start && !missed(cap)) cap.mult = factor
-        else if (vice != null && vice.start && !missed(vice)) vice.mult = factor
-        var points = 0; var played = 0; var playing = 0; var starters = 0
-        for (r in rows) if (r.start) {
-            starters++
-            points += p(r).points * r.mult
-            if (p(r).state != "todo") played++
-            if (p(r).state == "on") playing++
-        }
-        return Sum(points, played, playing, starters, rows.filter { it.start }.map { it.id to it.mult })
-    }
-
-    /** A made-up week, for pictures of the notification (debug builds' LiveShotsActivity). */
-    fun sample(context: Context, plain: Boolean) {
+    /** Made-up games, for pictures of the notification (debug builds' LiveShotsActivity): `count` games, as a card or a Live Update. */
+    fun sample(context: Context, plain: Boolean, count: Int = 1) {
         context.getSystemService(NotificationManager::class.java)?.let { android.util.Log.i("LiveShots", "promotable=${promotable(it)} sdk=${Build.VERSION.SDK_INT}") }
-        val bre = "#D5202C,#FAFAFA,#D5202C,#161616,#161616"; val new = "#FAFAFA,#161616,#161616,#161616,#161616"
-        val ars = "#DB1F2A,,#FAFAFA,#FAFAFA,#DB1F2A"; val che = "#1848B0,,#1848B0,#FAFAFA,#FAFAFA"
-        val line = Line(16, 34, 5, 8, "Mitchell", 41, 6, 3, 2, listOf(
-            Game("BRE", "NEW", bre, new, 2, 1, 67, false, "Wissa 9 (C), Thiago 2"),
-            Game("ARS", "CHE", ars, che, 0, 0, 23, false, "Saka 2"),
-        ))
-        show(context, line, if (plain) false else null)
+        val k = mapOf(
+            "BRE" to "#D5202C,#FAFAFA,#D5202C,#161616,#161616", "NEW" to "#FAFAFA,#161616,#161616,#161616,#161616",
+            "ARS" to "#DB1F2A,,#FAFAFA,#FAFAFA,#DB1F2A", "CHE" to "#1848B0,,#1848B0,#FAFAFA,#FAFAFA",
+            "LIV" to "#C8102E,,#C8102E,#FAFAFA,#C8102E", "TOT" to "#FAFAFA,,#FAFAFA,#14213D,#14213D",
+            "MCI" to "#8EC5EB,,#8EC5EB,#1C2C5B,#FAFAFA", "EVE" to "#1F4BA5,,#1F4BA5,#FAFAFA,#FAFAFA",
+        )
+        val all = listOf(
+            Game("BRE", "NEW", k["BRE"]!!, k["NEW"]!!, 2, 1, 67, false), Game("ARS", "CHE", k["ARS"]!!, k["CHE"]!!, 0, 0, 23, false),
+            Game("LIV", "TOT", k["LIV"]!!, k["TOT"]!!, 3, 1, 23, false), Game("MCI", "EVE", k["MCI"]!!, k["EVE"]!!, 1, 1, 22, false),
+        )
+        show(context, 16, all.take(count), !plain)
     }
 
-    @SuppressLint("MissingPermission")
     // live: null lets the phone decide; true or false draws that look anyway (pictures only).
-    private fun show(context: Context, l: Line, live: Boolean? = null) {
+    @SuppressLint("MissingPermission")
+    private fun show(context: Context, gw: Int, games: List<Game>, live: Boolean? = null) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL) == null) {
-            val channel = NotificationChannel(CHANNEL, "Live score", NotificationManager.IMPORTANCE_DEFAULT)
-            channel.description = "Your gameweek while matches are on"
+            val channel = NotificationChannel(CHANNEL, "Live scores", NotificationManager.IMPORTANCE_DEFAULT)
+            channel.description = "The scores while matches are on"
             channel.setSound(null, null)
             channel.enableVibration(false)
             channel.setShowBadge(false)
             manager.createNotificationChannel(channel)
             runCatching { manager.deleteNotificationChannel(OLD_CHANNEL) }
         }
-        val title = "${l.points} pts · ${ordinal(l.place)} of ${l.of}"
-        val behind = l.rivalPoints - l.points
-        val rival = if (l.rival.isEmpty()) "" else "${l.rival} ${l.rivalPoints}" + when {
-            behind > 0 -> " · $behind ahead"
-            behind < 0 -> " · ${-behind} behind"
-            else -> " · level"
-        }
+        val first = games.first()
+        val rest = games.drop(1)
         val builder = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(ACCENT)
-            .setSubText("Gameweek ${l.gw}")
-            .setContentIntent(Widgets.open(context, "live"))
+            .setSubText("Gameweek $gw")
+            .setContentIntent(Widgets.open(context, "gameweek"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -332,58 +201,45 @@ object LiveScore {
             .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         if (live ?: promotable(manager)) {
-            // A Live Update: the system's own layout. Points and place lead, then each game with your players in it,
-            // the rival last; the bar is your eleven: played, playing, still to play.
-            val lines = l.games.map { it.line } + listOfNotNull(rival.takeIf { it.isNotEmpty() })
-            builder.setContentTitle("$title this week").setContentText(lines.joinToString("\n"))
-            if (Build.VERSION.SDK_INT >= 36 && l.done + l.playing + l.toPlay > 0) builder.setStyle(bar(l))
-            else builder.setStyle(Notification.BigTextStyle().bigText(lines.joinToString("\n")))
+            // A Live Update, in the system's own layout: the first game's score as the title, its minute and the other
+            // games under it, a bar through the two halves, and the score in the status bar chip.
+            builder.setContentTitle(first.line)
+                .setContentText((listOf(first.clock) + rest.map { "${it.line} ${it.clock}" }).joinToString(" · "))
+            if (Build.VERSION.SDK_INT >= 36) builder.setStyle(halves(first))
             builder.extras.putBoolean(PROMOTED, true)
             if (Build.VERSION.SDK_INT >= 36) runCatching {
                 val set = runCatching { Notification.Builder::class.java.getMethod("setShortCriticalText", String::class.java) }
                     .getOrElse { Notification.Builder::class.java.getMethod("setShortCriticalText", CharSequence::class.java) }
-                set.invoke(builder, "${l.points}")
+                set.invoke(builder, first.score)
             }
         } else {
-            // A card of its own: the points large, the games as small scoreboards, the rival.
+            // A card of its own: one or two games as scoreboards, more as rows.
             val pkg = context.packageName
+            val density = context.resources.displayMetrics.density
             val small = RemoteViews(pkg, R.layout.live_small)
-            small.setTextViewText(R.id.pts, "${l.points}")
-            small.setTextViewText(R.id.place, "${ordinal(l.place)} of ${l.of} this week")
-            val first = l.games.firstOrNull()
-            small.setViewVisibility(R.id.game, if (first != null) View.VISIBLE else View.GONE)
-            if (first != null) {
-                small.setTextViewText(R.id.score, "${first.home} ${first.score} ${first.away}")
-                small.setTextViewText(R.id.minute, minute(first))
-            }
+            row(small, first, (density * 22).toInt())
+            small.setTextViewText(R.id.more, if (rest.isEmpty()) "" else "+${rest.size}")
+            small.setViewVisibility(R.id.more, if (rest.isEmpty()) View.GONE else View.VISIBLE)
             val big = RemoteViews(pkg, R.layout.live_big)
-            big.setTextViewText(R.id.pts, "${l.points}")
-            big.setTextViewText(R.id.place, ordinal(l.place))
-            big.setTextViewText(R.id.of, "of ${l.of} this week")
-            big.setTextViewText(R.id.eleven, when {
-                l.toPlay > 0 && l.playing > 0 -> "${l.playing} playing · ${l.toPlay} to play"
-                l.toPlay > 0 -> "${l.toPlay} to play"
-                l.playing > 0 -> "${l.playing} playing"
-                else -> "All played"
-            })
             big.removeAllViews(R.id.games)
-            val kitSize = (context.resources.displayMetrics.density * 22).toInt().coerceAtLeast(24)
-            for (g in l.games.take(3)) {
-                val row = RemoteViews(pkg, R.layout.live_game)
-                row.setTextViewText(R.id.home, g.home)
-                row.setTextViewText(R.id.away, g.away)
-                row.setTextViewText(R.id.score, g.score)
-                row.setTextViewText(R.id.minute, minute(g))
-                row.setImageViewBitmap(R.id.home_kit, shirt(g.homeKit, kitSize))
-                row.setImageViewBitmap(R.id.away_kit, shirt(g.awayKit, kitSize))
-                row.setTextViewText(R.id.mine, g.mine)
-                row.setViewVisibility(R.id.mine, if (g.mine.isNotEmpty()) View.VISIBLE else View.GONE)
-                big.addView(R.id.games, row)
+            if (games.size <= 2) for (g in games) {
+                val board = RemoteViews(pkg, R.layout.live_board)
+                board.setImageViewBitmap(R.id.home_kit, shirt(g.homeKit, (density * 40).toInt()))
+                board.setImageViewBitmap(R.id.away_kit, shirt(g.awayKit, (density * 40).toInt()))
+                board.setTextViewText(R.id.home, g.home)
+                board.setTextViewText(R.id.away, g.away)
+                board.setTextViewText(R.id.home_score, "${g.homeScore}")
+                board.setTextViewText(R.id.away_score, "${g.awayScore}")
+                board.setTextViewText(R.id.minute, g.clock)
+                board.setInt(R.id.minute, "setBackgroundResource", if (g.over) R.drawable.live_pill_over else R.drawable.live_pill)
+                big.addView(R.id.games, board)
+            } else for (g in games.take(6)) {
+                val line = RemoteViews(pkg, R.layout.live_row)
+                row(line, g, (density * 22).toInt())
+                big.addView(R.id.games, line)
             }
-            big.setTextViewText(R.id.rival, rival)
-            big.setViewVisibility(R.id.rival, if (rival.isNotEmpty()) View.VISIBLE else View.GONE)
-            builder.setContentTitle(title)
-                .setContentText(first?.line ?: rival)
+            builder.setContentTitle(first.line)
+                .setContentText(first.clock)
                 .setStyle(Notification.DecoratedCustomViewStyle())
                 .setCustomContentView(small)
                 .setCustomBigContentView(big)
@@ -391,7 +247,16 @@ object LiveScore {
         runCatching { manager.notify(ID, builder.build()) }.onFailure { android.util.Log.w("LiveShots", "not posted", it) }
     }
 
-    private fun minute(g: Game) = if (g.over) "FT" else if (g.minute > 0) "${g.minute}′" else "KO"
+    /** One game as a row (live_small.xml, live_row.xml): kit, club, score, club, kit, the minute. */
+    private fun row(v: RemoteViews, g: Game, kit: Int) {
+        v.setImageViewBitmap(R.id.home_kit, shirt(g.homeKit, kit))
+        v.setImageViewBitmap(R.id.away_kit, shirt(g.awayKit, kit))
+        v.setTextViewText(R.id.home, g.home)
+        v.setTextViewText(R.id.away, g.away)
+        v.setTextViewText(R.id.score, g.score)
+        v.setTextViewText(R.id.minute, g.clock)
+        v.setInt(R.id.minute, "setBackgroundResource", if (g.over) R.drawable.live_pill_over else R.drawable.live_pill)
+    }
 
     /** Whether the phone shows this app's ongoing notifications as Live Updates (Android 16; on ColorOS, Live notifications on). */
     private fun promotable(manager: NotificationManager): Boolean {
@@ -400,15 +265,17 @@ object LiveScore {
         return runCatching { NotificationManager::class.java.getMethod("canPostPromotedNotifications").invoke(manager) as Boolean }.getOrDefault(false)
     }
 
-    /** Your eleven as a bar: played, playing, still to play, each piece as long as the players in it. */
+    /** The game's 90 minutes as a bar in two halves, filled to the minute. */
     @androidx.annotation.RequiresApi(36)
-    private fun bar(l: Line): Notification.ProgressStyle {
-        val parts = listOf(l.done to DONE, l.playing to ON, l.toPlay to AHEAD).filter { it.first > 0 }
-        val segments = parts.map { (n, c) -> Notification.ProgressStyle.Segment(n * 100).setColor(c) }
+    private fun halves(g: Game): Notification.ProgressStyle {
+        val at = if (g.over) 90 else g.minute.coerceIn(0, 90)
         return Notification.ProgressStyle()
             .setStyledByProgress(false)
-            .setProgressSegments(segments)
-            .setProgress((l.done + l.playing) * 100)
+            .setProgressSegments(listOf(
+                Notification.ProgressStyle.Segment(45).setColor(if (at > 0) DONE else AHEAD),
+                Notification.ProgressStyle.Segment(45).setColor(if (at > 45) DONE else AHEAD),
+            ))
+            .setProgress(at)
     }
 
     /**
@@ -471,8 +338,4 @@ object LiveScore {
         return bitmap
     }
 
-    private fun ordinal(n: Int): String {
-        val s = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
-        return "$n$s"
-    }
 }
