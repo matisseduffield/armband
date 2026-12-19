@@ -388,7 +388,7 @@ object LiveScore {
                 .setCustomContentView(small)
                 .setCustomBigContentView(big)
         }
-        runCatching { manager.notify(ID, builder.build()) }
+        runCatching { manager.notify(ID, builder.build()) }.onFailure { android.util.Log.w("LiveShots", "not posted", it) }
     }
 
     private fun minute(g: Game) = if (g.over) "FT" else if (g.minute > 0) "${g.minute}′" else "KO"
