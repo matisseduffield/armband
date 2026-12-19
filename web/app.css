@@ -144,7 +144,7 @@ a.mv { text-decoration: none; color: inherit; }
 .cg b { font-size: 14px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cg b.me { font-weight: 750; }
 .cg i { font-style: normal; text-align: center; font-size: 12px; font-weight: 700; border-radius: 8px; padding: 6px 0; }
-.cg i.l { background: var(--q3); color: var(--q3t); }
+.cg i.l { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .cg i.u { color: var(--faint); font-weight: 600; }
 .m small { display: block; font-size: 11.5px; font-weight: 650; color: var(--muted); margin-top: 1px; }
 .m small.on { color: var(--accent); }
@@ -671,7 +671,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .fsm small { font-size: 11.5px; font-weight: 650; color: var(--muted); }
 
 /* Hits as cards. */
-.hcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); gap: 8px; }
 .hcards > div { padding: 10px 10px 9px; border-radius: 14px; background: var(--raised); }
 .hcards b { display: block; font-size: 21px; font-weight: 780; color: var(--down); letter-spacing: -.3px; }
 .hcards span { display: block; font-size: 13px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1170,3 +1170,20 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 .wsc .wsm { font-size: 12.5px; font-weight: 700; color: var(--muted); margin: 10px 0 2px; }
 .wsc .wst { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; font-weight: 750; }
 .wsc .wst em { font-size: 17px; }
+
+/* Chips: a two-by-two grid, the name over where it stands. */
+.chg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 14px 0; }
+.tile .chg { margin: 4px 0 2px; }
+.chq { background: var(--card); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile .chq { background: var(--raised); }
+.chq b { font-size: 14px; font-weight: 700; }
+.chq span { font-size: 12px; font-weight: 650; color: var(--accent); }
+.chq.used b { color: var(--muted); } .chq.used span { color: var(--faint); }
+.chq.now { box-shadow: inset 0 0 0 1.5px var(--warn); } .chq.now span { color: var(--warn); }
+
+/* What a transfer brought: the figure in a tinted pill, the gameweek under it. */
+.sw strong { display: flex; flex-direction: column; align-items: flex-end; }
+.sw strong span { font-size: 15px; font-weight: 780; padding: 3px 9px; border-radius: 9px; background: var(--raised); min-width: 40px; text-align: center; }
+.sw strong.p span { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.sw strong.n span { background: color-mix(in srgb, var(--down) 15%, transparent); }
+.sw strong small { margin-top: 3px; }

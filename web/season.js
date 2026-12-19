@@ -32,7 +32,7 @@
     const take = others.length > 1 && counted(groupAvg)
       ? `${beat(groupAvg)}/${counted(groupAvg)} above the group`
       : counted(gameAvg) ? `${beat(gameAvg)}/${counted(gameAvg)} above average` : '';
-    const points = `<div class="tile"><div class="ct">Points by gameweek<span>${take || num(last.total_points) + ' in all'}</span></div>${Charts.lines(series, { top: step * 3, bot: 0, ticks: [0, step, step * 2, step * 3], labels: gws, h: 160, gut: 66 })}</div>`;
+    const points = `<div class="tile"><div class="ct">Points by gameweek<span>${take || num(last.total_points) + ' in all'}</span></div>${Charts.lines(series, { top: step * 3, bot: 0, ticks: [0, step, step * 2, step * 3], labels: gws, h: 160, gut: 80 })}</div>`;
 
     // ---- Overall rank, on a scale where each step is ten times the one before ----
     let rank = '';

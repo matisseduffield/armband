@@ -361,7 +361,8 @@
   const skipper = (rec, list) => list.filter(p => rec.players[p.id]).reduce((a, p) => !a || rec.players[p.id].p > rec.players[a.id].p ? p : a, null);
   function eleven(rec, list) {
     const cap = skipper(rec, list);
-    const card = p => { const x = rec.players[p.id], c = cap && p.id === cap.id; return `<a class="pl" style="position:relative" href="#/player/${p.id}">${c ? '<b class="rl c" style="left:calc(50% - 36px);top:0">C</b>' : ''}${Kits.shirt(x.t, x.y === 1)}<div class="nm"><span>${h(x.n)}</span></div><div class="pts">${c ? x.p * 2 : x.p}</div></a>`; };
+    // The same cards as a squad's pitch: C badge, shirt, then the name over the points (green from 10).
+    const card = p => { const x = rec.players[p.id], c = cap && p.id === cap.id, v = c ? x.p * 2 : x.p; return `<a class="pl pc" href="#/player/${p.id}/${rec.gw}">${c ? '<b class="rl c">C</b>' : ''}${Kits.shirt(x.t, x.y === 1)}<div class="plate"><div class="nm"><span>${h(x.n)}</span></div><div class="pts${v >= 10 ? ' big' : ''}">${v}</div></div></a>`; };
     return `<div class="pitch flat">${[1, 2, 3, 4].map(t => `<div class="prow">${list.filter(p => rec.players[p.id] && rec.players[p.id].y === t).map(card).join('')}</div>`).join('')}</div>`;
   }
 

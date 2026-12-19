@@ -185,7 +185,10 @@
     return svg(rows.length * rh, rows.map((r, i) => {
       const y = i * rh + rh / 2;
       let x = x0, s = T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' });
-      for (const v of r.parts.filter(v => v > 0)) { const w = v * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}"/>`; x += w; }
+      // Parts too thin to tell apart are run together into one softer piece after the big ones.
+      const pos = r.parts.filter(v => v > 0), big = pos.filter(v => v * sc >= 10), small = pos.filter(v => v * sc < 10).reduce((a, v) => a + v, 0);
+      for (const v of big) { const w = v * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}"/>`; x += w; }
+      if (small > 0) { const w = small * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}" opacity=".6"/>`; x += w; }
       if (r.rest > 0) { const w = r.rest * sc; s += `<rect x="${(x + 2).toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}" opacity=".3"/>`; x += w + 2; }
       return s + T(x + 6, y + 4.5, r.tip, { s: 13, w: 700, f: 'var(--ink)' });
     }).join(''));

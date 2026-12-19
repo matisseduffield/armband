@@ -278,7 +278,7 @@
     const one = (id, up, pts) => { const e = c.el[id] || {}, team = (c.teams[e.team] || {}).short_name;
       return `<div class="${up ? 'in' : 'out'}">${Kits.shirt(team, e.element_type === 1)}<i class="${up ? 'up' : 'dn'}"></i><b>${h(e.web_name || 'Player')}</b>${pts != null ? `<em>${pts}</em>` : ''}</div>`; };
     const g = t.gain;
-    return `<div class="sw"><div>${one(t.in, true, t.got)}${one(t.out, false, t.gave)}</div>${g != null || t.when ? `<strong class="${g > 0 ? 'p' : g < 0 ? 'n' : ''}">${g == null ? '' : (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g)}${t.when ? `<small>${h(t.when)}</small>` : ''}</strong>` : ''}</div>`;
+    return `<div class="sw"><div>${one(t.in, true, t.got)}${one(t.out, false, t.gave)}</div>${g != null || t.when ? `<strong class="${g > 0 ? 'p' : g < 0 ? 'n' : ''}">${g == null ? '' : `<span>${(g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g)}</span>`}${t.when ? `<small>${h(t.when)}</small>` : ''}</strong>` : ''}</div>`;
   }
   // A player as the start of a row: his shirt, then his name over a small line (sub is HTML).
   function pl(c, e, sub, strong) {
