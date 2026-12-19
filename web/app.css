@@ -144,7 +144,7 @@ a.mv { text-decoration: none; color: inherit; }
 .cg b { font-size: 14px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cg b.me { font-weight: 750; }
 .cg i { font-style: normal; text-align: center; font-size: 12px; font-weight: 700; border-radius: 8px; padding: 6px 0; }
-.cg i.l { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.cg i.l { background: var(--q3); color: var(--q3t); }
 .cg i.u { color: var(--faint); font-weight: 600; }
 .m small { display: block; font-size: 11.5px; font-weight: 650; color: var(--muted); margin-top: 1px; }
 .m small.on { color: var(--accent); }
@@ -1171,19 +1171,27 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 .wsc .wst { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; font-weight: 750; }
 .wsc .wst em { font-size: 17px; }
 
-/* Chips: a two-by-two grid, the name over where it stands. */
-.chg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 14px 0; }
-.tile .chg { margin: 4px 0 2px; }
-.chq { background: var(--card); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tile .chq { background: var(--raised); }
-.chq b { font-size: 14px; font-weight: 700; }
-.chq span { font-size: 12px; font-weight: 650; color: var(--accent); }
-.chq.used b { color: var(--muted); } .chq.used span { color: var(--faint); }
-.chq.now { box-shadow: inset 0 0 0 1.5px var(--warn); } .chq.now span { color: var(--warn); }
 
-/* What a transfer brought: the figure in a tinted pill, the gameweek under it. */
-.sw strong { display: flex; flex-direction: column; align-items: flex-end; }
-.sw strong span { font-size: 15px; font-weight: 780; padding: 3px 9px; border-radius: 9px; background: var(--raised); min-width: 40px; text-align: center; }
-.sw strong.p span { background: color-mix(in srgb, var(--accent) 15%, transparent); }
-.sw strong.n span { background: color-mix(in srgb, var(--down) 15%, transparent); }
-.sw strong small { margin-top: 3px; }
+
+/* Prices: a player whose price moved since the deadline says so where the bar would be. */
+.pr2 .trk.said { height: auto; background: none; font-size: 12.5px; font-weight: 700; overflow: visible; white-space: nowrap; }
+.pr2 .trk.said.gn { color: var(--accent); } .pr2 .trk.said.rd { color: var(--down); }
+/* Forecast: the bench under its own small heading. */
+.bnl { font-size: 12px; font-weight: 700; color: var(--faint); margin: 10px 0 2px; }
+/* Transfers: the result column keeps one width, so the points beside it line up row to row. */
+.sw strong:has(small) { width: calc(76px * var(--ts, 1)); }
+/* Spent on hits, one or two of you: name on the left, the figure on the right. */
+.hcards.wide > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 11px 14px; }
+.hcards.wide span { grid-area: 1 / 1; margin: 0; }
+.hcards.wide small { grid-area: 2 / 1; }
+.hcards.wide b { grid-area: 1 / 2 / 3 / 3; font-size: 24px; }
+/* Bookings: the five slots to a ban, the one still open as an outline. */
+.yc i.o { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #F5C518 55%, transparent); }
+/* Club page, last five: the score in a pill coloured by the result. */
+.cfx { grid-template-columns: 16px 22px minmax(0, 1fr) auto; }
+.cfx em { min-width: 44px; text-align: center; padding: 3px 8px; border-radius: 8px; font-size: 13.5px; background: var(--raised); }
+.cfx em.w { background: var(--accent); color: #0B1A11; } .cfx em.l { background: var(--down); color: #1D0B08; } .cfx em.d { background: #7D8382; color: #141617; }
+[data-theme="light"] .cfx em.w, [data-theme="light"] .cfx em.l { color: #fff; } [data-theme="light"] .cfx em.d { background: #B4BAB8; }
+/* Match page form: wins, draws and losses in the same colours as the table. */
+.fmr .rW b { background: var(--accent); color: #0B1A11; } .fmr .rD b { background: #7D8382; color: #141617; } .fmr .rL b { background: var(--down); color: #1D0B08; }
+[data-theme="light"] .fmr .rW b, [data-theme="light"] .fmr .rL b { color: #fff; } [data-theme="light"] .fmr .rD b { background: #B4BAB8; }

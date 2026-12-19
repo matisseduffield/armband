@@ -181,7 +181,12 @@
   function alone(c, rec) {
     const m = rec.res.managers[0], by = FPL.byId(rec.res.players);
     const rows = m.els.map((id, i) => ({ id, i, mean: (by[id] || { mean: 0 }).mean })).sort((a, b) => (a.i > 10) - (b.i > 10) || b.mean - a.mean);
-    const bars = Charts.bars(rows.map(r => ({ name: nameOf(c, r.id) + (r.id === m.captain ? ' (C)' : ''), value: r.mean, tip: r.mean.toFixed(1), color: 'var(--m1)', fade: r.i > 10, bold: r.id === m.captain })), { x0: 104, rh: 24 });
+    const max = Math.max(...rows.map(r => r.mean), 1);
+    const row = r => ({ name: nameOf(c, r.id) + (r.id === m.captain ? ' (C)' : ''), value: r.mean, tip: r.mean.toFixed(1), color: r.id === m.captain ? 'var(--warn)' : 'var(--m1)', fade: r.i > 10, bold: r.id === m.captain });
+    const x0 = Charts.room(rows.map(row), { x0: 104 });
+    const part = list => Charts.bars(list.map(row), { x0, rh: 24, max });
+    const bench = rows.filter(r => r.i > 10);
+    const bars = part(rows.filter(r => r.i <= 10)) + (bench.length ? `<div class="bnl">Bench</div>${part(bench)}` : '');
     return stats(m) + `<div class="st"><b>${nameOf(c, m.captain)}</b><span>Captain</span></div></div>`
       + `<div class="tile"><div class="ct">Your players</div>${bars}</div>`
       + foot(rec);

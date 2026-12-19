@@ -145,7 +145,7 @@
     const tone = Kits.tone(t.short_name), rec = x => `${x.w}–${x.d}–${x.l}`, per = v => r.p ? (v / r.p).toFixed(1) : '–';
     const hero = `<div class="tile chb" style="--c:${tone}"><div class="cht">${Kits.shirt(t.short_name).replace('<svg', '<svg data-big="1"')}<div><b>${h(t.name)}</b><span>${r.p ? `${th(pos)} · ${r.pts} pts` : 'No games yet'}</span></div></div>`
       + `<div class="chr"><div><b class="w">${r.w}</b><span>Won</span></div><div><b>${r.d}</b><span>Drawn</span></div><div><b class="l">${r.l}</b><span>Lost</span></div><div><b>${r.gd > 0 ? '+' + r.gd : r.gd}</b><span>GD</span></div></div></div>`;
-    const last = r.games.slice(-5).reverse().map(({ f, k, home }) => { const o = c.teams[home ? f.team_a : f.team_h]; return `<a class="cfx" href="#/match/${f.id}"><span class="ha">${home ? 'H' : 'A'}</span>${Kits.shirt(o.short_name)}<b>${h(o.name)}</b><em>${home ? f.team_h_score : f.team_a_score}–${home ? f.team_a_score : f.team_h_score}</em>${squares([k], 1)}</a>`; }).join('');
+    const last = r.games.slice(-5).reverse().map(({ f, k, home }) => { const o = c.teams[home ? f.team_a : f.team_h]; return `<a class="cfx" href="#/match/${f.id}"><span class="ha">${home ? 'H' : 'A'}</span>${Kits.shirt(o.short_name)}<b>${h(o.name)}</b><em class="${k}">${home ? f.team_h_score : f.team_a_score}–${home ? f.team_a_score : f.team_h_score}</em></a>`; }).join('');
     const next = c.f.filter(f => !f.started && f.event && (f.team_h === id || f.team_a === id)).sort((a, b) => a.event - b.event || (Date.parse(a.kickoff_time) || 0) - (Date.parse(b.kickoff_time) || 0)).slice(0, 5)
       .map(f => { const home = f.team_h === id, d = home ? f.team_h_difficulty : f.team_a_difficulty; return `<a href="#/match/${f.id}" style="background:var(--f${d});color:var(--f${d}t)">${h(c.teams[home ? f.team_a : f.team_h].short_name)}<small>${home ? 'H' : 'A'} · GW${f.event}</small></a>`; }).join('');
     const best = c.b.elements.filter(e => e.team === id && !e.removed).sort((a, b) => b.total_points - a.total_points).slice(0, 5);
@@ -297,7 +297,7 @@
     const gap = e => Math.min(100, Math.abs(near(e)) || 0), dir = e => near(e) > 0 ? 'accent' : 'down';
     const own = squad.map(id => c.el[id]).filter(e => e && (gap(e) >= 10 || e.cost_change_event)).sort((a, b) => !!b.cost_change_event - !!a.cost_change_event || gap(b) - gap(a)).slice(0, 10);
     const moneyMove = v => `<b class="pm ${v > 0 ? 'gn' : 'rd'}">${v > 0 ? '+' : '−'}£${(Math.abs(v) / 10).toFixed(1)}</b>`;
-    const ownRow = e => `<a class="pr2" href="#/player/${e.id}">${A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`)}<div class="trk">${gap(e) ? `<i style="width:${gap(e)}%;background:var(--${dir(e)})"></i>` : ''}</div><div class="pv">${e.cost_change_event ? moneyMove(e.cost_change_event) : gap(e) ? `<span style="color:var(--${dir(e)})">${near(e) > 0 ? '▲' : '▼'}</span>${Math.round(gap(e))}%` : ''}</div></a>`;
+    const ownRow = e => `<a class="pr2" href="#/player/${e.id}">${A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`)}${e.cost_change_event ? `<div class="trk said ${e.cost_change_event > 0 ? 'gn' : 'rd'}">${e.cost_change_event > 0 ? 'Rose' : 'Fell'}</div>` : `<div class="trk">${gap(e) ? `<i style="width:${gap(e)}%;background:var(--${dir(e)})"></i>` : ''}</div>`}<div class="pv">${e.cost_change_event ? moneyMove(e.cost_change_event) : gap(e) ? `<span style="color:var(--${dir(e)})">${near(e) > 0 ? '▲' : '▼'}</span>${Math.round(gap(e))}%` : ''}</div></a>`;
     const mineTile = squad.length ? `<div class="tile slim glow" style="--t:var(--m3)"><div class="ct" style="margin:10px 0 4px">Your squad</div>${own.map(ownRow).join('') || '<p class="lead" style="padding:4px 0 12px">None due to change.</p>'}</div>` : '';
     const top = head('Prices', { back }) + `<div class="pad">${mineTile}${seg('prices', mode, [['rise', 'Rising'], ['fall', 'Falling'], ['done', 'Changed']])}`;
     if (mode === 'done') {
@@ -321,7 +321,7 @@
     // How likely he is to play, as a coloured pill: red when out, amber when in doubt.
     const odds = e => { const w = flag(e), out = /^(Out|Injured|Banned)$/.test(w); return `<b class="pill ${out ? 'out' : 'doubt'}">${w}</b>`; };
     // Yellow cards so far, drawn as cards.
-    const cards = e => `<span class="yc">${'<i></i>'.repeat(Math.min(e.yellow_cards, 5))}</span>`;
+    const cards = e => `<span class="yc">${'<i></i>'.repeat(e.yellow_cards % 5 || 5)}${e.yellow_cards % 5 ? '<i class="o"></i>'.repeat(5 - e.yellow_cards % 5) : ''}</span>`;
     // Five bookings before Gameweek 19 is a one-match ban; ten before Gameweek 32 is two; fifteen is three.
     const edge = pool.filter(e => (e.yellow_cards === 4 && gw < 19) || (e.yellow_cards === 9 && gw < 32) || e.yellow_cards === 14).sort((a, b) => b.total_points - a.total_points);
     return head('Team news', { back }) + `<div class="pad">${seg('news', scope, [['mine', 'My squad'], ['all', 'Everyone']])}`

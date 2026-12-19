@@ -13,10 +13,6 @@
   // "7 played, 2 playing, 2 to play", leaving out whatever is none.
   const progress = m => [[m.played - m.on, 'played'], [m.on, 'playing'], [m.left, 'to play']].filter(x => x[0] > 0).map(x => x.join(' ')).join(', ');
 
-  // The four chips as a two-by-two grid: the name over where it stands (ready until a gameweek,
-  // played this gameweek, or used in an earlier one).
-  const chipGrid = (list, now) => `<div class="chg">${list.map(x => `<div class="chq${x.used ? x.used === now ? ' now' : ' used' : ''}"><b>${x.label}</b><span>${x.used ? x.used === now ? 'Played this week' : 'Used GW' + x.used : x.until ? 'Ready until GW' + x.until : 'Ready'}</span></div>`).join('')}</div>`;
-
   // Fifteen players laid out as a pitch and a bench. under(player, row) is what goes below each name.
   // o.gw: the gameweek shown, so a player opens on how he scored in it; o.past: no flags, they are about today.
   function pitch(c, lineup, under, o = {}) {
@@ -140,8 +136,8 @@
         : `<div class="said">Squad as of Gameweek ${gw}</div>`;
       else if (live && live.expired) said = `<button class="said act" data-act="team-signin">Sign in to FPL again to update this</button>`;
     }
-    const chips = chipGrid(FPL.chips(c.b, hist, s.next ? s.next.id : gw), mode === 'pts' ? gw : s.next ? s.next.id : gw);
-    return head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three">${tiles}</div></div>${field}${chips}${foot ? `<p class="note" style="margin-top:10px">${foot}</p>` : ''}`;
+    const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
+    return head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three">${tiles}</div></div>${field}<div class="chips">${chips}</div>${foot ? `<p class="note" style="margin-top:10px">${foot}</p>` : ''}`;
   };
 
   acts['team-signin'] = () => A.native.tell({ type: 'signin' });
@@ -419,7 +415,7 @@
       + groupTile
       + `<div class="tile"><div class="ct">Place among you<span>by gameweek</span></div>${bump}</div>` + form + h2h
       + (benched.length ? `<div class="tile"><div class="ct">Left on the bench</div>${Charts.lolly(benched, { room: 34 })}</div>` : '')
-      + (hitters.length ? `<div class="tile"><div class="ct">Spent on hits<span>${hs.length - hitters.length ? `${hs.length - hitters.length} took none` : ''}</span></div><div class="hcards">${hitters.map(r => `<div style="--c:${colour(r.x.id)}"><b>−${r.v}</b><span>${h(who(r.x.id))}</span><small>${r.n} ${r.n === 1 ? 'week' : 'weeks'}</small></div>`).join('')}</div></div>` : '') + ever;
+      + (hitters.length ? `<div class="tile"><div class="ct">Spent on hits<span>${hs.length - hitters.length ? `${hs.length - hitters.length} took none` : ''}</span></div><div class="hcards${hitters.length < 3 ? ' wide' : ''}">${hitters.map(r => `<div style="--c:${colour(r.x.id)}"><b>−${r.v}</b><span>${h(who(r.x.id))}</span><small>${r.n} ${r.n === 1 ? 'week' : 'weeks'}</small></div>`).join('')}</div></div>` : '') + ever;
   }
 
   // All-time: your group's past FPL seasons. The records, a table of titles (finishing top of
@@ -461,7 +457,7 @@
         // Each move: the player in over the one out, and what it has brought this gameweek so far.
         const kicked = past || s.status !== 'locked', move = t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t);
         // Chips: all four for this half of the season, used or still in hand.
-        const chipRow = chipGrid(FPL.chips(c.b, hist, s.next ? s.next.id : s.current.id), gw);
+        const chipRow = FPL.chips(c.b, hist, s.next ? s.next.id : s.current.id).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'GW' + x.used : x.until ? 'Left' : ''}</small></div>`).join('');
         // You against them, week by week, when it is a rival's page.
         let h2h = '';
         if (id !== S.entry && A.everyone().includes(id)) {
@@ -473,7 +469,7 @@
           + (moves.length ? `<div class="tile"><div class="ct">Gameweek ${gw} moves${r.m.hits ? `<span style="color:var(--down)">−${r.m.hits} hit</span>` : ''}</div>${moves.map(move).join('')}</div>` : '')
           + h2h
           + (weeks.length ? `<div class="tile"><div class="ct">Points<span>${num(last.total_points)} in all</span></div>${Charts.columns(weeks.map(w => w.points), { labels: weeks.map(w => w.event), hi: past ? Math.max(0, weeks.findIndex(w => w.event === gw)) : weeks.length - 1, label: true, color: colour(id) === 'var(--faint)' ? 'var(--m1)' : colour(id) })}</div>` : '')
-          + `<div class="tile"><div class="ct">Chips</div>${chipRow}</div>` + '</div>';
+          + `<div class="tile"><div class="ct">Chips</div><div class="chips" style="margin:0">${chipRow}</div></div>` + '</div>';
       }
     }
     // ‹ Gameweek N ›: their team a week at a time, back as far as their first.

@@ -446,5 +446,7 @@
     return svg(H + 18, s);
   }
 
-  root.Charts = { ridge, dumbbell, columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
+  // The name column a set of rows needs, so two charts can line up.
+  const room = (rows, o = {}) => names(rows.map(r => ({ ...r })), 62, o);
+  root.Charts = { room, ridge, dumbbell, columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
 })(typeof self !== 'undefined' ? self : this);
