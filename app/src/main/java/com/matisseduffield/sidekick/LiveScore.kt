@@ -234,8 +234,6 @@ object LiveScore {
                 .setOngoing(!g.over)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
-                // Each game its own group, so the phone shows them side by side rather than folded into one.
-                .setGroup("game-${g.id}")
                 .setSortKey("${g.kickoff}-${g.id}")
                 .setTimeoutAfter(3 * 60 * 60 * 1000L)
                 .setCategory(Notification.CATEGORY_STATUS)
