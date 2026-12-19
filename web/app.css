@@ -300,8 +300,6 @@ a.tile { display: block; text-decoration: none; color: inherit; }
 .lr input.q::placeholder { color: var(--faint); }
 .lr input[type=date].q { flex: none; margin-left: auto; color-scheme: light dark; }
 /* A report's screenshot of the official result. */
-.shot img { display: block; width: 100%; border-radius: 14px; margin-bottom: 8px; }
-.shot .ct button { font-size: 13px; font-weight: 650; color: var(--muted); }
 /* Set-up: the button that finishes the rivals list stays in reach however long the league is. */
 .dock { position: sticky; bottom: 0; padding: 14px 14px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 14px); background: linear-gradient(to top, var(--bg) 72%, transparent); }
 .dock .btn { width: 100%; }

@@ -232,23 +232,6 @@
   const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
   const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 
-  // A picture picked for a report is made smaller (1,600 points on its longer side) and kept on the phone with it.
-  A.typed['shot!'] = async el => {
-    const file = el.files && el.files[0], gw = Number(el.dataset.gw);
-    if (!file || !gw) return;
-    try {
-      const url = URL.createObjectURL(file), img = new Image();
-      await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
-      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
-      cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(url);
-      await A.archive.put('shot/' + gw, cv.toDataURL('image/jpeg', 0.85));
-    } catch { /* not a picture the phone can read: nothing is kept */ }
-    A.draw();
-  };
-  A.acts['shot-drop'] = async el => { await A.archive.drop('shot/' + el.dataset.gw); A.draw(); };
-
   // Kept reports made before this number are made again (2: a week's transfers are netted, A for B then C for A is C for B).
   const REPORT_V = 2;
 
@@ -496,10 +479,7 @@
       const later = gw !== latest ? `<a class="lr tall" href="#/report/${latest}" data-act="week">Latest report<span>Gameweek ${latest}</span></a>` : '';
       if (shown.length || later) list = `<div class="tile"><div class="ct">Other gameweeks</div>${later}${shown.map(row).join('')}</div>`;
     }
-    // The official result, if you keep a screenshot of it with the report.
-    const pic = await A.archive.get('shot/' + gw);
-    const shot = `<div class="tile slim shot">${pic ? `<div class="ct" style="margin:8px 0 10px">Official result<button data-act="shot-drop" data-gw="${gw}">Remove</button></div><img src="${h(pic)}" alt="Your screenshot of the official result">` : `<label class="lr tall">Add a screenshot<input type="file" accept="image/*" hidden data-input="shot" data-gw="${gw}"></label>`}</div>`;
     const gone = rec.lost && rec.lost.length ? `<p class="note">Data missing for ${rec.lost.map(id => h(who(id))).join(', ')}.</p>` : '';
-    return lead(`Gameweek ${gw} report`) + out.join('') + shot + list + gone + '</div>';
+    return lead(`Gameweek ${gw} report`) + out.join('') + list + gone + '</div>';
   };
 })();
