@@ -466,6 +466,7 @@ enum Notices {
             content.title = item["title"] as? String ?? ""
             content.body = item["body"] as? String ?? ""
             content.sound = .default
+            if let route = item["route"] as? String { content.userInfo = ["route": route] }
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: at / 1000))
             let id = item["id"] as? String ?? String(Int(at))
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
@@ -493,7 +494,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        DispatchQueue.main.async { App.openedReminder() }
+        let route = response.notification.request.content.userInfo["route"] as? String
+        DispatchQueue.main.async { App.openedReminder(route) }
         completionHandler()
     }
 }

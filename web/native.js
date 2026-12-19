@@ -141,12 +141,13 @@
   }
 
   // ---- Deadline reminders ------------------------------------------------------
-  // S.remind: { day: true, hours: true } for a reminder a day and two hours
-  // before each deadline. The page plans the next few and the shell sets them.
+  // S.remind: { day, hours, out } for a reminder a day and two hours before each
+  // deadline, and one when everyone's teams are out (an hour after it). Each says
+  // which screen a tap opens. The page plans the next few and the shell sets them.
   async function remind() {
     const want = S.remind || {}, items = [];
     try {
-      if (N.allowed !== false && (want.day || want.hours)) {
+      if (N.allowed !== false && (want.day || want.hours || want.out)) {
         const c = await core(), next = c.season.next;
         // For the next deadline, your starters who may not play, as they stand now.
         let check = '';
@@ -156,8 +157,10 @@
         } catch { /* reminders go without it */ }
         for (const e of c.b.events.filter(e => Date.parse(e.deadline_time) > Date.now()).slice(0, 4)) {
           const at = Date.parse(e.deadline_time), when = A.parts(at), more = next && e.id === next.id ? check : '';
-          if (want.day && at - 86400e3 > Date.now()) items.push({ id: `d${e.id}`, at: at - 86400e3, title: `Gameweek ${e.id} deadline tomorrow`, body: `${when.day}, ${when.time}${more}` });
-          if (want.hours && at - 7200e3 > Date.now()) items.push({ id: `h${e.id}`, at: at - 7200e3, title: `Gameweek ${e.id} deadline in two hours`, body: `Today at ${when.time}${more}` });
+          if (want.day && at - 86400e3 > Date.now()) items.push({ id: `d${e.id}`, at: at - 86400e3, title: `Gameweek ${e.id} deadline tomorrow`, body: `${when.day}, ${when.time}${more}`, route: 'team' });
+          if (want.hours && at - 7200e3 > Date.now()) items.push({ id: `h${e.id}`, at: at - 7200e3, title: `Gameweek ${e.id} deadline in two hours`, body: `Today at ${when.time}${more}`, route: 'team' });
+          // FPL shows everyone's picks a little while after the deadline; an hour on, they are nearly always out.
+          if (want.out) items.push({ id: `o${e.id}`, at: at + 3600e3, title: `Gameweek ${e.id} teams are out`, body: 'View predictions', route: 'predict' });
         }
       }
       tell({ type: 'notify', items });

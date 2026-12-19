@@ -28,8 +28,9 @@ enum App {
         }
     }
 
-    /// A tapped deadline reminder opens the squad.
-    static func openedReminder() { open("team") }
+    /// A tapped reminder opens the screen it is about: the squad before a deadline,
+    /// the forecast once the teams are out.
+    static func openedReminder(_ route: String?) { open(route ?? "team") }
 
     /// A home screen widget tapped: sidekick-widget://open/<screen>.
     static func opened(link: URL) {

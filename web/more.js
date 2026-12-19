@@ -358,9 +358,9 @@
     ].filter(Boolean);
     const group = `<div class="sl">Group</div><div class="gts${tiles.length % 2 ? ' odd' : ''}">${tiles.join('')}</div>`;
     const reminders = inApp ? sec('Notifications', [
+      ...[['day', 'Deadline, a day before'], ['hours', 'Deadline, two hours before'], ['out', 'Teams are out']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${word}<i class="tog"></i></button>`),
       `<button class="lr tall tg${S.live !== false ? ' on' : ''}" data-act="live-score">Live score<i class="tog"></i></button>`,
-      ...[['day', 'Deadline, a day before'], ['hours', 'Deadline, two hours before']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${word}<i class="tog"></i></button>`),
-      A.native.allowed === false && (want.day || want.hours || S.live !== false) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">Notifications are off<span>Turn on</span></button>` : '',
+      A.native.allowed === false && (want.day || want.hours || want.out || S.live !== false) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">Notifications are off<span>Turn on</span></button>` : '',
     ]) : '';
     const look = `<div class="sl">Look</div><div class="tile slim lst"><div class="lr tall">Theme<span class="seg2">${[['system', 'Auto'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</span></div>`
       + `<label class="lr tall"><span class="nm" style="margin:0;white-space:nowrap">Time zone</span><select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`;
