@@ -18,7 +18,7 @@ const KEEP_STALE = 7 * 86400; // how long a copy stays as the fallback
 // [pattern for the path and query after /api/fpl/, seconds a copy is fresh]
 const ROUTES = [
   [/^bootstrap-static\/$/, 300],
-  [/^fixtures\/$/, 60], // the scores and minutes of the matches being played are in it
+  [/^fixtures\/$/, 300],
   [/^fixtures\/\?event=\d{1,2}$/, 60],
   [/^event-status\/$/, 60],
   [/^event\/\d{1,2}\/live\/$/, 60],
