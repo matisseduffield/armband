@@ -22,6 +22,13 @@
     }
     return x0;
   }
+  // A label cut with "…" to fit `room` units, for names at the right-hand end of a line.
+  function cut(name, room, size, bold) {
+    let t = String(name);
+    if (wide(t, size, bold) <= room) return t;
+    while (t.length > 2 && wide(t + '…', size, bold) > room) t = t.slice(0, -1);
+    return t.trimEnd() + '…';
+  }
   // Labels that want to sit at .want (a y), placed at least `gap` apart between lo and hi without
   // changing their order: overlapping ones are gathered into a block centred on where they want to be.
   function spread(items, gap, lo, hi) {
@@ -76,12 +83,12 @@
       s += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.width || 2}" stroke-linejoin="round" stroke-linecap="round" ${l.dash ? 'stroke-dasharray="5 4"' : ''}/><circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="${l.color}" stroke="var(--card)" stroke-width="2"/>`;
       ends.push({ x: last[0] + 9, y: last[1] + 4, l });
     }
-    // Names at the line ends, in the lines' order, at least 14 apart and inside the chart: names that
+    // Names at the line ends, in the lines' order, at least 15 apart and inside the chart: names that
     // would touch are gathered round their middle, and a name moved off its line gets a short lead to it.
-    s += spread(ends.map(e => ({ want: e.y, e })), 14, 12, H - 8).map(({ y, e }) => {
+    s += spread(ends.map(e => ({ want: e.y, e })), 15, 12, H - 8).map(({ y, e }) => {
       const moved = Math.abs(y - e.y) > 3, lx = e.x + (moved ? 6 : 0);
       return (moved ? `<path d="M${e.x - 3} ${e.y - 4}L${lx - 3} ${y - 4}" stroke="${e.l.color}" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".7"/>` : '')
-        + T(lx, y, e.l.name, { s: 12, w: e.l.bold ? 750 : 600, f: 'var(--ink)' });
+        + T(lx, y, cut(e.l.name, W - lx - 2, 12, e.l.bold), { s: 12, w: e.l.bold ? 750 : 600, f: 'var(--ink)' });
     }).join('');
     // Held: every line's value that gameweek, top of the chart first.
     const say = o.tip || o.fmt || (v => r1(v)), one = series.length === 1;
@@ -178,7 +185,10 @@
     return svg(rows.length * rh, rows.map((r, i) => {
       const y = i * rh + rh / 2;
       let x = x0, s = T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' });
-      for (const v of r.parts.filter(v => v > 0)) { const w = v * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}"/>`; x += w; }
+      // Parts too thin to tell apart are run together into one softer piece after the big ones.
+      const pos = r.parts.filter(v => v > 0), big = pos.filter(v => v * sc >= 10), small = pos.filter(v => v * sc < 10).reduce((a, v) => a + v, 0);
+      for (const v of big) { const w = v * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}"/>`; x += w; }
+      if (small > 0) { const w = small * sc; s += `<rect x="${x.toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}" opacity=".6"/>`; x += w; }
       if (r.rest > 0) { const w = r.rest * sc; s += `<rect x="${(x + 2).toFixed(1)}" y="${y - 6}" width="${Math.max(w - 2, 1).toFixed(1)}" height="12" rx="2.5" fill="${r.color}" opacity=".3"/>`; x += w + 2; }
       return s + T(x + 6, y + 4.5, r.tip, { s: 13, w: 700, f: 'var(--ink)' });
     }).join(''));
@@ -261,20 +271,23 @@
   // A bump chart: each one's place week by week as a line, first at the top, names at the right
   // where they finish. names: [{ name, color, bold }]; grid[r]: places by week (null when unknown).
   function bump(names_, grid, labels) {
-    const n = names_.length, rh = 22, x0 = 18, x1 = W - 74, H = n * rh + 18, cols = Math.max(labels.length, 2);
+    const n = names_.length, rh = 22, x0 = 18, x1 = W - 74, H = n * rh + 22, cols = Math.max(labels.length, 2);
     const sx = i => x0 + i / (cols - 1) * (x1 - x0), sy = p => 10 + (p - 1) * rh;
+    // Each week a row each: people level on points (the same place) sit one under the other.
+    const slot = grid.map(() => []);
+    for (let i = 0; i < cols; i++) grid.map((g, r) => [g[i], r]).filter(([p]) => p != null).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([, r], k) => { slot[r][i] = k + 1; });
     let s = [...Array(n)].map((_, k) => T(x0 - 8, sy(k + 1) + 4, k + 1, { a: 'end', s: 10.5 })).join('');
     const order = names_.map((nm, r) => r).sort((a, b) => (names_[a].bold ? 1 : 0) - (names_[b].bold ? 1 : 0));
     for (const r of order) {
-      const nm = names_[r], pts = grid[r].map((p, i) => p == null ? null : [sx(i), sy(p)]).filter(Boolean);
+      const nm = names_[r], pts = grid[r].map((p, i) => p == null ? null : [sx(i), sy(slot[r][i])]).filter(Boolean);
       if (!pts.length) continue;
       const d = pts.map((q, i) => i ? `C${((pts[i - 1][0] + q[0]) / 2).toFixed(1)} ${pts[i - 1][1].toFixed(1)} ${((pts[i - 1][0] + q[0]) / 2).toFixed(1)} ${q[1].toFixed(1)} ${q[0].toFixed(1)} ${q[1].toFixed(1)}` : `M${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('');
       const last = pts[pts.length - 1];
       s += `<path d="${d}" fill="none" stroke="${nm.color}" stroke-width="${nm.bold ? 3.4 : 2.2}" stroke-linecap="round" opacity="${nm.bold ? 1 : .8}"/><circle cx="${last[0]}" cy="${last[1]}" r="${nm.bold ? 5 : 4}" fill="${nm.color}" stroke="var(--card)" stroke-width="1.5"/>`
-        + T(last[0] + 9, last[1] + 4.5, nm.name, { s: 12.5, w: nm.bold ? 780 : 620, f: 'var(--ink)' });
+        + T(last[0] + 9, last[1] + 4.5, cut(nm.name, W - last[0] - 11, 12.5, nm.bold), { s: 12.5, w: nm.bold ? 780 : 620, f: 'var(--ink)' });
     }
-    s += gwTicks(labels).map(i => T(sx(i), H - 2, labels[i], { a: 'middle' })).join('');
-    const p = labels.map((l, i) => ({ x: r1(sx(i)), t: gwWord(l), r: names_.map((nm, r) => grid[r][i] == null ? null : [nm.name, th(grid[r][i]), nm.color, r1(sy(grid[r][i])), grid[r][i]]).filter(Boolean).sort((a, b) => a[4] - b[4]).map(x => x.slice(0, 4)) })).filter(q => q.r.length);
+    s += gwTicks(labels).map(i => T(sx(i), H - 5, labels[i], { a: 'middle' })).join('');
+    const p = labels.map((l, i) => ({ x: r1(sx(i)), t: gwWord(l), r: names_.map((nm, r) => grid[r][i] == null ? null : [nm.name, th(grid[r][i]), nm.color, r1(sy(slot[r][i])), slot[r][i]]).filter(Boolean).sort((a, b) => a[4] - b[4]).map(x => x.slice(0, 4)) })).filter(q => q.r.length);
     return svg(H, s, { p });
   }
 
@@ -282,13 +295,16 @@
   // rows: [{ name, color, bold, a (place before), b (place after), tip (shown after the name on the right) }]
   function slope(rows) {
     const n = rows.length, rh = 24, H = n * rh + 8, xa = 104, xb = W - 104, sy = p => 12 + (p - 1) * rh;
+    // A row each side, so people level on points (the same place) sit one under the other.
+    const slots = k => { const at = new Map(); rows.map((r, i) => [r, i]).sort((x, y) => x[0][k] - y[0][k] || x[1] - y[1]).forEach(([r], i) => at.set(r, i + 1)); return at; };
+    const A = slots('a'), B = slots('b');
     let s = T(xa, 0 + 8, '', {});
     for (const r of rows.slice().sort((x, y) => (x.bold ? 1 : 0) - (y.bold ? 1 : 0))) {
-      const ya = sy(r.a), yb = sy(r.b), up = r.b < r.a, down = r.b > r.a;
+      const ya = sy(A.get(r)), yb = sy(B.get(r)), up = r.b < r.a, down = r.b > r.a;
       s += `<path d="M${xa} ${ya}C${(xa + xb) / 2} ${ya} ${(xa + xb) / 2} ${yb} ${xb} ${yb}" fill="none" stroke="${r.color}" stroke-width="${r.bold ? 3.2 : 2}" opacity="${up || down || r.bold ? 1 : .45}"/>`
         + `<circle cx="${xa}" cy="${ya}" r="4" fill="${r.color}"/><circle cx="${xb}" cy="${yb}" r="${r.bold ? 5.5 : 4.5}" fill="${r.color}" stroke="var(--card)" stroke-width="1.5"/>`
-        + T(xa - 10, ya + 4.5, `${r.a}  ${r.name}`, { a: 'end', s: 12.5, w: r.bold ? 760 : 600, f: 'var(--muted)' })
-        + T(xb + 10, yb + 4.5, `${r.b}  ${r.name}`, { s: 12.5, w: r.bold ? 780 : 650, f: up ? 'var(--accent)' : down ? 'var(--down)' : 'var(--ink)' });
+        + T(xa - 10, ya + 4.5, `${r.a}  ${cut(r.name, xa - 12 - wide(r.a + '  ', 12.5), 12.5, r.bold)}`, { a: 'end', s: 12.5, w: r.bold ? 760 : 600, f: 'var(--muted)' })
+        + T(xb + 10, yb + 4.5, `${r.b}  ${cut(r.name, W - xb - 12 - wide(r.b + '  ', 12.5), 12.5, r.bold)}`, { s: 12.5, w: r.bold ? 780 : 650, f: up ? 'var(--accent)' : down ? 'var(--down)' : 'var(--ink)' });
     }
     return svg(H, s);
   }
@@ -306,10 +322,14 @@
   function mini(vals, color, o = {}) {
     const w = o.w || 120, hgt = o.h || 34, ok = vals.filter(v => v != null);
     if (ok.length < 2) return '';
-    const lo = Math.min(...ok, o.lo ?? Infinity), hi = Math.max(...ok, o.hi ?? -Infinity), sx = i => 3 + i / (vals.length - 1) * (w - 6), sy = v => 3 + (hi - v) / Math.max(hi - lo, 1) * (hgt - 6);
+    const refs = (o.ref || []).filter(v => v != null);
+    const lo = Math.min(...ok, ...refs, o.lo ?? Infinity), hi = Math.max(...ok, ...refs, o.hi ?? -Infinity), sx = i => 3 + i / (vals.length - 1) * (w - 6), sy = v => 3 + (hi - v) / Math.max(hi - lo, 1) * (hgt - 6);
     const p = vals.map((v, i) => v == null ? null : [sx(i), sy(v)]).filter(Boolean), d = 'M' + p.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L'), g = 'mn' + (grad++), last = p[p.length - 1];
+    // o.ref: a value for each point (the group's average that week), drawn as a dashed line.
+    const rp = (o.ref || []).map((v, i) => v == null ? null : [sx(i), sy(v)]).filter(Boolean);
+    const ref = rp.length > 1 ? `<path d="M${rp.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L')}" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="3 3" opacity=".75" vector-effect="non-scaling-stroke"/>` : '';
     const avg = o.avg != null ? `<line x1="0" x2="${w}" y1="${sy(o.avg)}" y2="${sy(o.avg)}" stroke="var(--muted)" stroke-dasharray="3 3" opacity=".6"/>` : '';
-    return `<svg class="mini" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".3"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${avg}<path d="${d}L${last[0]} ${hgt}L${p[0][0]} ${hgt}Z" fill="url(#${g})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+    return `<svg class="mini" viewBox="0 0 ${w} ${hgt}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".3"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${avg}${ref}<path d="${d}L${last[0]} ${hgt}L${p[0][0]} ${hgt}Z" fill="url(#${g})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
 
   // Lines with a shaded band behind them, from each week's lowest to its highest (the group's range).
@@ -426,5 +446,7 @@
     return svg(H + 18, s);
   }
 
-  root.Charts = { ridge, dumbbell, columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
+  // The name column a set of rows needs, so two charts can line up.
+  const room = (rows, o = {}) => names(rows.map(r => ({ ...r })), 62, o);
+  root.Charts = { room, ridge, dumbbell, columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
 })(typeof self !== 'undefined' ? self : this);

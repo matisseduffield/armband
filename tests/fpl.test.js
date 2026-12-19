@@ -179,6 +179,19 @@ test('an invite link can carry the house rules, and they read back the same', ()
   assert.equal(FPL.inviteLink(314, [11, 22], { show: 'both', ledger: [] }), 'https://sidekick.teloone.au/join/314/11.22', 'an empty ledger adds nothing');
   assert.deepStrictEqual(FPL.inviteFrom('#/join/314/11.22/not-a-ledger-at-all'), { league: 314, ids: [11, 22] }, 'a part that does not read as rules is ignored');
   assert.equal(FPL.invite(314, [11, 22, 33], rules), '#' + link.slice('https://sidekick.teloone.au'.length));
+  assert.equal(back.rules.hitsWeek, undefined, 'hits stay off the total only unless the group says otherwise');
+  const hits = FPL.inviteFrom(FPL.inviteLink(314, [11, 22], { show: 'official', ledger: [], hitsWeek: true }));
+  assert.deepStrictEqual([hits.rules.hitsWeek, hits.rules.ledger.length], [true, 0], 'hits off the week travel on their own');
+});
+test('every-gameweek house rules: top score gains, lowest loses, ties share, only weeks all played', () => {
+  const wk = (event, points, cost = 0) => ({ event, points, event_transfers_cost: cost });
+  const hs = { 1: [wk(1, 60), wk(2, 50, 8), wk(3, 40), wk(4, 70)], 2: [wk(1, 55), wk(2, 46), wk(3, 40), wk(4, 30)], 3: [wk(1, 55), wk(2, 30), wk(3, 40)] };
+  assert.deepStrictEqual(FPL.weekly(hs, { win: 3, low: 2 }), { 1: 6, 2: -2, 3: -4 }, 'week 3 all level counts for nobody, week 4 not all played');
+  assert.deepStrictEqual(FPL.weekly(hs, { win: 3, low: 2, hitsWeek: true }), { 1: 3, 2: 1, 3: -4 }, 'a hit can cost the week');
+  assert.deepStrictEqual(FPL.weekly(hs, { win: 3 }, 2, 2), { 1: 3 });
+  assert.deepStrictEqual(FPL.weekly(hs, {}), {});
+  const back = FPL.inviteFrom(FPL.inviteLink(314, [11, 22], { show: 'adjusted', ledger: [], win: 3, low: 25 }));
+  assert.deepStrictEqual([back.rules.win, back.rules.low, back.rules.show], [3, undefined, 'adjusted'], 'more than 20 is not read');
 });
 test('a league link, and what counts as a link to start from', () => {
   assert.equal(FPL.leagueId('https://fantasy.premierleague.com/leagues/41522/standings/c'), 41522);
@@ -208,7 +221,15 @@ test('a match: points by player, bonus as it stands, and what happened', () => {
   const boot = { elements: [{ id: 1, team: 1 }, { id: 2, team: 1 }, { id: 3, team: 2 }, { id: 4, team: 3 }] };
   const live = { elements: [line(1, [['minutes', 2, 90], ['goals_scored', 8, 2]]), line(2, [['minutes', 1, 30]]), line(3, [['minutes', 2, 90], ['yellow_cards', -1, 1]]), line(4, [['minutes', 2, 90]])] };
   const stats = [{ identifier: 'goals_scored', h: [{ element: 1, value: 2 }], a: [] }, { identifier: 'yellow_cards', h: [], a: [{ element: 3, value: 1 }] }, { identifier: 'bps', h: [{ element: 1, value: 40 }, { element: 2, value: 5 }], a: [{ element: 3, value: 12 }] }];
-  const on = FPL.match(boot, { id: 9, team_h: 1, team_a: 2, started: true, finished: false, stats }, live);
+  // While the match is played, no bonus yet: the bonus points system moves too much.
+  const playing = FPL.match(boot, { id: 9, team_h: 1, team_a: 2, started: true, finished_provisional: false, finished: false, stats }, live);
+  assert.equal(playing.provisional, false);
+  assert.deepStrictEqual(playing.players.map(p => [p.id, p.points, p.bonus]), [[1, 10, 0], [3, 1, 0], [2, 1, 0]]);
+  const players = FPL.livePlayers({ elements: boot.elements }, [{ id: 9, event: 3, team_h: 1, team_a: 2, started: true, finished_provisional: false, finished: false, stats }], { elements: [{ id: 1, stats: { total_points: 10, minutes: 90, bonus: 0 }, explain: [] }] }, 3);
+  assert.equal(players[1].points, 10, 'no bonus during the match');
+  const over = FPL.livePlayers({ elements: boot.elements }, [{ id: 9, event: 3, team_h: 1, team_a: 2, started: true, finished_provisional: true, finished: false, stats }], { elements: [{ id: 1, stats: { total_points: 10, minutes: 90, bonus: 0 }, explain: [] }] }, 3);
+  assert.equal(over[1].points, 13, 'bonus as it stands once the match is over');
+  const on = FPL.match(boot, { id: 9, team_h: 1, team_a: 2, started: true, finished_provisional: true, finished: false, stats }, live);
   assert.equal(on.provisional, true);
   assert.deepStrictEqual(on.players.map(p => [p.id, p.points, p.bonus]), [[1, 13, 3], [3, 3, 2], [2, 2, 1]], 'only this match counts, and only its two teams');
   assert.deepStrictEqual(on.events.goals_scored, [{ id: 1, value: 2 }]);
@@ -226,9 +247,46 @@ test('squads overlap: who shares what, and what only one has', () => {
   assert.deepStrictEqual(o.owners[12], [1, 2, 3]);
   assert.deepStrictEqual(o.only, { 1: [10], 2: [13], 3: [14] });
 });
-test('head to head counts each week on points less transfer costs', () => {
+test('head to head counts each week as FPL does, or less transfer costs when the group says so', () => {
   const wk = (event, points, cost = 0) => ({ event, points, event_transfers_cost: cost });
-  const [d] = FPL.headToHead({ 1: [wk(1, 60), wk(2, 50, 4), wk(3, 40)], 2: [wk(1, 55), wk(2, 46), wk(3, 70), wk(4, 80)] }, 1);
+  const hs = { 1: [wk(1, 60), wk(2, 50, 4), wk(3, 40)], 2: [wk(1, 55), wk(2, 46), wk(3, 70), wk(4, 80)] };
+  const [d] = FPL.headToHead(hs, 1, true);
   assert.deepStrictEqual([d.id, d.won, d.drawn, d.lost], [2, 1, 1, 1]);
   assert.deepStrictEqual(d.weeks, [{ gw: 1, by: 5 }, { gw: 2, by: 0 }, { gw: 3, by: -30 }], 'a week only one of them played is left out');
+  const [f] = FPL.headToHead(hs, 1);
+  assert.deepStrictEqual([f.won, f.drawn, f.lost], [2, 0, 1], 'FPL takes hits off the total, not the week');
+});
+
+test('fpl: the league table, finished matches and those under way', () => {
+  const teams = [{ id: 1, name: 'Ash' }, { id: 2, name: 'Birch' }, { id: 3, name: 'Cedar' }];
+  const fx = [
+    { id: 1, team_h: 1, team_a: 2, team_h_score: 2, team_a_score: 0, started: true, finished: true, kickoff_time: '2026-08-01T12:00:00Z' },
+    { id: 2, team_h: 3, team_a: 1, team_h_score: 1, team_a_score: 1, started: true, finished: true, kickoff_time: '2026-08-08T12:00:00Z' },
+    { id: 3, team_h: 2, team_a: 3, team_h_score: 3, team_a_score: 0, started: true, finished: false, finished_provisional: false, kickoff_time: '2026-08-15T12:00:00Z' },
+    { id: 4, team_h: 1, team_a: 3, team_h_score: null, team_a_score: null, started: false, finished: false, kickoff_time: '2026-08-22T12:00:00Z' },
+  ];
+  const now = FPL.table(fx, teams), ash = now.find(r => r.id === 1), birch = now.find(r => r.id === 2);
+  assert.deepStrictEqual(now.map(r => r.id), [1, 2, 3]);
+  assert.strictEqual(ash.pts, 4); assert.strictEqual(ash.gd, 2); assert.deepStrictEqual(ash.form, ['w', 'd']); assert.strictEqual(ash.cs, 1);
+  assert.deepStrictEqual(ash.home, { w: 1, d: 0, l: 0 }); assert.deepStrictEqual(ash.away, { w: 0, d: 1, l: 0 });
+  // Birch's live win counts for points but not yet for form.
+  assert.strictEqual(birch.pts, 3); assert.strictEqual(birch.live, true); assert.deepStrictEqual(birch.form, ['l']);
+  const before = FPL.table(fx, teams, false);
+  assert.deepStrictEqual(before.map(r => r.id), [1, 3, 2]);
+  assert.strictEqual(before.find(r => r.id === 2).live, false);
+});
+
+test('allTime: titles, places, ties, seasons with one player left out', () => {
+  const s = n => ({ season_name: n[0], total_points: n[1], rank: n[2] });
+  const a = FPL.allTime({
+    1: [s(['2023/24', 2400, 50000]), s(['2024/25', 2300, 90000]), s(['2022/23', 2100, 300000])],
+    2: [s(['2023/24', 2350, 70000]), s(['2024/25', 2300, 95000])],
+    3: [s(['2024/25', 2200, 200000])],
+  });
+  assert.deepStrictEqual(a.seasons.map(x => x.season), ['2024/25', '2023/24']); // 2022/23 had one of you
+  assert.deepStrictEqual(a.seasons[0].rows.map(r => r.place), [1, 1, 3]); // tied on 2300
+  assert.deepStrictEqual(a.table.map(m => [m.id, m.titles, m.seasons]), [[1, 2, 2], [2, 1, 2], [3, 0, 1]]);
+  assert.deepStrictEqual(a.most, { id: 1, season: '2023/24', points: 2400 });
+  assert.deepStrictEqual(a.top, { id: 1, season: '2023/24', rank: 50000 });
+  assert.strictEqual(FPL.allTime({ 1: [s(['2024/25', 1, 1])], 2: [] }), null);
 });

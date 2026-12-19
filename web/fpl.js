@@ -114,10 +114,11 @@
     for (const f of games) for (const t of [f.team_h, f.team_a]) (teamGames[t] ||= []).push(f);
     const liveById = byId(live && live.elements);
 
-    // Matches under way or just over, where FPL has not handed out bonus yet.
+    // Matches over, where FPL has not handed out bonus yet. A match still being played gets
+    // none: the bonus points system moves too much until the final whistle.
     const provisional = {};
     for (const f of games) {
-      if (!f.started || f.finished) continue;
+      if (!f.finished_provisional || f.finished) continue;
       const bps = (f.stats || []).find(s => s.identifier === 'bps');
       if (!bps) continue;
       const rows = [...bps.a, ...bps.h].map(r => ({ element: r.element, bps: r.value }));
@@ -357,6 +358,28 @@
     return out;
   }
 
+  // Every-gameweek house rules: the week's top score gets rules.win, the lowest loses rules.low
+  // (a tie gives it to each of them). Weeks count from `from` to `upTo`, and only those all of
+  // them played. Week scores are FPL's, less hits when the group takes them off the week.
+  // histories: { manager id: weeks }. Answers { manager id: points }.
+  function weekly(histories, rules, from = 1, upTo = 99) {
+    const out = {}, win = (rules && rules.win) || 0, low = (rules && rules.low) || 0, ids = Object.keys(histories).map(Number);
+    if ((!win && !low) || ids.length < 2) return out;
+    const score = w => w.points - (rules.hitsWeek ? w.event_transfers_cost || 0 : 0);
+    const by = ids.map(id => Object.fromEntries((histories[id] || []).map(w => [w.event, score(w)])));
+    for (let g = from; g <= Math.min(upTo, 38); g++) {
+      const s = by.map(m => m[g]);
+      if (s.some(v => v == null)) continue;
+      const hi = Math.max(...s), lo = Math.min(...s);
+      if (hi === lo) continue;
+      ids.forEach((id, i) => {
+        if (win && s[i] === hi) out[id] = (out[id] || 0) + win;
+        if (low && s[i] === lo) out[id] = (out[id] || 0) - low;
+      });
+    }
+    return out;
+  }
+
   // ---- Small helpers the page shares ---------------------------------------
 
   // 412345 -> "412k", 1234567 -> "1.2m", 987 -> "987".
@@ -400,7 +423,7 @@
       players.push({ id: l.id, team: teamOf[l.id], points, minutes: parts.minutes ? parts.minutes.value : 0, bps: bps[l.id] || 0, bonus: parts.bonus ? parts.bonus.points : 0, parts });
     }
     let provisional = false;
-    if (f.started && !f.finished && !players.some(p => p.bonus) && stat('bps').length) {
+    if (f.finished_provisional && !f.finished && !players.some(p => p.bonus) && stat('bps').length) {
       const awarded = bonusFromBps(stat('bps').map(r => ({ element: r.element, bps: r.value })));
       for (const p of players) if (awarded[p.id]) { p.bonus = awarded[p.id]; p.points += awarded[p.id]; }
       provisional = true;
@@ -422,11 +445,11 @@
     return { owners, shared, only };
   }
 
-  // One manager against each of the others, gameweek by gameweek, on what each week counted for
-  // (points less what extra transfers cost). histories: { manager id: weeks }. Answers
+  // One manager against each of the others, gameweek by gameweek, on each week's score: FPL's
+  // points, or with hits taken off when the group counts them (hitsWeek). histories: { manager id: weeks }. Answers
   // [{ id, won, drawn, lost, weeks: [{ gw, by (your margin: above nothing is a win) }] }].
-  function headToHead(histories, me) {
-    const net = w => w.points - (w.event_transfers_cost || 0), mine = {};
+  function headToHead(histories, me, hitsWeek = false) {
+    const net = w => w.points - (hitsWeek ? w.event_transfers_cost || 0 : 0), mine = {};
     for (const w of histories[me] || []) mine[w.event] = net(w);
     return Object.keys(histories).map(Number).filter(id => id !== me).map(id => {
       const weeks = (histories[id] || []).filter(w => mine[w.event] != null).map(w => ({ gw: w.event, by: mine[w.event] - net(w) }));
@@ -479,19 +502,22 @@
   // the first. Either is read back from wherever it was pasted. At most eight
   // teams: a group is one manager and up to seven rivals.
   // An invite can also carry the group's house rules, as a third part: which
-  // totals the table shows and the ledger, packed as letters and digits.
+  // totals the table shows, the ledger, whether hits come off the week score and
+  // the every-gameweek bonus and penalty, packed as letters and digits.
   const b64 = { to: t => btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), from: t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))) };
   const SHOWS = ['official', 'adjusted', 'both'];
   function packRules(rules, ids) {
     const rows = ((rules && rules.ledger) || []).filter(x => ids.includes(x.who)).map(x => [ids.indexOf(x.who), x.points, x.on, x.why || '']);
-    return rows.length ? '/' + b64.to(JSON.stringify([Math.max(0, SHOWS.indexOf(rules.show)), rows])) : '';
+    const hits = rules && rules.hitsWeek ? 1 : 0, win = (rules && rules.win) || 0, low = (rules && rules.low) || 0;
+    return rows.length || hits || win || low ? '/' + b64.to(JSON.stringify([Math.max(0, SHOWS.indexOf(rules.show)), rows, hits, win, low])) : '';
   }
   function unpackRules(text, ids) {
     try {
-      const [show, rows] = JSON.parse(b64.from(text));
+      const [show, rows, hits, win, low] = JSON.parse(b64.from(text)), each = v => Number.isInteger(v) && v > 0 && v <= 20 ? v : 0;
       const ledger = rows.filter(r => Number.isInteger(r[0]) && ids[r[0]] && Number.isInteger(r[1]) && r[1] && Math.abs(r[1]) <= 999 && /^\d{4}-\d\d-\d\d$/.test(r[2]))
         .map((r, i) => ({ id: 'L' + i, who: ids[r[0]], points: r[1], on: r[2], why: String(r[3] || '').slice(0, 60) }));
-      return ledger.length ? { show: SHOWS[show] || 'official', ledger } : null;
+      const more = { ...(hits === 1 ? { hitsWeek: true } : {}), ...(each(win) ? { win: each(win) } : {}), ...(each(low) ? { low: each(low) } : {}) };
+      return ledger.length || Object.keys(more).length ? { show: SHOWS[show] || 'official', ledger, ...more } : null;
     } catch { return null; }
   }
   const tail = (league, ids, rules) => `${league}/${ids.join('.')}${packRules(rules, ids)}`;
@@ -513,5 +539,60 @@
     return out;
   }
 
-  return { invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments };
+  // ---- The Premier League table ----------------------------------------------
+  // Worked out from FPL's fixtures: every finished match, and with live on, the
+  // matches under way at their current score. teams: FPL's teams (for the order
+  // when all else is level). Answers rows best first: { id, p, w, d, l, gf, ga, gd,
+  // pts, form (finished results, oldest first: 'w' 'd' 'l'), games ({ f, k, home }),
+  // home and away ({ w, d, l }), cs (clean sheets), live (a match under way counted) }.
+  function table(fixtures, teams, live = true) {
+    const rows = {};
+    for (const t of teams) rows[t.id] = { id: t.id, name: t.name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0, form: [], games: [], home: { w: 0, d: 0, l: 0 }, away: { w: 0, d: 0, l: 0 }, cs: 0, live: false };
+    const done = f => f.finished || f.finished_provisional;
+    const counted = fixtures.filter(f => f.started && f.team_h_score != null && f.team_a_score != null && rows[f.team_h] && rows[f.team_a] && (done(f) || live))
+      .sort((a, b) => (Date.parse(a.kickoff_time) || 0) - (Date.parse(b.kickoff_time) || 0));
+    for (const f of counted) {
+      const h = f.team_h_score, a = f.team_a_score;
+      for (const [r, home, us, them] of [[rows[f.team_h], true, h, a], [rows[f.team_a], false, a, h]]) {
+        const k = us > them ? 'w' : us < them ? 'l' : 'd';
+        r.p++; r[k]++; r.gf += us; r.ga += them; r.pts += k === 'w' ? 3 : k === 'd' ? 1 : 0;
+        if (done(f)) { r.form.push(k); r.games.push({ f, k, home }); r[home ? 'home' : 'away'][k]++; if (them === 0) r.cs++; } else r.live = true;
+      }
+    }
+    for (const r of Object.values(rows)) r.gd = r.gf - r.ga;
+    return Object.values(rows).sort((x, y) => y.pts - x.pts || y.gd - x.gd || y.gf - x.gf || x.name.localeCompare(y.name));
+  }
+
+  // The group's past seasons (each history's `past`), counted only where two or more of you
+  // played. pasts: { id: [{ season_name, total_points, rank }] }. Answers
+  // { seasons: [{ season, rows: [{ id, points, rank, place }] }] newest first,
+  //   table: [{ id, titles, seasons, avg, best, bestRank }] (titles, then average place),
+  //   most: { id, season, points }, top: { id, season, rank } } or null when nothing to compare.
+  function allTime(pasts) {
+    const by = {};
+    for (const [id, past] of Object.entries(pasts)) for (const p of past || []) {
+      if (!p || !p.season_name || p.total_points == null) continue;
+      (by[p.season_name] = by[p.season_name] || []).push({ id: +id, points: p.total_points, rank: p.rank || null });
+    }
+    const seasons = Object.keys(by).filter(k => by[k].length > 1).sort().reverse().map(season => {
+      const rows = by[season].sort((a, b) => b.points - a.points);
+      for (const r of rows) r.place = 1 + rows.filter(o => o.points > r.points).length;
+      return { season, rows };
+    });
+    if (!seasons.length) return null;
+    const me = {};
+    for (const s of seasons) for (const r of s.rows) {
+      const m = me[r.id] = me[r.id] || { id: r.id, titles: 0, seasons: 0, places: 0, best: null, bestRank: null };
+      m.seasons++; m.places += r.place; if (r.place === 1) m.titles++;
+      if (!m.best || r.points > m.best.points) m.best = { season: s.season, points: r.points };
+      if (r.rank && (!m.bestRank || r.rank < m.bestRank.rank)) m.bestRank = { season: s.season, rank: r.rank };
+    }
+    const table = Object.values(me).map(m => ({ id: m.id, titles: m.titles, seasons: m.seasons, avg: m.places / m.seasons, best: m.best, bestRank: m.bestRank }))
+      .sort((a, b) => b.titles - a.titles || a.avg - b.avg || b.seasons - a.seasons);
+    const most = table.reduce((x, m) => !x || m.best.points > x.points ? { id: m.id, ...m.best } : x, null);
+    const top = table.filter(m => m.bestRank).reduce((x, m) => !x || m.bestRank.rank < x.rank ? { id: m.id, ...m.bestRank } : x, null);
+    return { seasons, table, most, top };
+  }
+
+  return { table, invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments, weekly, allTime };
 });

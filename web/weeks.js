@@ -1,4 +1,4 @@
-// The gameweek screens under the League tab: the forecast before a gameweek
+// The gameweek screens under the Gameweek tab: the predictions before a gameweek
 // (this file's first half) and the report after it.
 //
 // The forecast plays the gameweek 50,000 times on the phone (predict.js) and
@@ -12,7 +12,6 @@
   const NOTE = 'Estimates from simulation, not guarantees.';
   const pct = p => p >= .995 ? '100%' : p > 0 && p < .01 ? '<1%' : Math.round(p * 100) + '%';
   const named = id => ({ name: who(id), color: colour(id), bold: id === S.entry });
-  const top = (c, over) => head(S.league ? S.league.name : 'League', { over });
   // "‹ Gameweek 16 ›", with an arrow only where there is another gameweek to go to.
   const chooser = (route, gw, all) => {
     const at = all.indexOf(gw), link = (to, mark) => to != null ? `<a href="#/${route}/${to}" data-act="week">${mark}</a>` : '<i></i>';
@@ -43,6 +42,13 @@
     };
     setTimeout(burst, 30);
   }
+  // Your expected points for the next gameweek, from your own squad (none while one is played):
+  // the record if it is ready, else null, and it is then worked out and the screen drawn again.
+  A.expected = async c => {
+    const s = c.season;
+    if (c.playing || !s.current || !s.next) return null;
+    try { const f = await forecast(c, s.next.id, true); return f.rec || null; } catch { return null; }
+  };
   const running = gw => `<div class="tile"><div class="ct">Playing Gameweek ${gw}<span>${RUNS.toLocaleString('en-AU')} times</span></div><div class="run"><i id="runbar" style="width:${job ? job.sim.runs / RUNS * 100 : 0}%"></i></div></div>`;
 
   // The forecast for the gameweek that is on or next: { rec } when there is one to
@@ -68,18 +74,19 @@
     }
     const have = got.filter(x => !x.lost).map(x => solo
       ? { id: x.id, before: (x.picks.entry_history || {}).total_points || 0, picks: now || { ...x.picks, active_chip: null, entry_history: {} } } : x);
-    const mgrs = Predict.squads(have, c.typeOf), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
+    const mgrs = Predict.squads(have, c.typeOf, A.hitsWeek()), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
     const inputs = (solo ? 'solo:' : '') + Predict.inputs(mod, mgrs, c.b), began = c.f.some(f => f.event === gw && f.started);
     const lost = got.filter(x => x.lost).map(x => x.id);
-    let rec = made[gw] || (solo ? null : await A.archive.get('predict/' + gw));
+    // Your own squad's forecast is kept as well (solo/), so Team and Home have it at once.
+    let rec = made[gw] || await A.archive.get((solo ? 'solo/' : 'predict/') + gw);
     // Once a match has kicked off the forecast stands as it was; before that, a
     // change of squads or team news plays it again.
     if (rec && (rec.inputs === inputs || (began && !rec.solo))) { made[gw] = rec; return { rec, lost }; }
     if (!mod.matches.length) return { missing: 'nogames' };
     play(gw + ':' + inputs, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
       made[gw] = { gw, squadGw, at: Date.now(), inputs, solo: !!solo, late: began, res };
-      if (!solo) A.archive.put('predict/' + gw, made[gw]);
-      if (A.where().name === 'predict') A.draw();
+      A.archive.put((solo ? 'solo/' : 'predict/') + gw, made[gw]);
+      if (['predict', 'team', 'home', 'live'].includes(A.where().name)) A.soft();
     });
     return { wait: true };
   }
@@ -95,7 +102,7 @@
     if (!games.length || games.every(f => f.finished_provisional || f.finished) || !games.some(f => f.started)) return null;
     const g = await A.gameweek(gw, A.everyone()), rows = g.rows.filter(r => !r.missing);
     if (!rows.some(r => r.id === S.entry)) return null;
-    const mgrs = Predict.squads(rows.map(r => ({ id: r.id, picks: r.picks })), c.typeOf), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
+    const mgrs = Predict.squads(rows.map(r => ({ id: r.id, picks: r.picks })), c.typeOf, A.hitsWeek()), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
     const sofar = Predict.now(mod, c.f, g.players);
     const key = gw + ':' + mod.players.map((p, i) => sofar.players[i].pts + '.' + sofar.players[i].min).join(',') + '|' + games.map(f => `${f.started ? 1 : 0}${f.finished_provisional || f.finished ? 1 : 0}${f.minutes || 0}`).join('');
     const last = inplay[gw];
@@ -108,7 +115,7 @@
           while (sim.runs < LIVE_RUNS && performance.now() - t < 40) sim.step(200);
           if (sim.runs < LIVE_RUNS) return setTimeout(burst, 0);
           liveJob = null; inplay[gw] = { key, res: sim.result() };
-          if (A.where().name === 'predict') A.draw();
+          if (A.where().name === 'predict') A.soft();
         };
         setTimeout(burst, 30);
       }
@@ -119,7 +126,7 @@
   // The live part of the forecast: where each week ends, the chance of each place, you against each
   // rival, expected against what came so far, and who is still to play.
   function liveView(c, rec, L) {
-    const net = r => r.m.points - (r.m.hits || 0), byId = FPL.byId(L.rows);
+    const net = r => A.wk(r.m.points, r.m.hits), byId = FPL.byId(L.rows);
     if (!L.res) return `<div class="tile"><div class="ct">Playing the rest of Gameweek ${rec.gw}</div><div class="run"><i style="width:60%"></i></div></div>`;
     const ms = L.res.managers.slice().sort((a, b) => b.mean - a.mean), n = ms.length, me = ms.find(m => m.id === S.entry);
     // You first: where your week should end, the chance you win it, and the place you most often take.
@@ -159,15 +166,15 @@
     const active = c.playing ? s.current.id : s.current && s.next ? s.next.id : null, solo = !c.playing;
     const all = [...new Set([...kept, ...(active ? [active] : [])])].sort((a, b) => a - b);
     const gw = Number(asked) && all.includes(Number(asked)) ? Number(asked) : active || all[all.length - 1];
-    const lead = top(c, gw ? `Gameweek ${gw} forecast` : '') + `<div class="pad">${A.leagueTabs('predict')}`;
-    if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">The season hasn’t started. The first forecast comes after the first deadline.</p></div></div>`;
+    const lead = A.weekHead(gw) + `<div class="pad">${A.weekTabs('race')}`;
+    if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">${s.current && !s.next ? 'The season is over.' : 'The first predictions come after the first deadline.'}</p></div></div>`;
     const pick = all.length > 1 ? chooser('predict', gw, all) : '';
 
     let f;
     if (gw === active) f = await forecast(c, gw, solo); else f = { rec: await A.archive.get('predict/' + gw) };
     if (f.missing) return lead + pick + `<div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${f.missing === 'nogames' ? `No matches are set for Gameweek ${gw}.` : A.missing(f.missing)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
     if (f.wait) return lead + pick + running(gw) + `<p class="note">${NOTE}</p></div>`;
-    if (!f.rec) return lead + pick + `<div class="tile"><p class="lead" style="padding:0">No forecast was kept for Gameweek ${gw}.</p></div></div>`;
+    if (!f.rec) return lead + pick + `<div class="tile"><p class="lead" style="padding:0">No predictions were kept for Gameweek ${gw}.</p></div></div>`;
     const L = gw === active && !f.rec.solo ? await liveForecast(c, gw) : null;
     return lead + pick + (f.rec.solo ? alone(c, f.rec) : full(c, f.rec, f.lost || [], L)) + '</div>';
   };
@@ -181,9 +188,14 @@
   function alone(c, rec) {
     const m = rec.res.managers[0], by = FPL.byId(rec.res.players);
     const rows = m.els.map((id, i) => ({ id, i, mean: (by[id] || { mean: 0 }).mean })).sort((a, b) => (a.i > 10) - (b.i > 10) || b.mean - a.mean);
-    const bars = Charts.bars(rows.map(r => ({ name: nameOf(c, r.id) + (r.id === m.captain ? ' (C)' : ''), value: r.mean, tip: r.mean.toFixed(1), color: 'var(--m1)', fade: r.i > 10, bold: r.id === m.captain })), { x0: 104, rh: 24 });
+    const max = Math.max(...rows.map(r => r.mean), 1);
+    const row = r => ({ name: nameOf(c, r.id) + (r.id === m.captain ? ' (C)' : ''), value: r.mean, tip: r.mean.toFixed(1), color: r.id === m.captain ? 'var(--warn)' : 'var(--m1)', fade: r.i > 10, bold: r.id === m.captain });
+    const x0 = Charts.room(rows.map(row), { x0: 104 });
+    const part = list => Charts.bars(list.map(row), { x0, rh: 24, max });
+    const bench = rows.filter(r => r.i > 10);
+    const bars = part(rows.filter(r => r.i <= 10)) + (bench.length ? `<div class="bnl">Bench</div>${part(bench)}` : '');
     return stats(m) + `<div class="st"><b>${nameOf(c, m.captain)}</b><span>Captain</span></div></div>`
-      + `<div class="tile"><div class="ct">Your players<span>Gameweek ${rec.squadGw || rec.gw - 1} squad, bench faded</span></div>${bars}</div>`
+      + `<div class="tile"><div class="ct">Your players</div>${bars}</div>`
       + foot(rec);
   }
 
@@ -227,25 +239,89 @@
   const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
   const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 
-  // A picture picked for a report is made smaller (1,600 points on its longer side) and kept on the phone with it.
-  A.typed['shot!'] = async el => {
-    const file = el.files && el.files[0], gw = Number(el.dataset.gw);
-    if (!file || !gw) return;
-    try {
-      const url = URL.createObjectURL(file), img = new Image();
-      await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
-      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
-      cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(url);
-      await A.archive.put('shot/' + gw, cv.toDataURL('image/jpeg', 0.85));
-    } catch { /* not a picture the phone can read: nothing is kept */ }
-    A.draw();
-  };
-  A.acts['shot-drop'] = async el => { await A.archive.drop('shot/' + el.dataset.gw); A.draw(); };
-
   // Kept reports made before this number are made again (2: a week's transfers are netted, A for B then C for A is C for B).
   const REPORT_V = 2;
+
+  // ---- The report as a picture, to share with the group ----------------------------
+  // Always drawn dark (it goes into chats); the managers keep their colours from the app.
+  let shown = null;   // the report on the screen: { gw, rec }
+  const DARK = { m1: '#338ced', m2: '#e76624', m3: '#00a888', m4: '#d28e05', m5: '#e24d8b', m6: '#9887ef', m7: '#eb6263', m8: '#0aac23', faint: '#6A706F' };
+  const hex = v => DARK[(/--([\w-]+)/.exec(v) || [])[1]] || DARK.faint;
+  // A report as the group counts each week: FPL's score, less transfer hits only when the house
+  // rules take them off the week. Totals and places stay as they were worked out.
+  const weekView = rec => ({ ...rec, managers: rec.managers.map(m => ({ ...m, net: m.gross != null ? A.wk(m.gross, m.hits) : m.net })).sort((a, b) => b.net - a.net || b.total - a.total) });
+
+  async function picture(gw, rec) {
+    const F = '"Hanken Grotesk", "Segoe UI", Roboto, sans-serif';
+    try { await Promise.all([700, 800].map(w => document.fonts.load(`${w} 40px "Hanken Grotesk"`))); } catch { /* the phone's own font */ }
+    const ms = rec.managers, W = 1080, P = 72, RH = 92;
+    // Up to eight rows; in a bigger group, the top seven and you.
+    const table = ms.slice().sort((a, b) => a.place - b.place);
+    let rows = table.slice(0, 8);
+    if (table.length > 8) { const me = table.find(m => m.id === S.entry); rows = table.slice(0, 7).concat(me && table.indexOf(me) >= 7 ? [me] : [table[7]]); }
+    const H = Math.max(1080, 560 + rows.length * RH + 150);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d');
+    const text = (t, px, py, font, color, align = 'left', max = 0) => {
+      x.font = font; x.fillStyle = color; x.textAlign = align; x.textBaseline = 'alphabetic';
+      let s = String(t);
+      if (max) while (s.length > 1 && x.measureText(s).width > max) s = s.slice(0, -2) + '…';
+      x.fillText(s, px, py);
+    };
+    const box = (bx, by, bw, bh, r, fill) => { x.beginPath(); x.roundRect(bx, by, bw, bh, r); x.fillStyle = fill; x.fill(); };
+    x.fillStyle = '#0E1012'; x.fillRect(0, 0, W, H);
+    text(S.league ? S.league.name : 'My group', P, 128, `700 34px ${F}`, '#979D9C', 'left', W - 2 * P);
+    text(`Gameweek ${gw}`, P, 210, `800 76px ${F}`, '#F1F3F2');
+    // The winner, on a gold wash.
+    const top = ms[0], g = x.createLinearGradient(P, 260, W - P, 450);
+    g.addColorStop(0, '#3a3017'); g.addColorStop(1, '#1d1f1c');
+    box(P, 262, W - 2 * P, 200, 40, g);
+    text(top.net, P + 44, 400, `800 120px ${F}`, '#F1F3F2');
+    x.font = `800 120px ${F}`; const nx = P + 44 + x.measureText(String(top.net)).width + 40;
+    text(who(top.id), nx, 352, `800 50px ${F}`, '#F1F3F2', 'left', W - P - 44 - nx);
+    text('wins the week', nx, 408, `650 36px ${F}`, '#E8B93C');
+    // The table: place, name, this week, total.
+    let y = 560;
+    text('GW', W - P - 230, y - 14, `700 28px ${F}`, '#979D9C', 'right');
+    text('Total', W - P - 20, y - 14, `700 28px ${F}`, '#979D9C', 'right');
+    for (const m of rows) {
+      const mine = m.id === S.entry;
+      if (mine) box(P - 16, y + 6, W - 2 * P + 32, RH - 8, 26, '#24282C');
+      const mid = y + RH / 2 + 16;
+      text(m.place, P + 22, mid, `700 36px ${F}`, '#979D9C', 'center');
+      // Up or down since the week before: a small green or red triangle.
+      const d = m.was ? m.was - m.place : 0;
+      if (d) { x.beginPath(); const ty = mid - 13; if (d > 0) { x.moveTo(P + 44, ty + 7); x.lineTo(P + 60, ty + 7); x.lineTo(P + 52, ty - 6); } else { x.moveTo(P + 44, ty - 6); x.lineTo(P + 60, ty - 6); x.lineTo(P + 52, ty + 7); } x.fillStyle = d > 0 ? '#4ADE80' : '#F08476'; x.fill(); }
+      x.beginPath(); x.arc(P + 92, mid - 12, 10, 0, Math.PI * 2); x.fillStyle = hex(A.colour(m.id)); x.fill();
+      text(who(m.id), P + 118, mid, `${mine ? 800 : 700} 40px ${F}`, '#F1F3F2', 'left', W - 2 * P - 118 - 300);
+      text(m.net, W - P - 230, mid, `800 40px ${F}`, m === top ? '#E8B93C' : '#F1F3F2', 'right');
+      text(A.num(m.total), W - P - 20, mid, `700 40px ${F}`, '#979D9C', 'right');
+      y += RH;
+    }
+    text('Fantasy Sidekick', P, H - 64, `700 30px ${F}`, '#6A706F');
+    return cv;
+  }
+  acts['share-report'] = async el => {
+    const gw = Number(el.dataset.gw);
+    if (!shown || shown.gw !== gw) return;
+    const cv = await picture(gw, shown.rec), title = `${S.league ? S.league.name + ', ' : ''}Gameweek ${gw}`;
+    if (A.native.inApp) return A.native.tell({ type: 'share', title, text: title, image: cv.toDataURL('image/png') });
+    const blob = await new Promise(done => cv.toBlob(done, 'image/png')), file = new File([blob], `gameweek-${gw}.png`, { type: 'image/png' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], title }); } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
+  // Small line icons for the season records and the awards.
+  const RI = {
+    crown: '<path d="M4 8l4 4 4-6 4 6 4-4-2 10H6z"/>', bench: '<path d="M4 11h16M6 11v7M18 11v7M5 7h14"/>',
+    minus: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7"/>', cap: '<circle cx="12" cy="12" r="8"/><path d="M14.5 9.3a3.6 3.6 0 1 0 0 5.4"/>',
+    x: '<circle cx="12" cy="12" r="8"/><path d="M14.5 9.3a3.6 3.6 0 1 0 0 5.4"/><path d="M4 4l16 16"/>', gem: '<path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 4l3 16 3-16"/>',
+    up: '<path d="M4 17l6-6 4 4 6-6"/><path d="M20 14V9h-5"/>', flag: '<path d="M5 19V5M5 6h11l-2 3.5L16 13H5"/>',
+  };
+  const ri = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${RI[k]}</svg>`;
+  // Awards: the good ones in gold and green, the bad ones in red.
+  const AWARD = { week: ['crown', 'var(--warn)', 1], diff: ['gem', 'var(--accent)', 1], climb: ['up', 'var(--accent)', 1],
+    captain: ['x', 'var(--down)', 0], bench: ['bench', 'var(--down)', 0], hits: ['minus', 'var(--down)', 0], flop: ['flag', 'var(--down)', 0] };
   async function reportFor(c, gw, final) {
     const ids = A.everyone(), same = rec => rec && rec.ids.length === ids.length && rec.ids.every((id, i) => id === ids[i]);
     const kept = await A.archive.get('report/' + gw);
@@ -276,8 +352,12 @@
   }
 
   // Eleven players as a small pitch, from a record's own names (no link to FPL's data).
+  // The captain of a team of the week: its top scorer (the first of them on a tie).
+  const skipper = (rec, list) => list.filter(p => rec.players[p.id]).reduce((a, p) => !a || rec.players[p.id].p > rec.players[a.id].p ? p : a, null);
   function eleven(rec, list) {
-    const card = p => { const x = rec.players[p.id]; return `<a class="pl" href="#/player/${p.id}">${Kits.shirt(x.t, x.y === 1)}<div class="nm"><span>${h(x.n)}</span></div><div class="pts">${x.p}</div></a>`; };
+    const cap = skipper(rec, list);
+    // The same cards as a squad's pitch: C badge, shirt, then the name over the points (green from 10).
+    const card = p => { const x = rec.players[p.id], c = cap && p.id === cap.id, v = c ? x.p * 2 : x.p; return `<a class="pl pc" href="#/player/${p.id}/${rec.gw}">${c ? '<b class="rl c">C</b>' : ''}${Kits.shirt(x.t, x.y === 1)}<div class="plate"><div class="nm" data-min=".64"><span>${h(x.n)}</span></div><div class="pts${v >= 10 ? ' big' : ''}">${v}</div></div></a>`; };
     return `<div class="pitch flat">${[1, 2, 3, 4].map(t => `<div class="prow">${list.filter(p => rec.players[p.id] && rec.players[p.id].y === t).map(card).join('')}</div>`).join('')}</div>`;
   }
 
@@ -286,23 +366,27 @@
     // Every gameweek FPL has finished, and the one whose matches are all over while bonus is still to be confirmed.
     const done = c.b.events.filter(e => e.finished || (s.current && e.id === s.current.id && s.status === 'provisional')).map(e => e.id).sort((a, b) => a - b);
     const gw = done.includes(Number(asked)) ? Number(asked) : done[done.length - 1];
-    const lead = over => head(S.league ? S.league.name : 'League', { over }) + `<div class="pad">${A.leagueTabs('report')}`;
+    const N = A.native, canShare = gw && (!N.inApp || N.pics);
+    const lead = over => A.weekHead(over ? gw : 0, { side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' }) + `<div class="pad">${A.weekTabs('report')}`;
     if (!gw) return lead('') + `<div class="tile"><p class="lead" style="padding:0">The first report comes when the first gameweek is over.</p></div></div>`;
     const ev = c.b.events.find(e => e.id === gw), final = !!(ev.finished && ev.data_checked);
-    const rec = await reportFor(c, gw, final), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
+    const rec = weekView(await reportFor(c, gw, final)), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
+    shown = { gw, rec };
     const pn = id => h((rec.players[id] || { n: 'Player' }).n), nm = id => h(who(id));
     const out = [];
 
     // 1. The headline.
     const w = ms[0], at = ms.indexOf(me);
-    out.push(`<div class="tile glow" style="--t:var(--m4)"><div class="cap">Gameweek ${gw}<span>${rec.final ? 'Final' : 'Draft, bonus pending'}</span></div><div class="hero" style="margin-top:8px"><b>${w.net}</b><span><em class="win">${n > 1 ? nm(w.id) + ' wins the week' : 'Your gameweek'}</em><br>${n > 1 ? h(Report.story(rec, who)) : ''}</span></div></div>`
-      + `<div class="three"><div class="st"><b>${me.net}</b><span>${n > 1 ? `You, ${FPL.ordinal(at + 1)} of ${n}` : 'Points'}</span></div><div class="st"><b>${me.rank ? FPL.short(me.rank) + A.arrow(me.rankWas ? me.rankWas - me.rank : 0) : '–'}</b><span>Overall</span></div><div class="st"><b>${FPL.ordinal(me.place)}${A.arrow(me.was - me.place)}</b><span>League</span></div></div>`);
+    out.push(`<div class="tile glow" style="--t:var(--m4)"><div class="cap">Gameweek ${gw}<span>${rec.final ? 'Final' : 'Provisional'}</span></div><div class="hero" style="margin-top:8px"><b>${w.net}</b><span><em class="win">${n > 1 ? nm(w.id) + ' wins the week' : 'Your gameweek'}</em><br>${n > 1 ? h(Report.story(rec, who)) : ''}</span></div></div>`
+      + `<div class="three">${n > 1 ? `<div class="st"><b>${me.net}</b><span>You, ${FPL.ordinal(at + 1)} of ${n}</span></div>` : ''}<div class="st"><b>${me.rank ? FPL.short(me.rank) + A.arrow(me.rankWas ? me.rankWas - me.rank : 0) : '–'}</b><span>Overall</span></div>`
+      // On your own there is no place in a group: the week's average and best instead.
+      + (n > 1 ? `<div class="st"><b>${FPL.ordinal(me.place)}${A.arrow(me.was - me.place)}</b><span>Of ${n} in group</span></div>` : ev && ev.average_entry_score ? `<div class="st"><b>${ev.average_entry_score}</b><span>Average</span></div><div class="st"><b>${ev.highest_score || '–'}</b><span>Top score</span></div>` : '') + `</div>`);
 
     if (n > 1) {
       // 2. The table, before and after.
       const cols = 'grid-template-columns:38px 1fr 58px 66px', table = ms.slice().sort((a, b) => a.place - b.place || b.total - a.total);
       out.push(`<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${table.map(m =>
-        `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was - m.place)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${colour(m.id)}"></i>${nm(m.id)}</div><div class="s">${[m.chip ? CHIP[m.chip] || '' : '', m.hits ? `−${m.hits} hit` : ''].filter(Boolean).join(' · ')}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}</div>`);
+        `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}/${gw}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was - m.place)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${colour(m.id)}"></i>${nm(m.id)}</div><div class="s">${[m.chip ? CHIP[m.chip] || '' : '', m.hits ? `−${m.hits} hit` : ''].filter(Boolean).join(' · ')}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}</div>`);
 
       // 3. The table moved: each one's place before this gameweek and after it.
       if (ms.some(m => m.was)) out.push(`<div class="tile"><div class="ct">Before and after<span>${(() => { const up = ms.filter(m => m.was && m.was > m.place).sort((x, y) => (y.was - y.place) - (x.was - x.place))[0]; return up ? `${nm(up.id)} up ${up.was - up.place}` : 'no change'; })()}</span></div>${Charts.slope(ms.filter(m => m.was).map(m => ({ name: who(m.id), color: colour(m.id), bold: m.id === S.entry, a: m.was, b: m.place })))}</div>`);
@@ -311,8 +395,8 @@
       // Against the group's own average and everyone's: a stem from the group average to each score.
       const nets = ms.map(m => m.net).sort((x, y) => x - y), avg = nets.reduce((t, v) => t + v, 0) / n, mid = n % 2 ? nets[(n - 1) / 2] : (nets[n / 2 - 1] + nets[n / 2]) / 2, all = ev.average_entry_score;
       const vs = me.net - avg, fig = (v, word) => `<div><b>${v}</b><span>${word}</span></div>`;
-      out.push(`<div class="tile glow" style="--t:var(--m1)"><div class="ct">The group this week</div><div class="four gstat">${fig(Math.round(avg), 'Group avg')}${fig(all || '–', 'Everyone')}${fig(Math.round(mid), 'Median')}${fig(`<i class="${vs >= 0 ? 'gn' : 'rd'}">${vs >= 0 ? '+' : '−'}${Math.abs(Math.round(vs))}</i>`, 'You vs group')}</div>`
-        + `${Charts.lolly(ms.slice().sort((x, y) => y.net - x.net).map(m => ({ ...named(m.id), value: m.net, tip: m.hits ? `${m.net} (−${m.hits})` : m.net })), { base: avg, refs: [['Group', avg], ...(all ? [['Everyone', all, true]] : [])], room: 58 })}</div>`);
+      out.push(`<div class="tile glow" style="--t:var(--m1)"><div class="ct">The group this week</div><div class="four gstat">${fig(Math.round(avg), 'Group avg')}${fig(all || '–', 'FPL avg')}${fig(Math.round(mid), 'Median')}${fig(`<i class="${vs >= 0 ? 'gn' : 'rd'}">${vs >= 0 ? '+' : '−'}${Math.abs(Math.round(vs))}</i>`, 'You vs group')}</div>`
+        + `${Charts.lolly(ms.slice().sort((x, y) => y.net - x.net).map(m => ({ ...named(m.id), value: m.net, tip: m.hits ? `${m.net} (−${m.hits})` : m.net })), { base: avg, refs: [['Group', avg], ...(all ? [['FPL', all, true]] : [])], room: 58 })}</div>`);
     }
 
     // 5. Captains: what the armband brought, and in grey the best pick each had.
@@ -321,11 +405,11 @@
     const kit = id => { const x = rec.players[id]; return x ? Kits.shirt(x.t, x.y === 1) : ''; };
     out.push(`<div class="tile"><div class="ct">Captains<span>${n > 1 ? `${right} of ${n} picked their best` : ''}</span></div>${ms.filter(m => m.captain).slice().sort((x, y) => y.captain.pts - x.captain.pts).map(m => {
       const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2, missed = m.best && m.best.raw > m.captain.raw;
-      return `<div class="capr"><b class="dot" style="--c:${colour(m.id)}">${nm(m.id)}</b><div class="cc">${kit(m.captain.id)}<span>${pn(m.captain.id)}</span><em class="${m.captain.pts >= 16 ? 'hi' : m.captain.pts <= 4 ? 'lo' : ''}">${m.captain.pts}</em></div>${missed ? `<div class="cb2">${kit(m.best.id)}<span>${pn(m.best.id)}</span><em>${m.best.raw * twice}</em></div>` : '<div class="cb2 ok">Best pick</div>'}</div>`;
+      return `<div class="capr"><b class="dot" style="--c:${colour(m.id)}">${nm(m.id)}</b><div class="cc">${kit(m.captain.id)}<span data-min=".62">${pn(m.captain.id)}</span><em class="${m.captain.pts >= 16 ? 'hi' : m.captain.pts <= 4 ? 'lo' : ''}">${m.captain.pts}</em></div>${missed ? `<div class="cb2">${kit(m.best.id)}<span data-min=".62">${pn(m.best.id)}</span><em>${m.best.raw * twice}</em></div>` : '<div class="cb2 ok">Best pick</div>'}</div>`;
     }).join('')}</div>`);
 
     // 6. Where the points came from: a part for each player, faded for the bench.
-        out.push(`<div class="tile"><div class="ct">Points by player<span>bench faded</span></div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}</div>`);
+        out.push(`<div class="tile"><div class="ct">Points by player</div>${Charts.stack(ms.map(m => ({ ...named(m.id), parts: m.lineup.filter(l => !l.bench).map(l => l.raw * Math.max(l.mult, 1)).sort((a, b) => b - a), rest: m.bench, tip: m.gross })))}</div>`);
 
     // 6b. Hindsight: what a better armband, a better eleven and better moves would have added.
     const hind = Report.hindsight(rec);
@@ -334,24 +418,9 @@
     // 7. The forecast against what happened.
     const fc = await A.archive.get('predict/' + gw), chk = fc && !fc.solo ? Report.check(rec, fc.res) : null;
     if (chk) {
-      out.push(`<div class="tile"><div class="ct">Forecast check<span>${chk.inside} of ${chk.rows.length} in range</span></div>${Charts.ranges(chk.rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}<div class="key"><i style="background:var(--m1);opacity:.4"></i>Likely range<i style="background:var(--m1);border-radius:50%"></i>Forecast<i style="box-shadow:inset 0 0 0 2px var(--ink);border-radius:50%"></i>Real score</div></div>`);
+      out.push(`<div class="tile"><div class="ct">Predictions check<span>${chk.inside} of ${chk.rows.length} in range</span></div>${Charts.ranges(chk.rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}<div class="key"><i style="background:var(--m1);opacity:.4"></i>Likely range<i style="background:var(--m1);border-radius:50%"></i>Predicted<i style="box-shadow:inset 0 0 0 2px var(--ink);border-radius:50%"></i>Real score</div></div>`);
       const odd = [...chk.hauls, ...chk.blanks];
       if (odd.length) out.push(`<div class="tile"><div class="ct">Biggest surprises<span>points against the forecast</span></div>${Charts.diverge(odd.map(p => ({ name: (rec.players[p.id] || {}).n || '', value: p.by, color: p.by >= 0 ? 'var(--accent)' : 'var(--down)' })))}</div>`);
-    }
-
-    // 8. Transfers: each manager's week of moves netted (A for B then C for A is C for B), what they came to after
-    // hits as one bar each, then the moves themselves, the biggest first, three a manager until asked for more.
-    const movers = ms.filter(m => m.moves.length);
-    if (movers.length) {
-      const net = m => m.moves.reduce((t, x) => t + x.gain, 0) - (m.hits || 0);
-      const move = x => A.swap(c, x);
-      const open = ui.txOpen || {};
-      const blocks = movers.map(m => {
-        const list = m.moves.slice().sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)), all = open[m.id] || list.length <= 3;
-        const tags = [m.chip === 'freehit' || m.chip === 'wildcard' ? CHIP[m.chip] : '', list.length > 1 ? list.length + ' moves' : '', m.hits ? `<u>−${m.hits} hit</u>` : ''].filter(Boolean).join(' · ');
-        return `<div class="grp"><b>${nm(m.id)}</b><span>${tags}</span></div>${(all ? list : list.slice(0, 3)).map(move).join('')}${all ? '' : `<button class="btn quiet sm" data-act="tx-open" data-id="${m.id}">Show all ${list.length}</button>`}`;
-      }).join('');
-      out.push(`<div class="tile"><div class="ct">Transfers<span>after hits</span></div>${Charts.diverge(movers.map(m => ({ ...named(m.id), value: net(m) })).sort((a, b) => b.value - a.value), { fmt: signed })}<div class="sep"></div>${blocks}</div>`);
     }
 
     // 9. Chips.
@@ -360,44 +429,38 @@
 
     // 10. Team of the week: the best eleven the group owned, or FPL's own.
     const mode = ui.totw === 'game' && rec.dream.length ? 'game' : 'group', best = mode === 'game' ? rec.dream.map(id => ({ id })) : Report.groupEleven(rec);
-    out.push(`<div class="tile xi"><div class="ct">Team of the week<span>${best.reduce((t, p) => t + rec.players[p.id].p, 0)} points</span></div>${rec.dream.length ? `<div class="seg" style="margin-bottom:10px"><button data-act="set" data-k="totw" data-v="group" class="${mode === 'group' ? 'on' : ''}">${n > 1 ? 'Your group’s players' : 'Your players'}</button><button data-act="set" data-k="totw" data-v="game" class="${mode === 'game' ? 'on' : ''}">The whole game</button></div>` : ''}${eleven(rec, best)}</div>`);
+    out.push(`<div class="tile xi"><div class="ct">Team of the week<span>${best.reduce((t, p) => t + rec.players[p.id].p, 0) + (skipper(rec, best) ? rec.players[skipper(rec, best).id].p : 0)} points</span></div>${rec.dream.length ? `<div class="seg" style="margin-bottom:10px"><button data-act="set" data-k="totw" data-v="group" class="${mode === 'group' ? 'on' : ''}">${n > 1 ? 'Your group’s players' : 'Your players'}</button><button data-act="set" data-k="totw" data-v="game" class="${mode === 'game' ? 'on' : ''}">The whole game</button></div>` : ''}${eleven(rec, best)}</div>`);
 
     if (n > 1) {
-      // 11. The season so far.
-      const hist = Object.fromEntries(ms.map(m => [m.id, (rec.totals[m.id] || []).map(x => ({ event: x[0], points: x[2], event_transfers_cost: x[3], points_on_bench: x[4] }))])), ss = Report.season(hist, gw);
-      const kept = await Promise.all((await A.archive.names('report/')).map(name => A.archive.get(name))), before = kept.filter(r => r && r.gw < gw), worn = Report.armbands(before.concat(rec));
-      const fact = (label, big, small) => `<div><span>${label}</span><b>${big}</b><small>${small}</small></div>`;
-      if (ss) out.push(`<div class="tile"><div class="ct">The season so far</div><div class="facts">`
-        + fact('Best week', ss.best.points, `${nm(ss.best.id)} · GW${ss.best.gw}`) + fact('Worst week', ss.worst.points, `${nm(ss.worst.id)} · GW${ss.worst.gw}`)
-        + (ss.hits.value ? fact('Spent on hits', ss.hits.value, nm(ss.hits.id)) : '') + (ss.bench.value ? fact('Left on the bench', ss.bench.value, nm(ss.bench.id)) : '')
-        + (worn && before.length ? fact('Most captained', h(worn.name), `${worn.times} armbands`) : '') + (ss.steady ? fact('Steadiest', nm(ss.steady.id), 'least up and down') : '')
-        + `</div></div>`);
-
       // 12. Awards.
-      const aw = Report.awards(rec);
-      out.push(`<div class="tile"><div class="ct">Awards</div><div class="facts">${aw.map(a => `<div><span>${a.title}</span><b>${nm(a.id)}</b><small>${h(a.detail)}</small></div>`).join('')}</div></div>`);
+      const aw = Report.awards(rec).filter(a => AWARD[a.key]);
+      const card = a => { const [k, c] = AWARD[a.key]; return `<div class="agc" style="--c:${c}"><i>${ri(k)}</i><b>${a.title}</b><div class="agn"><i class="mdot" style="background:${colour(a.id)}"></i><span>${nm(a.id)}</span></div><small>${h(a.detail)}</small></div>`; };
+      const group = (label, c, list) => list.length ? `<div class="agh" style="color:${c}">${label}</div><div class="agd${list.length % 2 ? ' odd' : ''}">${list.map(card).join('')}</div>` : '';
+      if (aw.length) out.push(`<div class="tile"><div class="ct">Awards</div>${group('Glory', 'var(--warn)', aw.filter(a => AWARD[a.key][2]))}${group('Shame', 'var(--down)', aw.filter(a => !AWARD[a.key][2]))}</div>`);
     }
 
     // Earlier gameweeks: your score, who won, and whether you moved.
     let list = '';
     if (done.length > 1) {
       const tot = Object.fromEntries(ms.map(m => [m.id, Object.fromEntries((rec.totals[m.id] || []).map(x => [x[0], x]))])), latest = done[done.length - 1];
+      // Your score against the week's winner, both on one scale, and your place in the group after it.
+      const net = (m, g) => A.wk(tot[m.id][g][2], tot[m.id][g][3]);
       const row = g => {
-        const have = ms.filter(m => tot[m.id][g]);
-        if (!have.some(m => m.id === S.entry)) return `<a class="lr tall" href="#/report/${g}" data-act="week">Gameweek ${g}</a>`;
-        const net = m => tot[m.id][g][2] - tot[m.id][g][3], win = have.slice().sort((a, b) => net(b) - net(a))[0];
+        const have = ms.filter(m => tot[m.id][g]), pill = `<b class="owp"><small>GW</small>${g}</b>`;
+        if (!have.some(m => m.id === S.entry)) return `<a class="owr" href="#/report/${g}" data-act="week">${pill}<span></span><span></span></a>`;
+        const win = have.slice().sort((a, b) => net(b, g) - net(a, g))[0], mine = net(me, g), won = n > 1 && mine >= net(win, g);
         const place = k => tot[S.entry][k] && have.every(m => tot[m.id][k]) ? FPL.places(have.map(m => [m.id, tot[m.id][k][1]]))[S.entry] : null, now = place(g), was = place(g - 1);
-        return `<a class="lr tall" href="#/report/${g}" data-act="week">Gameweek ${g}<span>${n > 1 && win.id !== S.entry ? `${nm(win.id)} ${net(win)}, you ${net(me)}` : n > 1 ? `You won, ${net(me)}` : net(me)}</span><em>${now ? FPL.ordinal(now) + A.arrow(was ? was - now : 0) : ''}</em></a>`;
+        const w = v => (Math.max(0, v) / scale * 100).toFixed(1) + '%';
+        const label = n < 2 ? '<span></span>' : won ? '<span class="g">You won</span>' : `<span><i class="mdot" style="background:${colour(win.id)}"></i>${nm(win.id)} ${net(win, g)}</span>`;
+        return `<a class="owr" href="#/report/${g}" data-act="week">${pill}<div class="owb"><div>${label}<b>${mine}</b></div><p>${won || n < 2 ? '' : `<i style="width:${w(net(win, g))};background:color-mix(in srgb, ${colour(win.id)} 45%, transparent)"></i>`}<i style="width:${w(mine)};background:${won ? 'var(--warn)' : 'var(--m1)'}"></i></p></div><em${now === 1 ? ' class="g"' : ''}>${now ? FPL.ordinal(now) + A.arrow(was ? was - now : 0) : ''}</em></a>`;
       };
       // A record holds the weeks up to its own gameweek, so later ones are listed from the latest report only.
       const shown = done.filter(g => g !== gw && (g < gw || gw === latest)).reverse();
+      const scale = Math.max(1, ...shown.flatMap(g => ms.filter(m => tot[m.id][g]).map(m => net(m, g))));
       const later = gw !== latest ? `<a class="lr tall" href="#/report/${latest}" data-act="week">Latest report<span>Gameweek ${latest}</span></a>` : '';
-      if (shown.length || later) list = `<div class="tile slim"><div class="ct" style="margin:6px 0 2px">Other gameweeks</div>${later}${shown.map(row).join('')}</div>`;
+      if (shown.length || later) list = `<div class="tile"><div class="ct">Other gameweeks</div>${later}${shown.map(row).join('')}</div>`;
     }
-    // The official result, if you keep a screenshot of it with the report.
-    const pic = await A.archive.get('shot/' + gw);
-    const shot = `<div class="tile slim shot">${pic ? `<div class="ct" style="margin:8px 0 10px">Official result<button data-act="shot-drop" data-gw="${gw}">Remove</button></div><img src="${h(pic)}" alt="Your screenshot of the official result">` : `<label class="lr tall">Add a screenshot of the official result<input type="file" accept="image/*" hidden data-input="shot" data-gw="${gw}"></label>`}</div>`;
     const gone = rec.lost && rec.lost.length ? `<p class="note">Data missing for ${rec.lost.map(id => h(who(id))).join(', ')}.</p>` : '';
-    return lead(`Gameweek ${gw} report`) + out.join('') + shot + list + gone + '</div>';
+    return lead(`Gameweek ${gw} report`) + out.join('') + list + gone + '</div>';
   };
 })();

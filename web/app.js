@@ -27,6 +27,18 @@
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 
+  // How much bigger the phone draws text than asked (iPhone Text Size, Android font size), as
+  // --ts on the page: boxes sized for text (table columns, the rank ring) grow with it.
+  function textScale() {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;font-size:100px;line-height:1';
+    probe.textContent = 'x'; document.body.appendChild(probe);
+    const k = probe.getBoundingClientRect().height / 100; probe.remove();
+    document.documentElement.style.setProperty('--ts', Math.min(2, Math.max(.8, k || 1)).toFixed(3));
+    document.documentElement.classList.toggle('ts-big', k >= 1.2); // much larger: some rows rearrange
+  }
+  textScale();
+
   // ---- Fetching, and keeping what was fetched --------------------------------
   // Every answer is kept in memory and on the phone (IndexedDB). A screen is
   // drawn at once from what is kept; if that copy is older than its time, a
@@ -44,9 +56,9 @@
   });
   const kept = {
     get: path => store.then(db => db ? new Promise(done => { const r = db.transaction('kept').objectStore('kept').get(path); r.onsuccess = () => done(r.result || null); r.onerror = () => done(null); }) : null),
-    put: (path, rec) => store.then(db => { if (db) try { db.transaction('kept', 'readwrite').objectStore('kept').put({ at: rec.at, data: rec.data, stale: rec.stale }, path); } catch { /* full or closed: memory still has it */ } }),
-    // Copies not touched for two weeks are dropped when the app starts.
-    tidy: () => store.then(db => { if (!db) return; const old = Date.now() - 14 * 86400e3, walk = db.transaction('kept', 'readwrite').objectStore('kept').openCursor(); walk.onsuccess = () => { const c = walk.result; if (!c) return; if (c.value.at < old && !String(c.key).startsWith('archive/')) c.delete(); c.continue(); }; }),
+    put: (path, rec) => store.then(db => { if (db) try { db.transaction('kept', 'readwrite').objectStore('kept').put({ at: rec.at, data: rec.data, stale: rec.stale, final: rec.final || undefined }, path); } catch { /* full or closed: memory still has it */ } }),
+    // Copies not touched for two weeks are dropped when the app starts; a finished gameweek's (final) stay.
+    tidy: () => store.then(db => { if (!db) return; const old = Date.now() - 14 * 86400e3, walk = db.transaction('kept', 'readwrite').objectStore('kept').openCursor(); walk.onsuccess = () => { const c = walk.result; if (!c) return; if (c.value.at < old && !c.value.final && !String(c.key).startsWith('archive/')) c.delete(); c.continue(); }; }),
   };
   // What the app made itself and keeps for good (predictions, reports): kept beside FPL's
   // answers under names that start archive/, which the tidy above leaves alone.
@@ -68,7 +80,7 @@
         try { const said = (await res.json()).error; if (said === 'updating') code = 'updating'; } catch { /* not JSON */ }
         throw fail(code);
       }
-      const rec = { at: Date.now(), data: await res.json(), stale: res.headers.get('x-stale') === '1' ? Number(res.headers.get('x-kept-at')) || 1 : 0, tried: Date.now() };
+      const rec = { at: Date.now(), data: await res.json(), stale: res.headers.get('x-stale') === '1' ? Number(res.headers.get('x-kept-at')) || 1 : 0, tried: Date.now(), final: forever.has(path) };
       mem.set(path, rec); kept.put(path, rec);
       return rec;
     })().finally(() => flying.delete(path));
@@ -76,11 +88,15 @@
     return p;
   }
 
-  // The answer for one FPL path, fresh for `ttl` seconds.
+  // The answer for one FPL path, fresh for `ttl` seconds. ttl Infinity: a finished gameweek's
+  // answer, which FPL won't change again, so the copy on the phone is kept for good.
+  const forever = new Set();
   async function get(path, ttl = 300) {
+    if (ttl === Infinity) forever.add(path);
     let rec = mem.get(path);
     if (!rec) { rec = await kept.get(path); if (rec && !mem.has(path)) mem.set(path, rec); rec = mem.get(path) || rec; }
     if (!rec) return (await pull(path)).data;
+    if (ttl === Infinity && !rec.final && !rec.stale) { rec.final = true; kept.put(path, rec); }
     if (rec.stale) usedStale = usedStale ? Math.min(usedStale, rec.stale) : rec.stale;
     const old = Date.now() - rec.at >= ttl * 1000 || rec.stale;
     if (old && !(rec.tried && Date.now() - rec.tried < 30000)) {
@@ -94,13 +110,18 @@
   let C = null;
   async function core() {
     const quick = C && C.playing ? 60 : 300;
-    const [b, f] = await Promise.all([get('bootstrap-static/', quick), get('fixtures/', quick)]);
-    if (!C || C.b !== b || C.f !== f) {
-      const typeOf = {};
+    const [b, all] = await Promise.all([get('bootstrap-static/', quick), get('fixtures/', quick)]);
+    // While a gameweek is played its own matches (scores, minutes) come from that week's list,
+    // which the server keeps for a minute only; the season's list can be a few minutes behind.
+    let wk = null;
+    const was = C && C.all === all && C.b === b ? C.season : FPL.season(b, all, Date.now());
+    if (was.current && ['locked', 'live', 'provisional'].includes(was.status)) try { wk = await get(`fixtures/?event=${was.current.id}`, 45); } catch { wk = null; }
+    if (!C || C.b !== b || C.all !== all || C.wk !== wk) {
+      const typeOf = {}, by = wk && wk.length ? FPL.byId(wk) : null, f = by ? all.map(x => by[x.id] || x) : all;
       for (const e of b.elements) typeOf[e.id] = e.element_type;
-      C = { b, f, el: FPL.byId(b.elements), teams: FPL.byId(b.teams), types: FPL.byId(b.element_types), typeOf, grid: FPL.fixtureGrid(f), rated: null };
+      C = { b, f, all, wk, el: FPL.byId(b.elements), teams: FPL.byId(b.teams), types: FPL.byId(b.element_types), typeOf, grid: FPL.fixtureGrid(f), rated: null };
     }
-    C.season = FPL.season(b, f, Date.now());
+    C.season = FPL.season(b, C.f, Date.now());
     // A gameweek is being played: its deadline has passed and FPL has not yet made it final.
     C.playing = !!C.season.current && ['locked', 'live', 'provisional'].includes(C.season.status);
     return C;
@@ -110,11 +131,13 @@
   // manager's score as it stands. A manager whose picks can't be had comes
   // back as { id, missing } and the screen says so.
   async function gameweek(gw, ids) {
-    const c = await core(), over = gw < c.season.current.id || !c.playing;
-    const players = FPL.livePlayers(c.b, c.f, await get(`event/${gw}/live/`, over ? 3600 : 60), gw);
+    const c = await core(), over = gw < c.season.current.id || !c.playing, ev = c.b.events.find(e => e.id === gw) || {};
+    // Once FPL has checked a finished gameweek its answers stay as they are: kept on the phone for good.
+    const done = ev.finished && ev.data_checked, ttl = done ? Infinity : over ? 3600 : 120;
+    const players = FPL.livePlayers(c.b, c.f, await get(`event/${gw}/live/`, done ? Infinity : over ? 3600 : 60), gw);
     const rows = await Promise.all(ids.map(async id => {
       try {
-        const picks = await get(`entry/${id}/event/${gw}/picks/`, over ? 3600 : 120);
+        const picks = await get(`entry/${id}/event/${gw}/picks/`, ttl);
         const m = FPL.managerLive(picks, players, c.typeOf), eh = picks.entry_history || {};
         if (over && eh.points != null) { m.points = eh.points; m.net = eh.points - m.hits; } // FPL's own final figure
         return { id, picks, m, total: FPL.liveTotal(picks, m.net) - await carry(id) };
@@ -167,15 +190,21 @@
       try {
         const [e, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`).catch(() => null)]);
         const weeks = (hist && hist.current) || [], had = carried(weeks, from);
-        return { id, team: e.name, gw: e.summary_event_points, total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
+        const now = weeks.find(w => w.event === e.current_event) || {};
+        return { id, weeks, team: e.name, gw: e.summary_event_points == null ? null : wk(e.summary_event_points, now.event_transfers_cost), total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
       } catch (e) { return { id, lost: e.code || 'unavailable' }; }
     }));
-    // House rules: the group's own penalties and bonuses. They are added to the
-    // totals when the table is set to show adjusted totals, and carried beside
-    // them (plus) when it shows both. Last week's places count only what was
-    // entered before this gameweek's deadline.
-    const rules = S.rules || {}, plus = FPL.adjustments(rules.ledger), c = await core(), at = c.season.current ? Date.parse(c.season.current.deadline_time) : null;
-    const old = at ? FPL.adjustments(rules.ledger, at) : plus;
+    // House rules: the group's own penalties and bonuses, entered by hand or earned every
+    // finished gameweek. They are added to the totals when the table is set to show adjusted
+    // totals, and carried beside them (plus) when it shows both. Last week's places count only
+    // what was entered before this gameweek's deadline and the weeks before this one.
+    const rules = S.rules || {}, c = await core(), cur = c.season.current, at = cur ? Date.parse(cur.deadline_time) : null;
+    const hs = Object.fromEntries(rows.filter(r => !r.lost).map(r => [r.id, r.weeks])), done = Math.max(0, ...c.b.events.filter(e => e.finished).map(e => e.id));
+    auto = FPL.weekly(hs, rules, from, done);
+    const add = (x, y) => { const o = { ...x }; for (const k in y) o[k] = (o[k] || 0) + y[k]; return o; };
+    const plus = add(FPL.adjustments(rules.ledger), auto);
+    const old = at ? add(FPL.adjustments(rules.ledger, at), FPL.weekly(hs, rules, from, Math.min(done, cur.id - 1))) : plus;
+    for (const r of rows) delete r.weeks;
     for (const r of rows) if (!r.lost) {
       r.official = r.total; r.plus = plus[r.id] || 0;
       if (rules.show === 'adjusted') { r.total += r.plus; if (r.before != null) r.before += old[r.id] || 0; }
@@ -186,7 +215,14 @@
     return rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
   }
   // What house rules add to a season total wherever one is shown: nothing unless the table is set to adjusted totals.
-  const adj = id => S.rules && S.rules.show === 'adjusted' ? FPL.adjustments(S.rules.ledger)[id] || 0 : 0;
+  // auto: what the every-gameweek rules have earned each manager, as group() last worked it out.
+  let auto = {};
+  const adj = id => S.rules && S.rules.show === 'adjusted' ? (FPL.adjustments(S.rules.ledger)[id] || 0) + (auto[id] || 0) : 0;
+  const earned = () => auto;
+  // A gameweek's score as FPL shows it: transfer hits come off the season total only, unless the
+  // group's house rules take them off the week as well.
+  const hitsWeek = () => !!(S.rules && S.rules.hitsWeek);
+  const wk = (points, hits) => (points || 0) - (hitsWeek() ? hits || 0 : 0);
   const first = full => FPL.proper(full).split(' ')[0] || 'Manager';   // MITCHELL arrives from FPL in capitals: shown as Mitchell
   // Names a glance could mix up: the same, or one letter changed, added or dropped (4 letters or more).
   function close(a, b) {
@@ -223,12 +259,22 @@
     if (c != null && c < 100) return c === 0 ? (e.status === 's' ? 'Banned' : 'Out') : c + '%';
     return e.status === 'i' ? 'Injured' : e.status === 's' ? 'Banned' : e.status === 'u' || e.status === 'n' ? 'Out' : e.status === 'd' ? 'Doubt' : '';
   }
+  // Your starters who may not play in gameweek gw: flagged by FPL or without a match.
+  // picks: [{ element, cap, bench }]. Answers [{ e, cap, word, bad }], the captain first.
+  function warnings(c, picks, gw) {
+    return picks.filter(p => !p.bench).map(p => {
+      const e = c.el[p.element]; if (!e) return null;
+      const word = flag(e) || (((c.grid[e.team] || {})[gw] || []).length ? '' : 'No game');
+      return word ? { e, cap: !!p.cap, word, bad: !/%|Doubt/.test(word) } : null;
+    }).filter(Boolean).sort((a, b) => b.cap - a.cap || b.bad - a.bad);
+  }
   // A team's next match as a small coloured label. way: also say home or away.
-  function next(c, team, gw, way) {
+  // xp: his expected points, put first (then the opponent, without home or away).
+  function next(c, team, gw, way, xp) {
     const games = (c.grid[team] || {})[gw] || [];
-    if (!games.length) return `<div class="nxt" style="background:var(--f3);color:var(--f3t)">No game</div>`;
+    if (!games.length) return `<div class="nxt" style="background:var(--f3);color:var(--f3t)">${xp != null ? `<b class="xp">${xp}</b>` : 'No game'}</div>`;
     const g = games[0];
-    return `<div class="nxt" style="background:var(--f${g.fdr});color:var(--f${g.fdr}t)">${h(c.teams[g.opp].short_name)}${way ? `<small>${g.home ? 'H' : 'A'}</small>` : ''}${games.length > 1 ? ' +' + (games.length - 1) : ''}</div>`;
+    return `<div class="nxt" style="background:var(--f${g.fdr});color:var(--f${g.fdr}t)">${xp != null ? `<b class="xp">${xp}</b>` : ''}${h(c.teams[g.opp].short_name)}${way && xp == null ? `<small>${g.home ? 'H' : 'A'}</small>` : ''}${games.length > 1 ? ' +' + (games.length - 1) : ''}</div>`;
   }
 
   // ---- Pieces every screen uses ----------------------------------------------
@@ -238,7 +284,7 @@
     const one = (id, up, pts) => { const e = c.el[id] || {}, team = (c.teams[e.team] || {}).short_name;
       return `<div class="${up ? 'in' : 'out'}">${Kits.shirt(team, e.element_type === 1)}<i class="${up ? 'up' : 'dn'}"></i><b>${h(e.web_name || 'Player')}</b>${pts != null ? `<em>${pts}</em>` : ''}</div>`; };
     const g = t.gain;
-    return `<div class="sw"><div>${one(t.in, true, t.got)}${one(t.out, false, t.gave)}</div>${g != null || t.when ? `<strong class="${g > 0 ? 'p' : g < 0 ? 'n' : ''}">${g == null ? '' : (g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g)}${t.when ? `<small>${h(t.when)}</small>` : ''}</strong>` : ''}</div>`;
+    return `<div class="sw"><div>${one(t.in, true, t.got)}${one(t.out, false, t.gave)}</div>${g != null || t.when ? `<strong class="${g > 0 ? 'p' : g < 0 ? 'n' : ''}">${g == null ? '' : `<span>${(g > 0 ? '+' : g < 0 ? '−' : '') + Math.abs(g)}</span>`}${t.when ? `<small>${h(t.when)}</small>` : ''}</strong>` : ''}</div>`;
   }
   // A player as the start of a row: his shirt, then his name over a small line (sub is HTML).
   function pl(c, e, sub, strong) {
@@ -255,7 +301,7 @@
     const goal = (v, me) => `<i class="${way === 0 ? '' : way === me ? 'w' : 'l'}">${v}</i>`;
     const mid = f.started ? `<b class="sc${over ? '' : ' on'}">${goal(hs, 1)}<em>–</em>${goal(as, -1)}${over ? '' : `<small>${f.minutes || 0} min</small>`}</b>` : `<b class="t">${f.kickoff_time ? parts(f.kickoff_time).time : 'TBC'}</b>`;
     const side = me => way === 0 ? '' : way === me ? ' class="w"' : ' class="l"';
-    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i data-min=".66">${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i data-min=".66">${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}${o.odds ? odds(th, ta, o.odds) : ''}</a>`;
+    return `<a class="fx" href="#/match/${f.id}"><span${side(1)}><i data-min=".66" data-short="${h(th.short_name || '')}">${nm(th)}</i>${Kits.shirt(th.short_name)}</span>${mid}<span${side(-1)}>${Kits.shirt(ta.short_name)}<i data-min=".66" data-short="${h(ta.short_name || '')}">${nm(ta)}</i></span>${o.note ? `<small class="fn">${o.note}</small>` : ''}${o.odds ? odds(th, ta, o.odds) : ''}</a>`;
   }
   // Win chance in a thin bar under a fixture: home, draw, away, each in its share.
   function odds(th, ta, o) {
@@ -264,7 +310,16 @@
   }
 
   // The top of a screen. o: { over (small line above), back: [href, word], tag, live, side }
-  const head = (title, o = {}) => `<div class="hd">${o.back || o.over || o.side ? `<div class="lg">${o.back ? `<a class="bk" href="${o.back[0]}" data-act="back" aria-label="${h(o.back[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>` : `<span>${h(o.over || '')}</span>`}${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
+  // A screen with a back arrow carries its title on the arrow's row, centred, so the
+  // screen starts higher; the tab screens keep their big title.
+  const backArrow = b => `<a class="bk" href="${b[0]}" data-act="back" aria-label="${h(b[1])}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></a>`;
+  const head = (title, o = {}) => {
+    if (o.back) {
+      const sub = o.sub || o.tag || o.over;
+      return `<div class="hd bar${o.side ? ' sd' : ''}">${backArrow(o.back)}<div class="bt">${title ? `<b data-min=".75">${h(title)}</b>` : ''}${sub ? `<small class="${o.live ? 'live' : ''}">${h(sub)}</small>` : ''}</div><div class="bs">${o.side || ''}</div></div><!--stale-->`;
+    }
+    return `<div class="hd">${o.over || o.side ? `<div class="lg"><span>${h(o.over || '')}</span>${o.side || ''}</div>` : ''}<div class="h1"><b>${h(title)}</b>${o.tag ? `<span class="${o.live ? 'live' : ''}">${h(o.tag)}</span>` : ''}</div></div><!--stale-->`;
+  };
   const WORDS = {
     updating: 'FPL is updating the game. That usually takes under an hour after a deadline.',
     offline: 'No connection right now.',
@@ -279,9 +334,11 @@
     notfound: ['Not found', 'FPL has no record of that.', '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>'],
     unavailable: ['FPL isn’t answering', 'Try again in a minute.', '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/>'],
   };
-  const problem = (e, title) => {
-    const [t, line, pic] = OOPS[e && e.code] || OOPS.unavailable;
-    return head(title || 'Fantasy Sidekick') + `<div class="oops"><svg viewBox="0 0 24 24" aria-hidden="true">${pic}</svg><b>${t}</b><p>${line}</p><button class="btn quiet" data-act="retry">Try again</button></div>`;
+  // back: the screen was opened from another, so it keeps its way back; a thing FPL has no
+  // record of won't turn up by trying again, so that button goes back instead.
+  const problem = (e, title, back) => {
+    const [t, line, pic] = OOPS[e && e.code] || OOPS.unavailable, gone = e && e.code === 'notfound' && back;
+    return head(title || (back ? '' : 'Fantasy Sidekick'), back ? { back: [back, 'Back'] } : {}) + `<div class="oops"><svg viewBox="0 0 24 24" aria-hidden="true">${pic}</svg><b>${t}</b><p>${line}</p><button class="btn quiet" data-act="${gone ? 'back' : 'retry'}">${gone ? 'Go back' : 'Try again'}</button></div>`;
   };
 
   // ---- Which screen ----------------------------------------------------------
@@ -289,12 +346,18 @@
   const ICON = {
     home: '<path d="M4 11.5 12 4l8 7.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
     team: '<path d="M8.5 4 3 7l2 4.2 2.2-1V20h9.6v-9.8l2.2 1L21 7l-5.5-3a3.6 3.6 0 0 1-7 0z"/>',
-    live: '<path d="M3 12h4l2.5-6.5 4 13L16 12h5"/>',
+    gameweek: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
     league: '<path d="M5.5 20v-8M12 20V4.5M18.5 20v-11"/>',
-    more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+    players: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   };
-  const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
-  const UNDER = { fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', names: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league', squads: 'league', match: 'live' };
+  // Five tabs. Gameweek holds the week's matches, the race (predictions, then live), squads and
+  // the report; Players holds players, prices, news and fixtures. A screen reached by a switch
+  // along the top of a tab (UNDER) keeps that tab lit.
+  const TABS = [['home', 'Home'], ['team', 'Team'], ['gameweek', 'Gameweek'], ['league', 'League'], ['players', 'Players']];
+  const DETAIL = new Set(['player', 'match', 'club', 'manager']);
+  const UNDER = { club: 'players', fixtures: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
+  // Links kept from before the tabs changed (widgets, notifications, old bookmarks).
+  const OLD = { more: 'players' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
   // trail: the screens opened one from another, so Back knows whether there is
@@ -313,28 +376,38 @@
     return true;
   }
   window.sidekickBack = goBack;
-  async function draw() {
+  async function draw(o) {
     const my = ++turn, r = where(), fresh = location.hash !== shown;
     if (!S.entry && r.name !== 'setup' && r.name !== 'join') { location.replace('#/setup'); return; }
+    if (OLD[r.name]) { location.replace('#/' + OLD[r.name]); return; }
     const screen = screens[r.name] || screens.home;
     usedStale = 0;
-    const slow = fresh && setTimeout(() => { if (my === turn) view.innerHTML = skeleton(r.name); }, 300);
+    // A slow screen shows its outline first, and the outline is what slides in: the page
+    // then fades in over it, so the move happens once (not a slide, a pause and a second slide).
+    let skel = false;
+    const slow = fresh && setTimeout(() => { if (my !== turn) return; view.innerHTML = skeleton(r.name); skel = true; if (shown) moved(r, false); }, 300);
     let html;
-    try { html = await screen(r.arg); } catch (e) { if (!e.code) console.error(e); html = problem(e); }
+    try { html = await screen(r.arg); } catch (e) { if (!e.code) console.error(e); html = problem(e, '', UNDER[r.name] ? '#/' + UNDER[r.name] : ''); }
     clearTimeout(slow);
     if (my !== turn) return;
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
-    const was = fresh ? null : numbers();
+    if (!fresh && view.classList.contains('enter')) { view.classList.remove('enter', 'soft'); clearTimeout(entered); } // a redraw never replays the opening
+    const was = fresh ? null : numbers(), segsWere = segs();
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
+    const segMove = pills(segsWere);
     if (was) counted(was);
-    if (fresh && shown) moved(r);
+    if (fresh && shown && !skel) moved(r, segMove);
+    if (fresh) enter(segMove, skel);
+    else if (o && o.soft) enter(false, true); // a result that was being worked out fades in where it stands
     requestAnimationFrame(() => { fit(view); pager(view); weeks(view); });
-    const tab = UNDER[r.name] || r.name;
+    // A player, match, club or manager opened from a tab keeps that tab lit (no jump to More).
+    const tab = DETAIL.has(r.name) && tabs.dataset.on ? tabs.dataset.on : UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
     // No tab bar: the page ends at the safe area, or at its own button when it has one (the dock).
     view.classList.toggle('bare', tabs.hidden);
     view.classList.toggle('docked', !!view.querySelector('.dock'));
-    tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
+    const popped = tab !== tabs.dataset.on && tabs.dataset.on != null; tabs.dataset.on = tab;
+    tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' + (popped ? ' pop' : '') : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
     if (fresh) { scrollTo(0, 0); shown = location.hash; pager.at = 0; }
     tick();
     if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
@@ -342,13 +415,28 @@
   // ---- Text that would end in "…": a long name is drawn a little smaller until it
   // fits (down to four fifths of its size); a line of several words wraps instead.
   function fit(root) {
+    // Measured to the fraction of a pixel: scrollWidth is rounded, and a name half a
+    // pixel too wide still ends in "…".
+    const over = (el, cs) => {
+      const r = document.createRange(); r.selectNodeContents(el);
+      return r.getBoundingClientRect().width > el.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + .01;
+    };
+    const shrunk = new Set(); // a name inside one already made smaller is not made smaller again
     for (const el of root.querySelectorAll('*')) {
-      if (el.scrollWidth <= el.clientWidth + 1 || !el.clientWidth) continue;
+      if (el.scrollWidth < el.clientWidth || !el.clientWidth) continue;
       const cs = getComputedStyle(el);
-      if (cs.textOverflow !== 'ellipsis') continue;
+      if (shrunk.has(el.parentElement)) { if (el.dataset.short && cs.textOverflow === 'ellipsis' && over(el, cs)) el.textContent = el.dataset.short; continue; }
+      if (cs.textOverflow !== 'ellipsis' || !over(el, cs)) continue;
+      // The phone's larger text (iPhone Text Size, Android font size) scales a size set
+      // here once more, so learn that factor first: else a long name grows instead.
       const size = parseFloat(cs.fontSize), words = el.textContent.trim().split(/\s+/).length;
-      if (words >= 4 && size <= 13.5) { el.style.whiteSpace = 'normal'; continue; }
-      for (let f = size - .5; f >= size * (+el.dataset.min || .8) && el.scrollWidth > el.clientWidth + 1; f -= .5) el.style.fontSize = f + 'px';
+      el.style.fontSize = size + 'px';
+      const k = parseFloat(getComputedStyle(el).fontSize) / size || 1;
+      if (words >= 4 && size / k <= 13.5) { el.style.fontSize = ''; el.style.whiteSpace = 'normal'; continue; }
+      for (let f = size - .5; f >= size * (+el.dataset.min || .8) && over(el, cs); f -= .5) el.style.fontSize = f / k + 'px';
+      // Still too long at the smallest size: a short name, where there is one (BOU for Bournemouth).
+      if (el.dataset.short && over(el, cs)) { el.style.fontSize = ''; el.textContent = el.dataset.short; }
+      shrunk.add(el);
     }
   }
   if (document.fonts) document.fonts.ready.then(() => fit(view));
@@ -379,10 +467,10 @@
     }
   }
   let fitting;
-  addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => { fit(view); weeks(view); }, 150); });
+  addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => { textScale(); fit(view); weeks(view); }, 150); });
 
   // ---- While a screen loads for the first time: grey shapes like the screen to come.
-  const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
+  const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], gameweek: ['rows', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
   function skeleton(name) {
     const block = k => k === 'cards' ? `<div class="skc">${'<i class="sk"></i>'.repeat(5)}</div>`
       : k === 'rows' ? `<div class="sk skr">${'<i></i>'.repeat(5)}</div>`
@@ -411,13 +499,62 @@
     }
   }
 
-  // ---- Movement: a screen opened from another slides in; a tab or Back fades in.
-  let deep = 0;
-  function moved(r) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const depth = trail.length, cls = depth > deep && !TABS.some(t => t[0] === r.name && !r.arg.length) ? 'in' : 'fade';
+  // ---- Movement: a screen opened from another slides in from the right, Back slides
+  // in from the left, a tab fades in.
+  let deep = 0, entered = 0, weekWay = 0;
+  // A player's numbers start loading as a finger lands on him, before the tap ends.
+  document.addEventListener('pointerdown', e => { const a = e.target.closest && e.target.closest('a[href^="#/player/"]'); if (a) get(`element-summary/${a.getAttribute('href').split('/')[2]}/`, 1800).catch(() => {}); }, { passive: true });
+  // A tap on ‹ or › of a gameweek chooser: the next screen slides the way you went.
+  document.addEventListener('click', e => { const a = e.target.closest('.wk a'); weekWay = a ? (a.textContent.includes('‹') ? -1 : 1) : 0; }, true);
+  function moved(r, segMove) {
+    const depth = trail.length, way = weekWay; weekWay = 0;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { deep = depth; return; }
+    const tab = TABS.some(t => t[0] === r.name && !r.arg.length);
+    // A switch along the top (Matches | Table | Difficulty, the League tabs) keeps the
+    // header and the switch still; only what's under it moves.
+    const cls = way ? (way > 0 ? 'wkr' : 'wkl') : segMove ? 'sgmv' : tab ? 'fade' : depth > deep ? 'in' : depth < deep ? 'back' : 'fade';
     deep = depth;
-    view.classList.remove('in', 'fade'); void view.offsetWidth; view.classList.add(cls);
+    view.classList.remove('in', 'back', 'fade', 'wkr', 'wkl', 'sgmv'); void view.offsetWidth; view.classList.add(cls);
+  }
+  // ---- Switches (.seg): the highlight is a pill of its own that slides to the option
+  // just picked, from where it was before the screen was drawn again.
+  function segs() { return [...view.querySelectorAll('.seg')].map(s => { const on = s.querySelector('.on'), n = s.querySelectorAll('a, button').length; return on ? { n, x: on.offsetLeft, w: on.offsetWidth, t: on.textContent } : { n }; }); }
+  function pills(before) {
+    let slid = false;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    [...view.querySelectorAll('.seg')].forEach((s, i) => {
+      const on = s.querySelector('.on'); if (!on) return;
+      const p = document.createElement('i'); p.className = 'pill'; s.prepend(p); s.classList.add('sgp');
+      const was = before[i], place = (x, w) => { p.style.transform = `translateX(${x}px)`; p.style.width = w + 'px'; };
+      if (!calm && was && was.n === s.querySelectorAll('a, button').length && was.x != null && was.t !== on.textContent) {
+        place(was.x, was.w); void p.offsetWidth; p.classList.add('go'); slid = slid || i === 0;
+      }
+      place(on.offsetLeft, on.offsetWidth);
+      if (s.scrollWidth > s.clientWidth + 1) s.scrollLeft = on.offsetLeft - (s.clientWidth - on.offsetWidth) / 2; // keep the chosen one in sight
+    });
+    return slid;
+  }
+  // A screen just opened: its cards rise in one after another, charts draw from the left,
+  // bars and rings fill, and the big numbers count up. Only on opening: a refresh that
+  // redraws the same screen keeps still (the class is gone by then).
+  function enter(segMove, soft) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
+    view.classList.toggle('keep', !!segMove);
+    view.classList.toggle('soft', !!soft); // after the outline: cards fade in where they stand
+    clearTimeout(entered); entered = setTimeout(() => view.classList.remove('enter'), 1200);
+    for (const el of view.querySelectorAll('.hero > b, .st > b, .ys b, .chr b')) {
+      const end = el.textContent.trim(), to = /^\d{1,3}(,\d{3})*$|^\d+$/.test(end) ? Number(end.replace(/,/g, '')) : null;
+      if (to == null || to < 2 || to > 5000 || el.firstElementChild) continue;
+      const start = performance.now() + 120, comma = end.includes(',');
+      el.textContent = '0';
+      const step = now => {
+        const k = Math.max(0, Math.min(1, (now - start) / 700)), v = Math.round(to * (1 - Math.pow(1 - k, 3)));
+        el.textContent = k < 1 ? (comma ? v.toLocaleString('en-GB') : String(v)) : end;
+        if (k < 1 && el.isConnected) requestAnimationFrame(step); else if (!el.isConnected) el.textContent = end;
+      };
+      requestAnimationFrame(step);
+    }
   }
 
   // ---- A light tap from the phone, for choices and for a refresh that has landed.
@@ -457,20 +594,22 @@
 
   // A fresh copy landed behind the screen: draw once more, however many landed together.
   let pending = 0;
-  function again() { clearTimeout(pending); pending = setTimeout(draw, 150); }
+  // Fresher data redraws the screen, but not while it is still coming in: new cards would
+  // rise in a second time. It waits until the opening has finished.
+  function again() { clearTimeout(pending); pending = setTimeout(draw, view.classList.contains('enter') ? 1250 : 150); }
 
   // Countdowns count down every second; anything marked data-until holds the time it ends.
   function tick() {
     for (const el of document.querySelectorAll('[data-until]')) {
       const left = Number(el.dataset.until) - Date.now();
-      if (left <= 0 && !el.dataset.done) { el.dataset.done = 1; setTimeout(draw, 1500); }
+      if (left <= 0 && !el.dataset.done) { el.dataset.done = 1; setTimeout(again, 1500); }
       el.innerHTML = FPL.countdown(left).map(([n, unit]) => `${unit === 'd' || unit === 'h' ? n : String(n).padStart(2, '0')}<s>${unit}</s>`).join('') || 'Now';
     }
   }
   setInterval(tick, 1000);
   // While matches are on, ask again every minute; and whenever the app comes back to the front.
-  setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'manager'].includes(where().name)) draw(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) draw(); });
+  setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'gameweek', 'manager'].includes(where().name)) again(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) again(); });
   // A screen that couldn't load tries again by itself once the connection is back.
   addEventListener('online', () => { if (view.querySelector('.oops')) draw(); });
 
@@ -494,6 +633,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, earned, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();

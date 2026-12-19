@@ -10,6 +10,8 @@ struct LiveKit: Codable {
     struct Person: Codable { let id: Int; let name: String; let me: Bool; let adj: Int? }
     struct Window: Codable { let gw: Int; let from: Double; let until: Double }
     let on: Bool?
+    /// The group's house rule: hits come off the week's score.
+    let hitsWeek: Bool?
     let people: [Person]
     let teams: String
     /// Players' and clubs' short names, by id, joined with |.
@@ -88,22 +90,22 @@ enum LiveScore {
         let teams = kit.teams.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) ?? 0 }
         let players = players(fixtures: fixtures, live: live, teams: teams, gw: gw)
 
-        struct Row { let name: String; let me: Bool; let gw: Int; let total: Int; let played: Int; let starters: Int; let lineup: [(Int, Int)] }
+        // The week's scores as the app's Race shows them: hits come off only under the group's house rule.
+        let hitsWeek = kit.hitsWeek == true
+        struct Row { let name: String; let me: Bool; let gw: Int; let played: Int; let starters: Int; let lineup: [(Int, Int)] }
         var rows: [Row] = []
         await withTaskGroup(of: Row?.self) { group in
             for p in kit.people {
                 group.addTask {
                     guard let picks = await fetch("entry/\(p.id)/event/\(gw)/picks/") as? [String: Any] else { return nil }
                     let m = sum(picks, players)
-                    let h = picks["entry_history"] as? [String: Any] ?? [:]
-                    let hits = h["event_transfers_cost"] as? Int ?? 0
-                    let before = (h["total_points"] as? Int ?? 0) - (h["points"] as? Int ?? 0) + hits
-                    return Row(name: p.name, me: p.me, gw: m.points - hits, total: before + m.points - hits + (p.adj ?? 0), played: m.played, starters: m.starters, lineup: m.lineup)
+                    let hits = (picks["entry_history"] as? [String: Any])?["event_transfers_cost"] as? Int ?? 0
+                    return Row(name: p.name, me: p.me, gw: m.points - (hitsWeek ? hits : 0), played: m.played, starters: m.starters, lineup: m.lineup)
                 }
             }
             for await row in group { if let row { rows.append(row) } }
         }
-        rows.sort { $0.total > $1.total }
+        rows.sort { $0.gw > $1.gw }
         guard let at = rows.firstIndex(where: { $0.me }) else { return nil }
         let me = rows[at]
         let other = at == 0 ? (rows.count > 1 ? rows[1] : nil) : rows[at - 1]
@@ -144,9 +146,9 @@ enum LiveScore {
         for e in live["elements"] as? [[String: Any]] ?? [] { if let id = e["id"] as? Int { byId[id] = e } }
         let flag = { (f: [String: Any], k: String) in f[k] as? Bool ?? false }
 
-        // Bonus not yet handed out, from the bonus points system, for matches under way or just over.
+        // Bonus not yet handed out, from the bonus points system, for matches over (none while a match is played).
         var provisional: [Int: Int] = [:]
-        for f in games where flag(f, "started") && !flag(f, "finished") {
+        for f in games where flag(f, "finished_provisional") && !flag(f, "finished") {
             guard let bps = (f["stats"] as? [[String: Any]] ?? []).first(where: { $0["identifier"] as? String == "bps" }) else { continue }
             let list = ((bps["a"] as? [[String: Any]] ?? []) + (bps["h"] as? [[String: Any]] ?? [])).map { ($0["element"] as? Int ?? 0, $0["value"] as? Int ?? 0) }
             let confirmed = list.contains { pair in

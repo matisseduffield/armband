@@ -11,14 +11,15 @@
   // allowed: whether the phone lets Sidekick send notifications (null until the shell has said).
   // signin: the shell can show FPL's own site to sign in on, and say which team that is.
   // kept: the team this phone's FPL sign-in belongs to (0: not signed in), kept by the shell for team().
-  const N = A.native = { inApp: !!app, allowed: null, version: '', signin: false, kept: 0, tell, team: () => null };
+  // pics: the shell can share a picture (the report), not only text.
+  const N = A.native = { inApp: !!app, allowed: null, version: '', signin: false, pics: false, kept: 0, tell, team: () => null };
   if (!app) return;
 
   // The shell says how tall the status bar and gesture bar are; the page draws under both.
   const bars = m => { const st = document.documentElement.style; if (m.top != null) st.setProperty('--sat', m.top + 'px'); if (m.bottom != null) st.setProperty('--sab', m.bottom + 'px'); };
   app.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'info') { N.version = m.version || ''; N.allowed = m.notifications; N.kept = Number(m.kept) || 0; bars(m); if (m.signin && !N.signin) { N.signin = true; A.draw(); } }
+    if (m.type === 'info') { N.version = m.version || ''; N.allowed = m.notifications; N.kept = Number(m.kept) || 0; bars(m); if (m.signin && !N.signin) { N.signin = true; A.draw(); } if (m.pictures && !N.pics) { N.pics = true; A.draw(); } }
     // Back from FPL's sign-in: the team number, 0 for an account with no team, or nothing if it was closed.
     if (m.type === 'signedin') { if (m.kept) { N.kept = m.entry || 0; if (mine) mine.expired = false; } if (A.signedIn) A.signedIn(m.entry); }
     // The person's own team as it stands, from FPL through the kept sign-in, or why not.
@@ -49,7 +50,7 @@
       try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* shown, not kept */ }
     } else if (m.error === 'signin') { mine = { entry: N.kept, at: Date.now(), team: mine && mine.team, expired: true }; }
     else if (mine) mine.failed = Date.now();
-    if (/^#\/team/.test(location.hash)) A.draw();
+    if (/^#\/team/.test(location.hash)) A.later(); // after the screen has finished opening
   }
   // { team, at, expired } for the team set up on this phone, or null; asks the shell for a fresh copy when due.
   N.team = () => {
@@ -64,7 +65,7 @@
   A.drawn = route => {
     tell({ type: 'theme', mode: S.theme });
     tell({ type: 'back', enabled: route !== 'home' && !(route === 'setup' && !S.entry) });
-    if (route === 'home' || route === 'live') { widget(); remind(); }
+    if (route === 'home' || route === 'live' || route === 'gameweek') { widget(); remind(); }
   };
 
   // ---- Widgets ---------------------------------------------------------------
@@ -132,7 +133,7 @@
         const ko = c.f.filter(f => f.event === e.id && f.kickoff_time).map(f => Date.parse(f.kickoff_time));
         return ko.length ? { gw: e.id, from: Math.min(...ko) - 5 * 60e3, until: Math.max(...ko) + 150 * 60e3 } : null;
       }).filter(Boolean);
-      const kit = JSON.stringify({ type: 'livekit', on: S.live !== false && N.allowed !== false, people, teams: teams.map(t => t || 0).join(','), names: Array.from(names, n => n || '').join('|'), short: Array.from(short, n => n || '').join('|'), events });
+      const kit = JSON.stringify({ type: 'livekit', on: S.live !== false && N.allowed !== false, hitsWeek: A.hitsWeek(), people, teams: teams.map(t => t || 0).join(','), names: Array.from(names, n => n || '').join('|'), short: Array.from(short, n => n || '').join('|'), kits: Array.from(short, n => n ? Kits.colours(n) : '').join('|'), events });
       if (kit !== kitSent) { kitSent = kit; app.postMessage(kit); }
       // The first time the app is open while matches are on, ask once for leave to show the live score.
       if (S.live !== false && !S.liveAsked && c.playing && N.allowed === false) { S.liveAsked = true; A.save(); tell({ type: 'askNotifications' }); }
@@ -140,17 +141,26 @@
   }
 
   // ---- Deadline reminders ------------------------------------------------------
-  // S.remind: { day: true, hours: true } for a reminder a day and two hours
-  // before each deadline. The page plans the next few and the shell sets them.
+  // S.remind: { day, hours, out } for a reminder a day and two hours before each
+  // deadline, and one when everyone's teams are out (an hour after it). Each says
+  // which screen a tap opens. The page plans the next few and the shell sets them.
   async function remind() {
     const want = S.remind || {}, items = [];
     try {
-      if (N.allowed !== false && (want.day || want.hours)) {
-        const c = await core();
+      if (N.allowed !== false && (want.day || want.hours || want.out)) {
+        const c = await core(), next = c.season.next;
+        // For the next deadline, your starters who may not play, as they stand now.
+        let check = '';
+        try {
+          const mine = next ? (await A.squads())[S.entry] : null, warn = mine ? A.warnings(c, mine.picks, next.id) : [];
+          if (warn.length) check = ' · ' + warn.slice(0, 3).map(w => `${w.e.web_name}${w.cap ? ' (C)' : ''} ${/^\d/.test(w.word) ? w.word : w.word.toLowerCase()}`).join(', ') + (warn.length > 3 ? ` +${warn.length - 3}` : '');
+        } catch { /* reminders go without it */ }
         for (const e of c.b.events.filter(e => Date.parse(e.deadline_time) > Date.now()).slice(0, 4)) {
-          const at = Date.parse(e.deadline_time), when = A.parts(at);
-          if (want.day && at - 86400e3 > Date.now()) items.push({ id: `d${e.id}`, at: at - 86400e3, title: `Gameweek ${e.id} deadline tomorrow`, body: `${when.day}, ${when.time}` });
-          if (want.hours && at - 7200e3 > Date.now()) items.push({ id: `h${e.id}`, at: at - 7200e3, title: `Gameweek ${e.id} deadline in two hours`, body: `Today at ${when.time}` });
+          const at = Date.parse(e.deadline_time), when = A.parts(at), more = next && e.id === next.id ? check : '';
+          if (want.day && at - 86400e3 > Date.now()) items.push({ id: `d${e.id}`, at: at - 86400e3, title: `Gameweek ${e.id} deadline tomorrow`, body: `${when.day}, ${when.time}${more}`, route: 'team' });
+          if (want.hours && at - 7200e3 > Date.now()) items.push({ id: `h${e.id}`, at: at - 7200e3, title: `Gameweek ${e.id} deadline in two hours`, body: `Today at ${when.time}${more}`, route: 'team' });
+          // FPL shows everyone's picks a little while after the deadline; an hour on, they are nearly always out.
+          if (want.out) items.push({ id: `o${e.id}`, at: at + 3600e3, title: `Gameweek ${e.id} teams are out`, body: 'View predictions', route: 'predict' });
         }
       }
       tell({ type: 'notify', items });

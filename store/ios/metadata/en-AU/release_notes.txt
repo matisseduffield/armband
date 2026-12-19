@@ -1,3 +1,7 @@
-A live forecast while matches are on.
-A fresh look for Live, More and Settings.
+A simpler layout: Home, Team, Gameweek, League and Players.
+A live Premier League table and club pages.
+An all-time table for your group.
+Share your gameweek report as a picture.
+A reminder when everyone's teams are out.
+Smoother screens and animations.
 Bug fixes and improvements.
