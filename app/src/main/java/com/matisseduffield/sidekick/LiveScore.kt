@@ -54,9 +54,8 @@ object LiveScore {
     // Notification.EXTRA_REQUEST_PROMOTED_ONGOING, by its value.
     private const val PROMOTED = "android.requestPromotedOngoing"
     private const val ACCENT = 0xFF4ADE80.toInt()
-    // The bar's pieces: played, still to play (Android lifts anything fainter than 3:1, so no dim pieces).
+    // The bar's colour (the system fades the part still to play).
     private const val DONE = 0xFF22C55E.toInt()
-    private const val AHEAD = 0xFF747478.toInt()
 
     /** The page's kit: kept, and the next wake set from it. */
     fun keep(context: Context, kit: JSONObject) {
@@ -269,12 +268,10 @@ object LiveScore {
     @androidx.annotation.RequiresApi(36)
     private fun halves(g: Game): Notification.ProgressStyle {
         val at = if (g.over) 90 else g.minute.coerceIn(0, 90)
+        // The system draws the part past the minute faded.
         return Notification.ProgressStyle()
-            .setStyledByProgress(false)
-            .setProgressSegments(listOf(
-                Notification.ProgressStyle.Segment(45).setColor(if (at > 0) DONE else AHEAD),
-                Notification.ProgressStyle.Segment(45).setColor(if (at > 45) DONE else AHEAD),
-            ))
+            .setStyledByProgress(true)
+            .setProgressSegments(listOf(Notification.ProgressStyle.Segment(45).setColor(DONE), Notification.ProgressStyle.Segment(45).setColor(DONE)))
             .setProgress(at)
     }
 
