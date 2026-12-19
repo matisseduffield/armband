@@ -91,7 +91,7 @@
     const soon = c.f.filter(f => f.kickoff_time && !f.started).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time)).slice(0, 5);
     const yours = f => squad.filter(id => c.el[id] && (c.el[id].team === f.team_h || c.el[id].team === f.team_a)).length;
     let day = '';
-    const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/fixtures">All</a></div>${soon.map(f => { const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return head_ + A.fixture(c, f, { short: true, note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
+    const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/fixtures">All</a></div>${soon.map(f => { const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return head_ + A.fixture(c, f, { note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
 
     // With nothing to check before the deadline, the news tile waits at the bottom.
     const news = warn.length ? '' : newsTile;
@@ -251,7 +251,7 @@
     const rowOf = id => { const e = c.el[id], w = flag(e), v = f.started ? (pts[id] ? pts[id].points : 0) : xp(id);
       return `<a class="own2" href="#/player/${id}">${Kits.shirt(sideOf(id).short_name, e.element_type === 1)}<div class="ow"><div class="on"><b>${h(name(id))}</b>${w && !f.started ? `<span class="${/^(Out|Injured|Banned)$/.test(w) ? 'r' : 'a'}">${h(w)}</span>` : ''}</div>${chips(owners[id])}</div>${v == null ? '' : f.started ? `<em>${v}</em>` : `<em class="xp">${v.toFixed(1)}</em>`}</a>`; };
     const half = t => { const ids = held.filter(id => c.el[id].team === t.id); return ids.length ? `<div class="gsh"><i style="background:${Kits.tone(t.short_name)}"></i>${h(t.name)}</div>${ids.map(rowOf).join('')}` : ''; };
-    const group = `<div class="tile"><div class="ct">Your group${f.started ? '<span>FPL points</span>' : soon ? '<span>expected points</span>' : ''}</div>${held.length ? half(home) + half(away) : '<p class="lead" style="padding:0">Nobody has a player in this match.</p>'}</div>`;
+    const group = !held.length ? '' : `<div class="tile"><div class="ct">Your group${f.started ? '<span>FPL points</span>' : soon ? '<span>expected points</span>' : ''}</div>${half(home) + half(away)}</div>`;
 
     // Where each side stands, from this season's results: [points, goal difference, goals] and its place.
     const table = {};
