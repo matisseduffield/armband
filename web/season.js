@@ -1,10 +1,9 @@
-// "Your season" under More: the season looked back on. Your points against the
+// "My season", the Team tab's second view: the season looked back on. Your points against the
 // group's and everyone's, your rank and your place, what each transfer brought
 // and what each chip was worth.
 (function () {
   'use strict';
   const A = App, { S, ui, get, core, h, head, num, who, screens, acts } = A;
-  const back = ['#/more', 'More'];
   const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
   const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
   const weeksWord = n => n === 1 ? '1 gameweek' : n + ' gameweeks';
@@ -15,7 +14,7 @@
     const all = await Promise.all(ids.map(id => get(`entry/${id}/history/`).then(x => ({ id, weeks: x.current || [], chips: x.chips || [] }), () => null)));
     const mine = all[0];
     if (!mine) throw { code: 'unavailable' };
-    const weeks = mine.weeks, top = head('Your season', { back });
+    const weeks = mine.weeks, top = head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="padding-bottom:0">${A.teamTabs('season')}</div>`;
     if (!weeks.length) return top + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">Nothing to look back on yet. This fills in after your first gameweek.</p></div></div>`;
     const gws = weeks.map(w => w.event), last = weeks[weeks.length - 1], others = all.filter(Boolean);
 
@@ -25,7 +24,7 @@
     const gameAvg = gws.map(g => { const e = c.b.events.find(v => v.id === g); return e && e.average_entry_score ? e.average_entry_score : null; });
     const pts = weeks.map(w => w.points), peak = Math.max(...pts, ...groupAvg.filter(v => v != null), ...gameAvg.filter(v => v != null), 1);
     const step = [10, 20, 25, 30, 40, 50, 60, 80, 100].find(st => st * 3 >= peak) || Math.ceil(peak / 3);
-    const series = [{ name: 'Everyone', values: gameAvg, color: 'var(--faint)', dash: true }];
+    const series = [{ name: 'FPL avg', values: gameAvg, color: 'var(--faint)', dash: true }];
     if (others.length > 1) series.push({ name: 'Group', values: groupAvg, color: 'var(--muted)' });
     series.push({ name: 'You', values: pts, color: 'var(--m1)', bold: true, width: 3 });
     const beat = avg => weeks.filter((w, i) => avg[i] != null && w.points > avg[i]).length, counted = avg => avg.filter(v => v != null).length;

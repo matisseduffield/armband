@@ -65,7 +65,7 @@
   A.drawn = route => {
     tell({ type: 'theme', mode: S.theme });
     tell({ type: 'back', enabled: route !== 'home' && !(route === 'setup' && !S.entry) });
-    if (route === 'home' || route === 'live') { widget(); remind(); }
+    if (route === 'home' || route === 'live' || route === 'gameweek') { widget(); remind(); }
   };
 
   // ---- Widgets ---------------------------------------------------------------

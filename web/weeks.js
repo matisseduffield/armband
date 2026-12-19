@@ -1,4 +1,4 @@
-// The gameweek screens under the League tab: the forecast before a gameweek
+// The gameweek screens under the Gameweek tab: the predictions before a gameweek
 // (this file's first half) and the report after it.
 //
 // The forecast plays the gameweek 50,000 times on the phone (predict.js) and
@@ -12,7 +12,6 @@
   const NOTE = 'Estimates from simulation, not guarantees.';
   const pct = p => p >= .995 ? '100%' : p > 0 && p < .01 ? '<1%' : Math.round(p * 100) + '%';
   const named = id => ({ name: who(id), color: colour(id), bold: id === S.entry });
-  const top = (c, over) => head(S.league ? S.league.name : 'League', { over });
   // "‹ Gameweek 16 ›", with an arrow only where there is another gameweek to go to.
   const chooser = (route, gw, all) => {
     const at = all.indexOf(gw), link = (to, mark) => to != null ? `<a href="#/${route}/${to}" data-act="week">${mark}</a>` : '<i></i>';
@@ -43,6 +42,13 @@
     };
     setTimeout(burst, 30);
   }
+  // Your expected points for the next gameweek, from your own squad (none while one is played):
+  // the record if it is ready, else null, and it is then worked out and the screen drawn again.
+  A.expected = async c => {
+    const s = c.season;
+    if (c.playing || !s.current || !s.next) return null;
+    try { const f = await forecast(c, s.next.id, true); return f.rec || null; } catch { return null; }
+  };
   const running = gw => `<div class="tile"><div class="ct">Playing Gameweek ${gw}<span>${RUNS.toLocaleString('en-AU')} times</span></div><div class="run"><i id="runbar" style="width:${job ? job.sim.runs / RUNS * 100 : 0}%"></i></div></div>`;
 
   // The forecast for the gameweek that is on or next: { rec } when there is one to
@@ -71,15 +77,16 @@
     const mgrs = Predict.squads(have, c.typeOf, A.hitsWeek()), mod = Predict.model(c.b, c.f, gw, mgrs.flatMap(m => m.els));
     const inputs = (solo ? 'solo:' : '') + Predict.inputs(mod, mgrs, c.b), began = c.f.some(f => f.event === gw && f.started);
     const lost = got.filter(x => x.lost).map(x => x.id);
-    let rec = made[gw] || (solo ? null : await A.archive.get('predict/' + gw));
+    // Your own squad's forecast is kept as well (solo/), so Team and Home have it at once.
+    let rec = made[gw] || await A.archive.get((solo ? 'solo/' : 'predict/') + gw);
     // Once a match has kicked off the forecast stands as it was; before that, a
     // change of squads or team news plays it again.
     if (rec && (rec.inputs === inputs || (began && !rec.solo))) { made[gw] = rec; return { rec, lost }; }
     if (!mod.matches.length) return { missing: 'nogames' };
     play(gw + ':' + inputs, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
       made[gw] = { gw, squadGw, at: Date.now(), inputs, solo: !!solo, late: began, res };
-      if (!solo) A.archive.put('predict/' + gw, made[gw]);
-      if (A.where().name === 'predict') A.soft();
+      A.archive.put((solo ? 'solo/' : 'predict/') + gw, made[gw]);
+      if (['predict', 'team', 'home', 'live'].includes(A.where().name)) A.soft();
     });
     return { wait: true };
   }
@@ -159,15 +166,15 @@
     const active = c.playing ? s.current.id : s.current && s.next ? s.next.id : null, solo = !c.playing;
     const all = [...new Set([...kept, ...(active ? [active] : [])])].sort((a, b) => a - b);
     const gw = Number(asked) && all.includes(Number(asked)) ? Number(asked) : active || all[all.length - 1];
-    const lead = top(c, gw ? `Gameweek ${gw} forecast` : '') + `<div class="pad">${A.leagueTabs('predict')}`;
-    if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">${s.current && !s.next ? 'The season is over.' : 'The first forecast comes after the first deadline.'}</p></div></div>`;
+    const lead = A.weekHead(gw) + `<div class="pad">${A.weekTabs('race')}`;
+    if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">${s.current && !s.next ? 'The season is over.' : 'The first predictions come after the first deadline.'}</p></div></div>`;
     const pick = all.length > 1 ? chooser('predict', gw, all) : '';
 
     let f;
     if (gw === active) f = await forecast(c, gw, solo); else f = { rec: await A.archive.get('predict/' + gw) };
     if (f.missing) return lead + pick + `<div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${f.missing === 'nogames' ? `No matches are set for Gameweek ${gw}.` : A.missing(f.missing)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
     if (f.wait) return lead + pick + running(gw) + `<p class="note">${NOTE}</p></div>`;
-    if (!f.rec) return lead + pick + `<div class="tile"><p class="lead" style="padding:0">No forecast was kept for Gameweek ${gw}.</p></div></div>`;
+    if (!f.rec) return lead + pick + `<div class="tile"><p class="lead" style="padding:0">No predictions were kept for Gameweek ${gw}.</p></div></div>`;
     const L = gw === active && !f.rec.solo ? await liveForecast(c, gw) : null;
     return lead + pick + (f.rec.solo ? alone(c, f.rec) : full(c, f.rec, f.lost || [], L)) + '</div>';
   };
@@ -360,7 +367,7 @@
     const done = c.b.events.filter(e => e.finished || (s.current && e.id === s.current.id && s.status === 'provisional')).map(e => e.id).sort((a, b) => a - b);
     const gw = done.includes(Number(asked)) ? Number(asked) : done[done.length - 1];
     const N = A.native, canShare = gw && (!N.inApp || N.pics);
-    const lead = over => head(S.league ? S.league.name : 'League', { over, side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' }) + `<div class="pad">${A.leagueTabs('report')}`;
+    const lead = over => A.weekHead(over ? gw : 0, { side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' }) + `<div class="pad">${A.weekTabs('report')}`;
     if (!gw) return lead('') + `<div class="tile"><p class="lead" style="padding:0">The first report comes when the first gameweek is over.</p></div></div>`;
     const ev = c.b.events.find(e => e.id === gw), final = !!(ev.finished && ev.data_checked);
     const rec = weekView(await reportFor(c, gw, final)), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
@@ -388,8 +395,8 @@
       // Against the group's own average and everyone's: a stem from the group average to each score.
       const nets = ms.map(m => m.net).sort((x, y) => x - y), avg = nets.reduce((t, v) => t + v, 0) / n, mid = n % 2 ? nets[(n - 1) / 2] : (nets[n / 2 - 1] + nets[n / 2]) / 2, all = ev.average_entry_score;
       const vs = me.net - avg, fig = (v, word) => `<div><b>${v}</b><span>${word}</span></div>`;
-      out.push(`<div class="tile glow" style="--t:var(--m1)"><div class="ct">The group this week</div><div class="four gstat">${fig(Math.round(avg), 'Group avg')}${fig(all || '–', 'Everyone')}${fig(Math.round(mid), 'Median')}${fig(`<i class="${vs >= 0 ? 'gn' : 'rd'}">${vs >= 0 ? '+' : '−'}${Math.abs(Math.round(vs))}</i>`, 'You vs group')}</div>`
-        + `${Charts.lolly(ms.slice().sort((x, y) => y.net - x.net).map(m => ({ ...named(m.id), value: m.net, tip: m.hits ? `${m.net} (−${m.hits})` : m.net })), { base: avg, refs: [['Group', avg], ...(all ? [['Everyone', all, true]] : [])], room: 58 })}</div>`);
+      out.push(`<div class="tile glow" style="--t:var(--m1)"><div class="ct">The group this week</div><div class="four gstat">${fig(Math.round(avg), 'Group avg')}${fig(all || '–', 'FPL avg')}${fig(Math.round(mid), 'Median')}${fig(`<i class="${vs >= 0 ? 'gn' : 'rd'}">${vs >= 0 ? '+' : '−'}${Math.abs(Math.round(vs))}</i>`, 'You vs group')}</div>`
+        + `${Charts.lolly(ms.slice().sort((x, y) => y.net - x.net).map(m => ({ ...named(m.id), value: m.net, tip: m.hits ? `${m.net} (−${m.hits})` : m.net })), { base: avg, refs: [['Group', avg], ...(all ? [['FPL', all, true]] : [])], room: 58 })}</div>`);
     }
 
     // 5. Captains: what the armband brought, and in grey the best pick each had.
@@ -411,24 +418,9 @@
     // 7. The forecast against what happened.
     const fc = await A.archive.get('predict/' + gw), chk = fc && !fc.solo ? Report.check(rec, fc.res) : null;
     if (chk) {
-      out.push(`<div class="tile"><div class="ct">Forecast check<span>${chk.inside} of ${chk.rows.length} in range</span></div>${Charts.ranges(chk.rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}<div class="key"><i style="background:var(--m1);opacity:.4"></i>Likely range<i style="background:var(--m1);border-radius:50%"></i>Forecast<i style="box-shadow:inset 0 0 0 2px var(--ink);border-radius:50%"></i>Real score</div></div>`);
+      out.push(`<div class="tile"><div class="ct">Predictions check<span>${chk.inside} of ${chk.rows.length} in range</span></div>${Charts.ranges(chk.rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}<div class="key"><i style="background:var(--m1);opacity:.4"></i>Likely range<i style="background:var(--m1);border-radius:50%"></i>Predicted<i style="box-shadow:inset 0 0 0 2px var(--ink);border-radius:50%"></i>Real score</div></div>`);
       const odd = [...chk.hauls, ...chk.blanks];
       if (odd.length) out.push(`<div class="tile"><div class="ct">Biggest surprises<span>points against the forecast</span></div>${Charts.diverge(odd.map(p => ({ name: (rec.players[p.id] || {}).n || '', value: p.by, color: p.by >= 0 ? 'var(--accent)' : 'var(--down)' })))}</div>`);
-    }
-
-    // 8. Transfers: each manager's week of moves netted (A for B then C for A is C for B), what they came to after
-    // hits as one bar each, then the moves themselves, the biggest first, three a manager until asked for more.
-    const movers = ms.filter(m => m.moves.length);
-    if (movers.length) {
-      const net = m => m.moves.reduce((t, x) => t + x.gain, 0) - (m.hits || 0);
-      const move = x => A.swap(c, x);
-      const open = ui.txOpen || {};
-      const blocks = movers.map(m => {
-        const list = m.moves.slice().sort((a, b) => Math.abs(b.gain) - Math.abs(a.gain)), all = open[m.id] || list.length <= 3;
-        const tags = [m.chip === 'freehit' || m.chip === 'wildcard' ? CHIP[m.chip] : '', list.length > 1 ? list.length + ' moves' : '', m.hits ? `<u>−${m.hits} hit</u>` : ''].filter(Boolean).join(' · ');
-        return `<div class="grp"><b>${nm(m.id)}</b><span>${tags}</span></div>${(all ? list : list.slice(0, 3)).map(move).join('')}${all ? '' : `<button class="btn quiet sm" data-act="tx-open" data-id="${m.id}">Show all ${list.length}</button>`}`;
-      }).join('');
-      out.push(`<div class="tile"><div class="ct">Transfers<span>after hits</span></div>${Charts.diverge(movers.map(m => ({ ...named(m.id), value: net(m) })).sort((a, b) => b.value - a.value), { fmt: signed })}<div class="sep"></div>${blocks}</div>`);
     }
 
     // 9. Chips.
@@ -440,17 +432,6 @@
     out.push(`<div class="tile xi"><div class="ct">Team of the week<span>${best.reduce((t, p) => t + rec.players[p.id].p, 0) + (skipper(rec, best) ? rec.players[skipper(rec, best).id].p : 0)} points</span></div>${rec.dream.length ? `<div class="seg" style="margin-bottom:10px"><button data-act="set" data-k="totw" data-v="group" class="${mode === 'group' ? 'on' : ''}">${n > 1 ? 'Your group’s players' : 'Your players'}</button><button data-act="set" data-k="totw" data-v="game" class="${mode === 'game' ? 'on' : ''}">The whole game</button></div>` : ''}${eleven(rec, best)}</div>`);
 
     if (n > 1) {
-      // 11. The season so far.
-      const hist = Object.fromEntries(ms.map(m => [m.id, (rec.totals[m.id] || []).map(x => ({ event: x[0], points: A.wk(x[2], x[3]), event_transfers_cost: x[3], points_on_bench: x[4] }))])), ss = Report.season(hist, gw);
-      const kept = await Promise.all((await A.archive.names('report/')).map(name => A.archive.get(name))), before = kept.filter(r => r && r.gw < gw), worn = Report.armbands(before.concat(rec));
-      const high = (c, label, x) => `<div class="sxc" style="--c:${c}"><span>${label}</span><b>${x.points}</b><small><i class="mdot" style="background:${colour(x.id)}"></i>${nm(x.id)} · GW${x.gw}</small></div>`;
-      const board = (k, c, label, rows, name, tone) => rows.length ? `<div class="ldb"><div class="ldh" style="--c:${c}">${ri(k)}${label}</div>${rows.map((r, i) => `<div class="ldr${i ? '' : ' top'}"><span>${name(r)}</span><i style="width:${(r.value / rows[0].value * 100).toFixed(1)}%;background:${tone(r)}"></i><em>${r.value}</em></div>`).join('')}</div>` : '';
-      if (ss) out.push(`<div class="tile"><div class="ct">The season so far</div><div class="sxh">${high('var(--accent)', 'Best week', ss.best)}${high('var(--down)', 'Worst week', ss.worst)}</div>`
-        + board('bench', 'var(--m1)', 'Left on the bench', ss.leaders.bench, r => nm(r.id), r => colour(r.id))
-        + board('minus', 'var(--down)', 'Spent on hits', ss.leaders.hits, r => nm(r.id), r => colour(r.id))
-        + (worn && before.length ? board('cap', 'var(--m6)', 'Captains', worn.list.map(x => ({ name: x.name, value: x.times })), r => h(r.name || 'Player'), () => 'var(--m6)') : '')
-        + `</div>`);
-
       // 12. Awards.
       const aw = Report.awards(rec).filter(a => AWARD[a.key]);
       const card = a => { const [k, c] = AWARD[a.key]; return `<div class="agc" style="--c:${c}"><i>${ri(k)}</i><b>${a.title}</b><div class="agn"><i class="mdot" style="background:${colour(a.id)}"></i><span>${nm(a.id)}</span></div><small>${h(a.detail)}</small></div>`; };

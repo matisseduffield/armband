@@ -11,7 +11,7 @@
 
   screens.squads = async () => {
     const c = await core(), s = c.season;
-    const lead = head(S.league ? S.league.name : 'League', { over: s.current ? `Gameweek ${s.current.id} squads` : '' }) + `<div class="pad">${A.leagueTabs('squads')}`;
+    const lead = A.weekHead(s.current && s.current.id) + `<div class="pad">${A.weekTabs('squads')}`;
     const only = words => lead + `<div class="tile"><p class="lead" style="padding:0">${words}</p></div></div>`;
     if (!s.current) return only('Squads show after the first deadline.');
     const gw = s.current.id, g = await A.gameweek(gw, A.everyone()), have = g.rows.filter(r => !r.missing), n = have.length;
@@ -45,7 +45,7 @@
     if (owned.length) out.push(`<div class="tile"><div class="ct">Most owned<span>${ids.map(id => `<i class="wd" style="background:${colour(id)}" title="${h(who(id))}"></i>`).join('')}</span></div>${owned.map(p => { const e = c.el[p.id]; return `<a class="wf" href="#/player/${p.id}">${e ? Kits.shirt(c.teams[e.team].short_name, e.element_type === 1) : ''}<b class="${p.mine ? 'me' : ''}">${h((e || {}).web_name || '')}</b><span>${ids.map(id => `<i style="${o.owners[p.id].includes(id) ? `background:${colour(id)}` : ''}"></i>`).join('')}</span><em>${p.n === n ? 'All' : p.n}</em></a>`; }).join('')}</div>`);
 
     // 4. What only one manager has.
-    out.push(`<div class="tile"><div class="ct">Only they have</div>${have.map(r => `<div class="dif"><b class="dot" style="--c:${colour(r.id)}">${h(who(r.id))}</b>${o.only[r.id].length ? `<div class="io kt">${o.only[r.id].map(p => `<a href="#/player/${p}">${c.el[p] ? Kits.shirt(c.teams[c.el[p].team].short_name, c.el[p].element_type === 1) : ''}<b>${name(p)}</b></a>`).join('')}</div>` : '<small>Nobody</small>'}</div>`).join('')}</div>`);
+    out.push(`<div class="tile"><div class="ct">Differentials</div>${have.map(r => `<div class="dif"><b class="dot" style="--c:${colour(r.id)}">${h(who(r.id))}</b>${o.only[r.id].length ? `<div class="io kt">${o.only[r.id].map(p => `<a href="#/player/${p}">${c.el[p] ? Kits.shirt(c.teams[c.el[p].team].short_name, c.el[p].element_type === 1) : ''}<b>${name(p)}</b></a>`).join('')}</div>` : '<small>Nobody</small>'}</div>`).join('')}</div>`);
 
     // 5. The armband.
     const bands = {};

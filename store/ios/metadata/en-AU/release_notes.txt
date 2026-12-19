@@ -1,3 +1,4 @@
+A simpler layout: Home, Team, Gameweek, League and Players.
 A live Premier League table and club pages.
 An all-time table for your group.
 Share your gameweek report as a picture.

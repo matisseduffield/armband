@@ -264,11 +264,12 @@
     }).filter(Boolean).sort((a, b) => b.cap - a.cap || b.bad - a.bad);
   }
   // A team's next match as a small coloured label. way: also say home or away.
-  function next(c, team, gw, way) {
+  // xp: his expected points, put first (then the opponent, without home or away).
+  function next(c, team, gw, way, xp) {
     const games = (c.grid[team] || {})[gw] || [];
-    if (!games.length) return `<div class="nxt" style="background:var(--f3);color:var(--f3t)">No game</div>`;
+    if (!games.length) return `<div class="nxt" style="background:var(--f3);color:var(--f3t)">${xp != null ? `<b class="xp">${xp}</b>` : 'No game'}</div>`;
     const g = games[0];
-    return `<div class="nxt" style="background:var(--f${g.fdr});color:var(--f${g.fdr}t)">${h(c.teams[g.opp].short_name)}${way ? `<small>${g.home ? 'H' : 'A'}</small>` : ''}${games.length > 1 ? ' +' + (games.length - 1) : ''}</div>`;
+    return `<div class="nxt" style="background:var(--f${g.fdr});color:var(--f${g.fdr}t)">${xp != null ? `<b class="xp">${xp}</b>` : ''}${h(c.teams[g.opp].short_name)}${way && xp == null ? `<small>${g.home ? 'H' : 'A'}</small>` : ''}${games.length > 1 ? ' +' + (games.length - 1) : ''}</div>`;
   }
 
   // ---- Pieces every screen uses ----------------------------------------------
@@ -340,13 +341,18 @@
   const ICON = {
     home: '<path d="M4 11.5 12 4l8 7.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
     team: '<path d="M8.5 4 3 7l2 4.2 2.2-1V20h9.6v-9.8l2.2 1L21 7l-5.5-3a3.6 3.6 0 0 1-7 0z"/>',
-    live: '<path d="M3 12h4l2.5-6.5 4 13L16 12h5"/>',
+    gameweek: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
     league: '<path d="M5.5 20v-8M12 20V4.5M18.5 20v-11"/>',
-    more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+    players: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   };
-  const TABS = [['home', 'Home'], ['team', 'Team'], ['live', 'Live'], ['league', 'League'], ['more', 'More']];
+  // Five tabs. Gameweek holds the week's matches, the race (predictions, then live), squads and
+  // the report; Players holds players, prices, news and fixtures. A screen reached by a switch
+  // along the top of a tab (UNDER) keeps that tab lit.
+  const TABS = [['home', 'Home'], ['team', 'Team'], ['gameweek', 'Gameweek'], ['league', 'League'], ['players', 'Players']];
   const DETAIL = new Set(['player', 'match', 'club', 'manager']);
-  const UNDER = { club: 'more', fixtures: 'more', players: 'more', player: 'more', prices: 'more', news: 'more', settings: 'more', names: 'more', season: 'more', rules: 'more', manager: 'league', predict: 'league', report: 'league', squads: 'league', match: 'live' };
+  const UNDER = { club: 'players', fixtures: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
+  // Links kept from before the tabs changed (widgets, notifications, old bookmarks).
+  const OLD = { more: 'players' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
   // trail: the screens opened one from another, so Back knows whether there is
@@ -368,6 +374,7 @@
   async function draw(o) {
     const my = ++turn, r = where(), fresh = location.hash !== shown;
     if (!S.entry && r.name !== 'setup' && r.name !== 'join') { location.replace('#/setup'); return; }
+    if (OLD[r.name]) { location.replace('#/' + OLD[r.name]); return; }
     const screen = screens[r.name] || screens.home;
     usedStale = 0;
     // A slow screen shows its outline first, and the outline is what slides in: the page
@@ -458,7 +465,7 @@
   addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => { textScale(); fit(view); weeks(view); }, 150); });
 
   // ---- While a screen loads for the first time: grey shapes like the screen to come.
-  const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
+  const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], gameweek: ['rows', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
   function skeleton(name) {
     const block = k => k === 'cards' ? `<div class="skc">${'<i class="sk"></i>'.repeat(5)}</div>`
       : k === 'rows' ? `<div class="sk skr">${'<i></i>'.repeat(5)}</div>`
@@ -596,7 +603,7 @@
   }
   setInterval(tick, 1000);
   // While matches are on, ask again every minute; and whenever the app comes back to the front.
-  setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'manager'].includes(where().name)) again(); }, 60000);
+  setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'gameweek', 'manager'].includes(where().name)) again(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) again(); });
   // A screen that couldn't load tries again by itself once the connection is back.
   addEventListener('online', () => { if (view.querySelector('.oops')) draw(); });
