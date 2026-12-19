@@ -23,7 +23,7 @@
       // A card: C or V in its top left corner, the Dream Team star in its top right, the shirt,
       // then a plate in two parts: the name (amber or red when he may not play) over points or the next match.
       const w = o.past ? '' : flag(e), doubt = !w ? '' : /^(Out|Injured|Banned)$/.test(w) ? ' out' : ' doubt';
-      return `<a class="pl pc${r.out ? ' off' : ''}${r.fresh ? ' new' : ''}" href="#/player/${e.id}${o.gw ? '/' + o.gw : ''}">${r.role ? `<b class="rl${r.role === 'C' ? ' c' : ''}">${r.role}</b>` : ''}${e.in_dreamteam ? '<i class="star" title="Dream Team"></i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<div class="plate"><div class="nm${doubt}"><span>${h(e.web_name)}</span></div>${under(e, r)}</div></a>`;
+      return `<a class="pl pc${r.out ? ' off' : ''}${r.fresh ? ' new' : ''}" href="#/player/${e.id}${o.gw ? '/' + o.gw : ''}">${r.role ? `<b class="rl${r.role === 'C' ? ' c' : ''}">${r.role}</b>` : ''}${e.in_dreamteam ? '<i class="star" title="Dream Team"></i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<div class="plate"><div class="nm${doubt}" data-min=".64"><span>${h(e.web_name)}</span></div>${under(e, r)}</div></a>`;
     };
     const on = lineup.filter(r => !r.bench), off = lineup.filter(r => r.bench);
     return `<div class="pitch">${[1, 2, 3, 4].map(t => `<div class="prow">${on.filter(r => r.type === t).map(card).join('')}</div>`).join('')}</div>`

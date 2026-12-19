@@ -102,7 +102,7 @@
     const row = (r, i) => {
       const pos = i + 1, t = c.teams[r.id];
       return `<a class="pltr${pos === 5 || pos === n - 2 ? ' cut' : ''}" href="#/club/${r.id}"><span class="pos${pos <= 4 ? ' hi' : pos > n - 3 ? ' lo' : ''}">${pos}${r.live ? A.arrow(was[r.id] - pos) : ''}</span>`
-        + `<span class="tm">${Kits.shirt(t.short_name)}<b data-min=".85">${h(t.name)}</b><b class="sn">${h(t.short_name)}</b>${r.live ? '<i class="ld"></i>' : ''}</span><span class="n">${r.p}</span><span class="n">${r.gd > 0 ? '+' + r.gd : r.gd}</span><span class="p${r.live ? ' on' : ''}">${r.pts}</span>${squares(r.form)}</a>`;
+        + `<span class="tm">${Kits.shirt(t.short_name)}<b data-min=".76">${h(t.name)}</b><b class="sn">${h(t.short_name)}</b>${r.live ? '<i class="ld"></i>' : ''}</span><span class="n">${r.p}</span><span class="n">${r.gd > 0 ? '+' + r.gd : r.gd}</span><span class="p${r.live ? ' on' : ''}">${r.pts}</span>${squares(r.form)}</a>`;
     };
     return top + `<div class="tile plt"><div class="pltr plth"><span></span><span></span><span class="n">P</span><span class="n">GD</span><span class="n">Pts</span><span class="n">Form</span></div>${now.map(row).join('')}</div></div>`;
   }

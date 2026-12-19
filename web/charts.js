@@ -83,9 +83,9 @@
       s += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.width || 2}" stroke-linejoin="round" stroke-linecap="round" ${l.dash ? 'stroke-dasharray="5 4"' : ''}/><circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="${l.color}" stroke="var(--card)" stroke-width="2"/>`;
       ends.push({ x: last[0] + 9, y: last[1] + 4, l });
     }
-    // Names at the line ends, in the lines' order, at least 14 apart and inside the chart: names that
+    // Names at the line ends, in the lines' order, at least 15 apart and inside the chart: names that
     // would touch are gathered round their middle, and a name moved off its line gets a short lead to it.
-    s += spread(ends.map(e => ({ want: e.y, e })), 14, 12, H - 8).map(({ y, e }) => {
+    s += spread(ends.map(e => ({ want: e.y, e })), 15, 12, H - 8).map(({ y, e }) => {
       const moved = Math.abs(y - e.y) > 3, lx = e.x + (moved ? 6 : 0);
       return (moved ? `<path d="M${e.x - 3} ${e.y - 4}L${lx - 3} ${y - 4}" stroke="${e.l.color}" stroke-width="1.5" stroke-linecap="round" fill="none" opacity=".7"/>` : '')
         + T(lx, y, cut(e.l.name, W - lx - 2, 12, e.l.bold), { s: 12, w: e.l.bold ? 750 : 600, f: 'var(--ink)' });
@@ -271,7 +271,7 @@
   // A bump chart: each one's place week by week as a line, first at the top, names at the right
   // where they finish. names: [{ name, color, bold }]; grid[r]: places by week (null when unknown).
   function bump(names_, grid, labels) {
-    const n = names_.length, rh = 22, x0 = 18, x1 = W - 74, H = n * rh + 18, cols = Math.max(labels.length, 2);
+    const n = names_.length, rh = 22, x0 = 18, x1 = W - 74, H = n * rh + 22, cols = Math.max(labels.length, 2);
     const sx = i => x0 + i / (cols - 1) * (x1 - x0), sy = p => 10 + (p - 1) * rh;
     // Each week a row each: people level on points (the same place) sit one under the other.
     const slot = grid.map(() => []);
@@ -286,7 +286,7 @@
       s += `<path d="${d}" fill="none" stroke="${nm.color}" stroke-width="${nm.bold ? 3.4 : 2.2}" stroke-linecap="round" opacity="${nm.bold ? 1 : .8}"/><circle cx="${last[0]}" cy="${last[1]}" r="${nm.bold ? 5 : 4}" fill="${nm.color}" stroke="var(--card)" stroke-width="1.5"/>`
         + T(last[0] + 9, last[1] + 4.5, cut(nm.name, W - last[0] - 11, 12.5, nm.bold), { s: 12.5, w: nm.bold ? 780 : 620, f: 'var(--ink)' });
     }
-    s += gwTicks(labels).map(i => T(sx(i), H - 2, labels[i], { a: 'middle' })).join('');
+    s += gwTicks(labels).map(i => T(sx(i), H - 5, labels[i], { a: 'middle' })).join('');
     const p = labels.map((l, i) => ({ x: r1(sx(i)), t: gwWord(l), r: names_.map((nm, r) => grid[r][i] == null ? null : [nm.name, th(grid[r][i]), nm.color, r1(sy(slot[r][i])), slot[r][i]]).filter(Boolean).sort((a, b) => a[4] - b[4]).map(x => x.slice(0, 4)) })).filter(q => q.r.length);
     return svg(H, s, { p });
   }

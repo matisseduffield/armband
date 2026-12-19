@@ -357,7 +357,7 @@
   function eleven(rec, list) {
     const cap = skipper(rec, list);
     // The same cards as a squad's pitch: C badge, shirt, then the name over the points (green from 10).
-    const card = p => { const x = rec.players[p.id], c = cap && p.id === cap.id, v = c ? x.p * 2 : x.p; return `<a class="pl pc" href="#/player/${p.id}/${rec.gw}">${c ? '<b class="rl c">C</b>' : ''}${Kits.shirt(x.t, x.y === 1)}<div class="plate"><div class="nm"><span>${h(x.n)}</span></div><div class="pts${v >= 10 ? ' big' : ''}">${v}</div></div></a>`; };
+    const card = p => { const x = rec.players[p.id], c = cap && p.id === cap.id, v = c ? x.p * 2 : x.p; return `<a class="pl pc" href="#/player/${p.id}/${rec.gw}">${c ? '<b class="rl c">C</b>' : ''}${Kits.shirt(x.t, x.y === 1)}<div class="plate"><div class="nm" data-min=".64"><span>${h(x.n)}</span></div><div class="pts${v >= 10 ? ' big' : ''}">${v}</div></div></a>`; };
     return `<div class="pitch flat">${[1, 2, 3, 4].map(t => `<div class="prow">${list.filter(p => rec.players[p.id] && rec.players[p.id].y === t).map(card).join('')}</div>`).join('')}</div>`;
   }
 
@@ -405,7 +405,7 @@
     const kit = id => { const x = rec.players[id]; return x ? Kits.shirt(x.t, x.y === 1) : ''; };
     out.push(`<div class="tile"><div class="ct">Captains<span>${n > 1 ? `${right} of ${n} picked their best` : ''}</span></div>${ms.filter(m => m.captain).slice().sort((x, y) => y.captain.pts - x.captain.pts).map(m => {
       const twice = m.captain.raw ? m.captain.pts / m.captain.raw : 2, missed = m.best && m.best.raw > m.captain.raw;
-      return `<div class="capr"><b class="dot" style="--c:${colour(m.id)}">${nm(m.id)}</b><div class="cc">${kit(m.captain.id)}<span>${pn(m.captain.id)}</span><em class="${m.captain.pts >= 16 ? 'hi' : m.captain.pts <= 4 ? 'lo' : ''}">${m.captain.pts}</em></div>${missed ? `<div class="cb2">${kit(m.best.id)}<span>${pn(m.best.id)}</span><em>${m.best.raw * twice}</em></div>` : '<div class="cb2 ok">Best pick</div>'}</div>`;
+      return `<div class="capr"><b class="dot" style="--c:${colour(m.id)}">${nm(m.id)}</b><div class="cc">${kit(m.captain.id)}<span data-min=".62">${pn(m.captain.id)}</span><em class="${m.captain.pts >= 16 ? 'hi' : m.captain.pts <= 4 ? 'lo' : ''}">${m.captain.pts}</em></div>${missed ? `<div class="cb2">${kit(m.best.id)}<span data-min=".62">${pn(m.best.id)}</span><em>${m.best.raw * twice}</em></div>` : '<div class="cb2 ok">Best pick</div>'}</div>`;
     }).join('')}</div>`);
 
     // 6. Where the points came from: a part for each player, faded for the bench.

@@ -14,8 +14,8 @@
     const all = await Promise.all(ids.map(id => get(`entry/${id}/history/`).then(x => ({ id, weeks: x.current || [], chips: x.chips || [] }), () => null)));
     const mine = all[0];
     if (!mine) throw { code: 'unavailable' };
-    const weeks = mine.weeks, top = head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="padding-bottom:0">${A.teamTabs('season')}</div>`;
-    if (!weeks.length) return top + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">Nothing to look back on yet. This fills in after your first gameweek.</p></div></div>`;
+    const weeks = mine.weeks, top = head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad">${A.teamTabs('season')}`;
+    if (!weeks.length) return top + `<div class="tile"><p class="lead" style="padding:0">Nothing to look back on yet. This fills in after your first gameweek.</p></div></div>`;
     const gws = weeks.map(w => w.event), last = weeks[weeks.length - 1], others = all.filter(Boolean);
 
     // ---- Points each gameweek, against the group and everyone ----
@@ -102,7 +102,7 @@
 
     const from1 = await A.start(), grp = others.length > 1 ? FPL.places(others.filter(x => x.weeks.length).map(x => [x.id, x.weeks[x.weeks.length - 1].total_points - A.carried(x.weeks, from1)]))[me] : null;
     const tiles = `<div class="three"><div class="st"><b>${num(last.total_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(last.overall_rank)}</b><span>Overall</span></div><div class="st"><b>${grp ? FPL.ordinal(grp) : last.points}</b><span>${grp ? `Of ${others.filter(x => x.weeks.length).length} in group` : 'GW' + last.event}</span></div></div>`;
-    return top + `<div class="pad">${tiles}${points}${rank}${place}${transfers}${chips}</div>`;
+    return top + `${tiles}${points}${rank}${place}${transfers}${chips}</div>`;
   };
   acts['moves-more'] = () => { ui.movesN = 999; A.draw(); };
 })();
