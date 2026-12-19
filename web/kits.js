@@ -50,5 +50,10 @@
     const b = hex(x.kit_shirt_base), s = hex(x.kit_shirt_sleeves) || b, two = hex(x.kit_shirt_secondary);
     return { b, s, st: /stripe/i.test(x.kit_shirt_type || '') && two ? two : undefined, c: two || s, k: two || s };
   }
-  root.Kits = { shirt, tone, fpl };
+  // A club's kit colours for the phone's own drawing (the live score notification): "body,stripes,sleeves,collar,cuffs".
+  function colours(team) {
+    const k = KIT[String(team || '')] || PLAIN;
+    return [k.b, k.st || '', k.s, k.c, k.k].join(',');
+  }
+  root.Kits = { shirt, tone, fpl, colours };
 })(typeof self !== 'undefined' ? self : this);

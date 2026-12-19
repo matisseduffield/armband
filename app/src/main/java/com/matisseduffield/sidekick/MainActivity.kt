@@ -327,7 +327,7 @@ class MainActivity : ComponentActivity() {
             }
             "notify" -> Reminders.replace(this, msg.optJSONArray("items") ?: JSONArray())
             "widget" -> Widgets.save(this, msg)
-            "livekit" -> LiveScore.keep(this, msg)
+            "livekit" -> { LiveScore.keep(this, msg); LiveScore.offer(this) }
             // The invite link, to whichever app they pick.
             "share" -> runCatching {
                 val picture = msg.optString("image").takeIf { it.startsWith("data:image/png;base64,") }?.let { picture(it) }
