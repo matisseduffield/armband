@@ -1,6 +1,7 @@
 A simpler layout: Home, Team, Gameweek, League and Players.
 A live Premier League table and club pages.
 An all-time table for your group.
+Plan transfers and pick your captain for the next gameweek.
 Share your gameweek report as a picture.
 A reminder when everyone's teams are out.
 Smoother screens and animations.
