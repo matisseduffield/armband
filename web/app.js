@@ -392,6 +392,7 @@
     if (my !== turn) return;
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
     if (!fresh && view.classList.contains('enter')) { view.classList.remove('enter', 'soft'); clearTimeout(entered); } // a redraw never replays the opening
+    if (!fresh) view.classList.remove('wkr', 'wkl', 'sgmv'); // nor the slide of the cards under a ‹ › or a switch
     const was = fresh ? null : numbers(), segsWere = segs();
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     const segMove = pills(segsWere);
