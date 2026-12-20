@@ -145,7 +145,7 @@
         const best = raw.filter(r => !r.bench && by[r.id]).sort((a, b) => by[b.id].mean - by[a.id].mean).slice(0, 4);
         if (best.length) capTile = `<div class="tile cpx"><div class="ct">Captain<span>points as captain</span></div>${best.map((r, i) => {
           const e = c.el[r.id], n = own(r.id), word = !others.length ? '' : n === 0 ? 'Only you' : n === 1 ? 'Differential' : '';
-          const sub = `${h((c.teams[e.team] || {}).short_name || '')}${others.length ? ` · ${n} of ${others.length} own` : ''}`;
+          const sub = `${others.length ? `${n} of ${others.length} own` : ''} ${A.opp(c, e.team, s.next.id)}`;
           return `<a class="tr" href="#/player/${r.id}">${A.pl(c, e, sub, r.role === 'C')}<div class="v">${r.role === 'C' ? '<i class="cpc">C</i>' : ''}${word ? `<span class="cpw">${word}</span>` : ''}</div><div class="v${i === 0 ? ' top' : ''}">${(by[r.id].mean * 2).toFixed(1)}</div></a>`;
         }).join('')}</div>`;
         capTile += `<div class="tile slim lst"><a class="lr tall go" href="#/plan">Plan transfers<span>${left === '∞' ? 'Unlimited' : left === '–' ? '' : left + ' free'}</span></a></div>`;
