@@ -116,7 +116,7 @@
     const turn = (v, mark) => `<a href="#/team/${v}" data-act="week">${mark}</a>`;
     const seg = A.teamTabs('squad') + (!s.current ? '' : `<div class="wk">${mode === 'next' ? turn('pts', '‹') : '<i></i>'}<b>${mode === 'pts' || !s.next ? 'Gameweek ' + gw : 'Gameweek ' + s.next.id}</b>${mode === 'pts' && s.next ? turn('next', '›') : '<i></i>'}</div>`);
 
-    let tiles, field, foot = '', said = '';
+    let tiles, field, foot = '', said = '', capTile = '';
     if (mode === 'pts') {
       tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
       field = pitch(c, me.m.lineup, scored(g.players), { gw: s.status !== 'locked' ? gw : 0 });
@@ -138,6 +138,18 @@
       tiles = mx ? `<div class="st s"><b>${Math.round(mx.mean)}</b><span>Expected</span></div><div class="st s"><b>${mx.low}–${mx.high}</b><span>Likely range</span></div><div class="st s"><b>${h((c.el[mx.captain] || {}).web_name || '–')}</b><span>Captain</span></div>`
         : `<div class="st s"><b>${m(value)}</b><span>Value</span></div><div class="st s"><b>${m(bank)}</b><span>Bank</span></div><div class="st s"><b>${left}</b><span>${tx ? 'Free left' : 'Transfers'}</span></div>`;
       if (mx) foot = money;
+      // Who to captain: the eleven's best expected scorers, doubled, and how many of the group own each.
+      if (mx && s.next) {
+        const sq = await A.squads(), others = Object.keys(sq).map(Number).filter(id => id !== S.entry);
+        const own = id => others.filter(o => sq[o].picks.some(p => p.element === id)).length;
+        const best = raw.filter(r => !r.bench && by[r.id]).sort((a, b) => by[b.id].mean - by[a.id].mean).slice(0, 4);
+        if (best.length) capTile = `<div class="tile cpx"><div class="ct">Captain<span>points as captain</span></div>${best.map((r, i) => {
+          const e = c.el[r.id], n = own(r.id), word = !others.length ? '' : n === 0 ? 'Only you' : n === 1 ? 'Differential' : '';
+          const sub = `${h((c.teams[e.team] || {}).short_name || '')}${others.length ? ` · ${n} of ${others.length} own` : ''}`;
+          return `<a class="tr" href="#/player/${r.id}">${A.pl(c, e, sub, r.role === 'C')}<div class="v">${r.role === 'C' ? '<i class="cpc">C</i>' : ''}${word ? `<span class="cpw">${word}</span>` : ''}</div><div class="v${i === 0 ? ' top' : ''}">${(by[r.id].mean * 2).toFixed(1)}</div></a>`;
+        }).join('')}</div>`;
+        capTile += `<div class="tile slim lst"><a class="lr tall go" href="#/plan">Plan transfers<span>${left === '∞' ? 'Unlimited' : left === '–' ? '' : left + ' free'}</span></a></div>`;
+      }
       field = pitch(c, raw, e => s.next ? A.next(c, e.team, s.next.id, true, by && by[e.id] ? by[e.id].mean.toFixed(1) : null) : `<div class="nxt">${FPL.money(e.now_cost)}</div>`);
       if (s.next && !now) said = A.native.signin
         ? `<button class="said act" data-act="team-signin">${live && live.expired ? 'Sign in to FPL again to see your transfers' : A.native.kept === S.entry ? 'Getting your transfers from FPL' : 'Sign in to FPL to see your transfers'}</button>`
@@ -145,7 +157,7 @@
       else if (live && live.expired) said = `<button class="said act" data-act="team-signin">Sign in to FPL again to update this</button>`;
     }
     const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
-    return head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three">${tiles}</div>${foot}</div>${field}<div class="chips">${chips}</div>`;
+    return head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three">${tiles}</div>${foot}</div>${field}${capTile ? `<div class="pad" style="margin-top:12px">${capTile}</div>` : ''}<div class="chips">${chips}</div>`;
   };
 
   acts['team-signin'] = () => A.native.tell({ type: 'signin' });

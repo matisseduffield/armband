@@ -355,7 +355,7 @@
   // along the top of a tab (UNDER) keeps that tab lit.
   const TABS = [['home', 'Home'], ['team', 'Team'], ['gameweek', 'Gameweek'], ['league', 'League'], ['players', 'Players']];
   const DETAIL = new Set(['player', 'match', 'club', 'manager']);
-  const UNDER = { club: 'players', fixtures: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
+  const UNDER = { plan: 'team', club: 'players', fixtures: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
   // Links kept from before the tabs changed (widgets, notifications, old bookmarks).
   const OLD = { more: 'players' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
