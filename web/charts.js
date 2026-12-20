@@ -426,6 +426,32 @@
     return svg(H + 18, s);
   }
 
+  // Where each week ends, a row each: the points banked (a ring), what's still to come as a solid
+  // bar in the manager's colour up to the average, and the likely range around it as a soft band
+  // (8 runs in 10 land in it). A week that's over is one filled dot. rows: [{ name, color, bold, now, mean, dist, sub }]
+  function reach(rows, o = {}) {
+    const q = (d, k) => { let t = 0; for (let i = 0; i < d.p.length; i++) { t += d.p[i]; if (t >= k) return d.from + i; } return d.from + d.p.length - 1; };
+    const R = rows.map(r => { const lo = Math.max(r.now, q(r.dist, .1)), hi = Math.max(lo, q(r.dist, .9)); return { ...r, lo, hi, done: hi - r.now < 1 && Math.abs(r.mean - r.now) < .5 }; });
+    const x0 = names(R, 62, o), x1 = W - 40, rh = 40;
+    const lo = Math.min(...R.map(r => r.now)), hi = Math.max(...R.map(r => Math.max(r.hi, r.mean)), lo + 10);
+    const step = [5, 10, 20, 25, 50].find(st => (hi - lo) / st <= 5) || 100, a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+    const sx = v => x0 + (v - a) / Math.max(b - a, 1) * (x1 - x0), H = R.length * rh;
+    let s = '';
+    for (let v = a; v <= b; v += step) s += `<line x1="${sx(v)}" x2="${sx(v)}" y1="0" y2="${H}" stroke="var(--grid)"/>` + T(sx(v), H + 14, v, { a: 'middle' });
+    s += R.map((r, i) => {
+      const y = i * rh + rh / 2, n = r1(sx(r.now)), m = r1(sx(r.mean));
+      const shape = r.done
+        ? `<circle cx="${n}" cy="${y}" r="6.5" fill="${r.color}" stroke="var(--ink)" stroke-width="2"/>`
+        : `<rect x="${r1(sx(r.lo) - 6)}" y="${y - 7}" width="${r1(Math.max(sx(r.hi) - sx(r.lo), 0) + 12)}" height="14" rx="7" fill="${r.color}" opacity=".3"/>`
+          + `<line x1="${n}" x2="${m}" y1="${y}" y2="${y}" stroke="${r.color}" stroke-width="6" stroke-linecap="round"/>`
+          + `<line x1="${m}" x2="${m}" y1="${y - 9}" y2="${y + 9}" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>`
+          + `<circle cx="${n}" cy="${y}" r="5" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/>`;
+      return T(0, y - 2, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' }) + T(0, y + 12, r.done ? 'Final' : r.sub || '', { s: 11 })
+        + shape + T(W, y + 4.5, Math.round(r.mean), { s: 13.5, w: 750, f: 'var(--ink)', a: 'end' });
+    }).join('');
+    return svg(H + 18, s);
+  }
+
   // What was expected against what came, a row each: a ring at what was expected, a dot at what
   // came, joined in green when it came to more and red when less, the difference at the end.
   // rows: [{ name, bold, from, to }]
@@ -448,5 +474,5 @@
 
   // The name column a set of rows needs, so two charts can line up.
   const room = (rows, o = {}) => names(rows.map(r => ({ ...r })), 62, o);
-  root.Charts = { room, ridge, dumbbell, columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
+  root.Charts = { room, ridge, reach, dumbbell, columns, lines, bars, heat, ranges, diverge, chances, pairs, stack, matrix, results, split, strip, spark, lolly, bump, slope, donut, mini, banded, esc };
 })(typeof self !== 'undefined' ? self : this);

@@ -149,7 +149,7 @@
       : n > 1 ? `<div class="st" style="--t:var(--m3)"><b>${FPL.ordinal(likely)}</b><span>Likely place</span></div>` : '';
     let out = `<div class="three tints"><div class="st" style="--t:var(--m1)"><b>${Math.round(me.mean)}</b><span>Expected</span></div>`
       + (n > 1 ? `<div class="st" style="--t:var(--m4)"><b>${pct(me.week[0])}</b><span>Win the week</span></div>` : '') + third + '</div>';
-    out += `<div class="tile"><div class="ct">Where the week ends<span>average</span></div>${Charts.ridge(ms.map(m => ({ ...named(m.id), dist: m.dist, now: net(byId[m.id]), mean: m.mean, sub: net(byId[m.id]) + ' now' })))}</div>`;
+    out += `<div class="tile"><div class="ct">Where the week ends<span>average</span></div>${Charts.reach(ms.map(m => ({ ...named(m.id), dist: m.dist, now: net(byId[m.id]), mean: m.mean, sub: net(byId[m.id]) + ' now' })))}</div>`;
     if (n > 1) {
       const order = ms.slice().sort((a, b) => a.week.reduce((t, p, i) => t + p * i, 0) - b.week.reduce((t, p, i) => t + p * i, 0));
       out += `<div class="tile"><div class="ct">This week’s places<span>chance, %</span></div>${Charts.chances(order.map(m => named(m.id)), order.map(m => m.week), order.map((_, i) => FPL.ordinal(i + 1)))}</div>`;
