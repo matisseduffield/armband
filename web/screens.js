@@ -202,8 +202,6 @@
       return `<a class="m2${on ? ' on' : ''}" href="#/match/${f.id}">${side(f.team_h, f.team_h_score, f.team_a_score)}${side(f.team_a, f.team_a_score, f.team_h_score)}<small>${over ? 'Full time' : on ? '● ' + (f.minutes || 0) + '′' : at ? at.weekday + ' ' + at.time : 'To be set'}</small></a>`;
     }).join('')}</div>${pages > 1 ? `<div class="msd">${'<i></i>'.repeat(pages)}</div>` : ''}`;
 
-    const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x && c.el[x.id] ? c.el[x.id] : null; };
-    const capPts = r => { const k = cap(r), x = k && r.m.lineup.find(l => l.id === k.id); return k ? (g.players[k.id] || { points: 0 }).points * Math.max(x.mult, 1) : 0; };
     const net = r => A.wk(r.m.points, r.m.hits);
     const week = have.slice().sort((a, b) => net(b) - net(a)), best = week.length ? net(week[0]) : 0;
 
@@ -225,10 +223,10 @@
 
     // The race: each manager a card filled in their colour as far as their points go this week.
     const table = have.map((r, i) => {
-      const k = cap(r), fill = Math.max(4, Math.round(Math.max(0, net(r)) / Math.max(1, best) * 100));
+      const fill = Math.max(4, Math.round(Math.max(0, net(r)) / Math.max(1, best) * 100));
       return `<a class="brow${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="--c:${colour(r.id)}"><i class="bf" style="--f:${fill / 100}"></i>`
         + `<div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div>`
-        + `<div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}${k ? `<span class="cp1">${Kits.shirt((c.teams[k.team] || {}).short_name, k.element_type === 1)}${h(k.web_name)}<em>${capPts(r)}</em></span>` : ''}${r.m.chip ? `<span class="chp">${CHIP[r.m.chip] || ''}</span>` : ''}</div></div>`
+        + `<div class="who"><div class="n"><span class="clip">${h(who(r.id))}</span>${r.m.chip ? `<span class="chp">${CHIP[r.m.chip] || ''}</span>` : ''}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}</div></div>`
         + `<div class="bpt"><b class="${have.length > 1 && net(r) === best ? 'top' : g.over ? '' : 'on'}"><span data-n="g${r.id}">${r.m.points}</span>${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}</b><small data-n="t${r.id}">${num(r.total)}</small></div></a>`;
     }).join('') + gone.map(r => `<div class="brow"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
 
