@@ -18,9 +18,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.PathParser
 import org.json.JSONArray
@@ -32,13 +32,14 @@ import java.net.URL
  * The Premier League scores while matches are on, with the app closed: just the games, as scoreboards.
  *
  * The page sends a kit when it is open (web/native.js live()): the clubs' short names and kit colours, and when
- * each gameweek's matches run. While a game is on an alarm wakes this every two minutes, and between games at the
+ * each gameweek's matches run. While a game is on an alarm wakes this every minute, and between games at the
  * next kick-off; it asks FPL (through Sidekick's server) for the week's matches and updates the notifications.
+ * A wake on the minute needs the phone's "Alarms & reminders" switch; without it Android holds the wakes back,
+ * and the score can be many minutes old (offer() asks for it).
  *
  * One notification a game, from kick-off to a few minutes after the final whistle, with only the score and the
- * minute. Where the phone lets it be a Live Update (Android 16, and on ColorOS once Live notifications are on for
- * Sidekick), the system draws it, with the score in the status bar chip. Anywhere else it is a card of its own
- * (res/layout/live_*.xml): the game as a row folded, a scoreboard with both kits open.
+ * minute, on a card of its own (res/layout/live_*.xml): kits at the sides, the score, the minute in the middle.
+ * It is not an Android 16 Live Update on purpose: those can't have a layout of their own, only plain text.
  */
 object LiveScore {
     private const val PREFS = "live"
@@ -47,7 +48,7 @@ object LiveScore {
     // under Silent. (The first channel, "live", was Low: a channel's importance can't be raised once made.)
     private const val CHANNEL = "live_score"
     private const val OLD_CHANNEL = "live"
-    private const val ASKED_LIVE = "askedLive"
+    private const val ASKED_EXACT = "askedExact"
     // The single notification of earlier versions; each game now has its own, GAME_ID + the match's FPL id.
     private const val ID = 2
     private const val GAME_ID = 10_000
@@ -57,10 +58,10 @@ object LiveScore {
     private const val BUSY = "busy"
     private const val NEXT = "next"
     private const val OVER = "over"
-    private const val EVERY_MS = 2 * 60 * 1000L
+    private const val EVERY_MS = 60 * 1000L
+    // Without exact alarms Android spaces the wakes out itself, so asking every minute gains nothing.
+    private const val EVERY_INEXACT_MS = 2 * 60 * 1000L
     private const val API = "https://sidekick.teloone.au/api/fpl/"
-    // Notification.EXTRA_REQUEST_PROMOTED_ONGOING, by its value.
-    private const val PROMOTED = "android.requestPromotedOngoing"
     private const val ACCENT = 0xFF4ADE80.toInt()
 
     /** The page's kit: kept, and the next wake set from it. */
@@ -87,7 +88,7 @@ object LiveScore {
     }
 
     /**
-     * Sets the next wake. While a game is on, or a game has just ended and its score is still up: in two minutes.
+     * Sets the next wake. While a game is on, or a game has just ended and its score is still up: in a minute.
      * Otherwise at the next kick-off this gameweek (learnt from the last look at the matches), or when the next
      * gameweek's matches start.
      */
@@ -99,20 +100,25 @@ object LiveScore {
         if (!kit.optBoolean("on", true)) return
         val now = System.currentTimeMillis()
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val exact = exact(alarms)
+        val every = if (exact) EVERY_MS else EVERY_INEXACT_MS
         val busy = prefs.getBoolean(BUSY, false)
         val next = prefs.getLong(NEXT, 0L)
         val at = windows(kit).mapNotNull { (_, from, until) ->
             when {
-                now in from..until && (busy || next == 0L) -> now + EVERY_MS
-                now in from..until -> maxOf(next - 60_000L, now + EVERY_MS).coerceAtMost(until)
+                now in from..until && (busy || next == 0L) -> now + every
+                now in from..until -> maxOf(next - 60_000L, now + every).coerceAtMost(until)
                 from > now -> from
                 else -> null
             }
         }.minOrNull() ?: return
         // Exact where the phone allows it (scores move by the minute); otherwise Android may push the wake back a few minutes.
-        if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wake)
+        if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wake)
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, wake)
     }
+
+    /** Whether a wake can be set for an exact time: the phone's "Alarms & reminders" switch (always so before Android 12). */
+    private fun exact(alarms: AlarmManager) = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
 
     /** Takes every game's notification down. */
     fun cancel(context: Context) {
@@ -162,7 +168,7 @@ object LiveScore {
             .mapNotNull { runCatching { java.time.Instant.parse(it.optString("kickoff_time")).toEpochMilli() }.getOrNull() }
             .filter { it > now - 30 * 60_000L }.minOrNull() ?: 0L
         prefs.edit().putString(OVER, over.toString()).putBoolean(BUSY, shown.isNotEmpty()).putLong(NEXT, next).apply()
-        show(context, gw, shown)
+        show(context, shown)
     }
 
     /** One game: both clubs (short name and kit colours), the score, the minute, and whether it is over. */
@@ -186,26 +192,24 @@ object LiveScore {
             }
     }
 
-    /** Made-up games, for pictures of the notifications (debug builds' LiveShotsActivity): `count` games, as cards or Live Updates. */
-    fun sample(context: Context, plain: Boolean, count: Int = 1) {
-        context.getSystemService(NotificationManager::class.java)?.let { android.util.Log.i("LiveShots", "promotable=${promotable(it)} sdk=${Build.VERSION.SDK_INT}") }
+    /** Made-up games, for pictures of the notifications (debug builds' LiveShotsActivity): `count` games. */
+    fun sample(context: Context, count: Int = 1) {
         val k = mapOf(
-            "BRE" to "#D5202C,#FAFAFA,#D5202C,#161616,#161616", "NEW" to "#FAFAFA,#161616,#161616,#161616,#161616",
+            "AVL" to "#6B1D3A,,#94C6EA,#94C6EA,#6B1D3A", "BRE" to "#D5202C,#FAFAFA,#D5202C,#161616,#161616", "NEW" to "#FAFAFA,#161616,#161616,#161616,#161616",
             "ARS" to "#DB1F2A,,#FAFAFA,#FAFAFA,#DB1F2A", "CHE" to "#1848B0,,#1848B0,#FAFAFA,#FAFAFA",
             "LIV" to "#C8102E,,#C8102E,#FAFAFA,#C8102E", "TOT" to "#FAFAFA,,#FAFAFA,#14213D,#14213D",
             "MCI" to "#8EC5EB,,#8EC5EB,#1C2C5B,#FAFAFA", "EVE" to "#1F4BA5,,#1F4BA5,#FAFAFA,#FAFAFA",
         )
         val ko = "2026-12-19T15:00:00Z"
         val all = listOf(
-            Game(1, ko, "BRE", "NEW", k["BRE"]!!, k["NEW"]!!, 2, 1, 67, false), Game(2, ko, "ARS", "CHE", k["ARS"]!!, k["CHE"]!!, 0, 0, 23, false),
+            Game(1, ko, "CHE", "AVL", k["CHE"]!!, k["AVL"]!!, 0, 2, 78, false), Game(2, ko, "BRE", "NEW", k["BRE"]!!, k["NEW"]!!, 2, 1, 67, false),
             Game(3, ko, "LIV", "TOT", k["LIV"]!!, k["TOT"]!!, 3, 1, 90, true), Game(4, ko, "MCI", "EVE", k["MCI"]!!, k["EVE"]!!, 1, 1, 22, false),
         )
-        show(context, 16, all.take(count), !plain)
+        show(context, all.take(count))
     }
 
-    // live: null lets the phone decide; true or false draws that look anyway (pictures only).
     @SuppressLint("MissingPermission")
-    private fun show(context: Context, gw: Int, games: List<Game>, live: Boolean? = null) {
+    private fun show(context: Context, games: List<Game>) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.cancel(ID)
         val keep = games.map { GAME_ID + it.id }.toSet()
@@ -221,10 +225,15 @@ object LiveScore {
             manager.createNotificationChannel(channel)
             runCatching { manager.deleteNotificationChannel(OLD_CHANNEL) }
         }
-        val asLive = live ?: promotable(manager)
         val density = context.resources.displayMetrics.density
         for (g in games) {
-            // One notification a game, its score the title and the minute (or FT) under it; nothing else.
+            // One notification a game: folded a row, open a scoreboard. (The title and text are what a watch or
+            // a screen reader gets.)
+            val pkg = context.packageName
+            val small = RemoteViews(pkg, R.layout.live_small)
+            fill(small, g, (density * 26).toInt())
+            val big = RemoteViews(pkg, R.layout.live_board)
+            fill(big, g, (density * 50).toInt())
             val builder = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setColor(ACCENT)
@@ -238,83 +247,46 @@ object LiveScore {
                 .setTimeoutAfter(3 * 60 * 60 * 1000L)
                 .setCategory(Notification.CATEGORY_STATUS)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-            if (asLive) {
-                // A Live Update in the system's own layout: score, minute, and the score in the status bar chip.
-                builder.extras.putBoolean(PROMOTED, true)
-                if (Build.VERSION.SDK_INT >= 36) runCatching {
-                    val set = runCatching { Notification.Builder::class.java.getMethod("setShortCriticalText", String::class.java) }
-                        .getOrElse { Notification.Builder::class.java.getMethod("setShortCriticalText", CharSequence::class.java) }
-                    set.invoke(builder, g.score)
-                }
-            } else {
-                // A card of its own: the game as a row folded, as a scoreboard with both kits open.
-                val pkg = context.packageName
-                val small = RemoteViews(pkg, R.layout.live_small)
-                row(small, g, (density * 22).toInt())
-                small.setViewVisibility(R.id.more, View.GONE)
-                val big = RemoteViews(pkg, R.layout.live_big)
-                big.removeAllViews(R.id.games)
-                val board = RemoteViews(pkg, R.layout.live_board)
-                board.setImageViewBitmap(R.id.home_kit, shirt(g.homeKit, (density * 40).toInt()))
-                board.setImageViewBitmap(R.id.away_kit, shirt(g.awayKit, (density * 40).toInt()))
-                board.setTextViewText(R.id.home, g.home)
-                board.setTextViewText(R.id.away, g.away)
-                board.setTextViewText(R.id.home_score, "${g.homeScore}")
-                board.setTextViewText(R.id.away_score, "${g.awayScore}")
-                board.setTextViewText(R.id.minute, g.clock)
-                board.setInt(R.id.minute, "setBackgroundResource", if (g.over) R.drawable.live_pill_over else R.drawable.live_pill)
-                big.addView(R.id.games, board)
-                builder.setStyle(Notification.DecoratedCustomViewStyle())
-                    .setCustomContentView(small)
-                    .setCustomBigContentView(big)
-            }
+                .setStyle(Notification.DecoratedCustomViewStyle())
+                .setCustomContentView(small)
+                .setCustomBigContentView(big)
             runCatching { manager.notify(GAME_ID + g.id, builder.build()) }.onFailure { android.util.Log.w("LiveShots", "not posted", it) }
         }
     }
 
-    /** One game as a row (live_small.xml): kit, club, score, club, kit, the minute. */
-    private fun row(v: RemoteViews, g: Game, kit: Int) {
+    /** One game in either layout (live_small.xml, live_board.xml): both kits and clubs, the score, the minute. */
+    private fun fill(v: RemoteViews, g: Game, kit: Int) {
         v.setImageViewBitmap(R.id.home_kit, shirt(g.homeKit, kit))
         v.setImageViewBitmap(R.id.away_kit, shirt(g.awayKit, kit))
         v.setTextViewText(R.id.home, g.home)
         v.setTextViewText(R.id.away, g.away)
-        v.setTextViewText(R.id.score, g.score)
+        v.setTextViewText(R.id.home_score, "${g.homeScore}")
+        v.setTextViewText(R.id.away_score, "${g.awayScore}")
         v.setTextViewText(R.id.minute, g.clock)
         v.setInt(R.id.minute, "setBackgroundResource", if (g.over) R.drawable.live_pill_over else R.drawable.live_pill)
     }
 
-    /** Whether the phone shows this app's ongoing notifications as Live Updates (Android 16; on ColorOS, Live notifications on). */
-    private fun promotable(manager: NotificationManager): Boolean {
-        if (Build.VERSION.SDK_INT < 36) return false
-        // NotificationManager.canPostPromotedNotifications(), looked up by name: newer than some Android 16 builds.
-        return runCatching { NotificationManager::class.java.getMethod("canPostPromotedNotifications").invoke(manager) as Boolean }.getOrDefault(false)
-    }
-
     /**
-     * The phone keeps Live Updates off for an app until the person turns them on (ColorOS calls them Live
-     * notifications), and then the score is only the card. The first time matches are on and that is so, offer
-     * the switch, once.
+     * New installs start with exact alarms off, and then Android may hold a wake back for many minutes while a
+     * game is on. The first time matches are on and that is so, offer the switch, once. Turning it on wakes the
+     * Receiver, which looks at the scores and sets the next wake on the minute.
      */
     fun offer(activity: Activity) {
-        if (Build.VERSION.SDK_INT < 36 || activity.isFinishing) return
+        if (Build.VERSION.SDK_INT < 31 || activity.isFinishing) return
         val kit = kit(activity) ?: return
         val now = System.currentTimeMillis()
         if (!kit.optBoolean("on", true) || windows(kit).none { now in it.second..it.third }) return
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(ASKED_LIVE, false)) return
+        if (prefs.getBoolean(ASKED_EXACT, false)) return
+        val alarms = activity.getSystemService(AlarmManager::class.java) ?: return
         val manager = activity.getSystemService(NotificationManager::class.java) ?: return
-        if (!manager.areNotificationsEnabled() || promotable(manager)) return
-        prefs.edit().putBoolean(ASKED_LIVE, true).apply()
+        if (!manager.areNotificationsEnabled() || exact(alarms)) return
+        prefs.edit().putBoolean(ASKED_EXACT, true).apply()
         AlertDialog.Builder(activity)
-            .setTitle("Live score on your lock screen?")
-            .setMessage("Turn on Live notifications for Sidekick to see your points at the top of the screen while matches are on.")
-            .setPositiveButton("Turn on") { _, _ ->
-                val pkg = activity.packageName
-                val tries = listOf(
-                    Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").putExtra(Settings.EXTRA_APP_PACKAGE, pkg),
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg),
-                )
-                for (intent in tries) if (runCatching { activity.startActivity(intent) }.isSuccess) break
+            .setTitle("Keep live scores up to the minute?")
+            .setMessage("Allow alarms for Sidekick, so scores update on time while the app is closed.")
+            .setPositiveButton("Allow") { _, _ ->
+                runCatching { activity.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${activity.packageName}"))) }
             }
             .setNegativeButton("Not now", null)
             .show()

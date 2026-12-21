@@ -19,7 +19,7 @@ const KEEP_STALE = 7 * 86400; // how long a copy stays as the fallback
 const ROUTES = [
   [/^bootstrap-static\/$/, 300],
   [/^fixtures\/$/, 300],
-  [/^fixtures\/\?event=\d{1,2}$/, 60],
+  [/^fixtures\/\?event=\d{1,2}$/, 20], // the live scores, for the app and its notification
   [/^event-status\/$/, 60],
   [/^event\/\d{1,2}\/live\/$/, 60],
   [/^entry\/\d{1,9}\/$/, 300],

@@ -5,8 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Deadline reminders, once turned on in Settings, and the live score while matches are on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Android 16: the live score may be shown as a Live Update (ColorOS: Live notifications). -->
-    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Lets the live score look at the matches every minute while a game is on, once the person turns on
+         "Alarms &amp; reminders" for Sidekick (LiveScore.offer). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- A restart drops the reminders' alarms; they are set again when the phone is back on. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -53,8 +54,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver android:name=".Reminders$Receiver" android:exported="false" />
-        <!-- The live score while matches are on: wakes every few minutes in that window (LiveScore.kt). -->
-        <receiver android:name=".LiveScore$Receiver" android:exported="false" />
+        <!-- The live score while matches are on: wakes every minute in that window (LiveScore.kt), and when
+             the "Alarms &amp; reminders" switch is turned on. -->
+        <receiver android:name=".LiveScore$Receiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".Reminders$Boot" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
