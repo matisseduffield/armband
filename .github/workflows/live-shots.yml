@@ -48,6 +48,9 @@ jobs:
             adb shell pm grant com.matisseduffield.sidekick android.permission.POST_NOTIFICATIONS
             adb shell getprop ro.build.version.release
             adb shell settings put system screen_off_timeout 600000
+            adb shell locksettings set-disabled false
+            adb shell settings put secure lock_screen_show_notifications 1
+            adb shell settings put secure lock_screen_allow_private_notifications 1
             adb shell cmd uimode night yes && sleep 3
             adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity && sleep 20
             adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity && sleep 6
@@ -55,6 +58,7 @@ jobs:
             adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ei games 1 && sleep 6
             adb shell input keyevent 3 && sleep 1
             adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/1-one-dark.png
+            adb shell input tap 957 649 && sleep 2 && adb exec-out screencap -p > shots/1b-one-folded.png
             adb shell cmd statusbar collapse && sleep 1
             adb shell cmd uimode night no && sleep 4
             adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ei games 1 && sleep 6
@@ -65,6 +69,7 @@ jobs:
             adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ei games 3 && sleep 6
             adb shell input keyevent 3 && sleep 1
             adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/3-three-dark.png
+            adb shell input tap 940 650 && sleep 2 && adb exec-out screencap -p > shots/3b-three-open.png
             adb shell cmd statusbar collapse && sleep 1
             adb shell am start -W -n com.matisseduffield.sidekick/.LiveShotsActivity --ei games 1 && sleep 6
             adb shell input keyevent 26 && sleep 3
