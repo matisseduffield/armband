@@ -1056,7 +1056,7 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .owr.owh { padding: 0 0 6px; font-size: 12px; }
 .owr.owh > * { color: var(--muted); font-weight: 650; }
 .owr.owh > strong { padding-right: 16px; }
-.owr.solo { grid-template-columns: calc(38px * var(--ts, 1)) 1fr auto; }
+.owr.solo { grid-template-columns: calc(38px * var(--ts, 1)) 1fr calc(28px * var(--ts, 1)); } .owr.solo > b:last-child { text-align: right; }
 .owr p { margin: 0; height: 8px; border-radius: 5px; background: var(--bar); overflow: hidden; }
 .owr p i { display: block; height: 100%; border-radius: 5px; background: var(--m1); }
 
