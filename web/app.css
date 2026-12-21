@@ -1055,6 +1055,7 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .owr > em.g { color: var(--warn); }
 
 /* Flag and new-signing plates keep their colour on the bench and in light mode. */
+.bench .pl.pc.new .nm { background: var(--accent); color: #0B1A11; }
 .pitch .pl.pc .nm.doubt, .bench .pl.pc .nm.doubt, [data-theme] .pl.pc .nm.doubt { background: var(--warn); color: #1A1406; }
 .pitch .pl.pc .nm.out, .bench .pl.pc .nm.out, [data-theme] .pl.pc .nm.out { background: var(--down); color: #1D0B08; }
 [data-theme="light"] .pl.pc.new .nm, [data-theme="light"] .bench .pl.pc.new .nm { background: var(--accent); }
