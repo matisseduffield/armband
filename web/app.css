@@ -1225,3 +1225,7 @@ a.three { color: inherit; text-decoration: none; }
 /* Race rows: a chip sits by the name, not in the line under it. */
 .brow .who .n { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brow .who .n .chp { flex: none; font-size: 11px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--card) 70%, transparent); border-radius: 99px; padding: 1px 8px; }
+/* Under the race: two plain buttons side by side. */
+.rbt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.rbt.one { grid-template-columns: 1fr; }
+.rbt .btn { display: grid; place-items: center; text-decoration: none; }

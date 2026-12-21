@@ -232,11 +232,12 @@
 
     // The predictions (while matches are on, how the week is now expected to end; between gameweeks,
     // the next one), and while matches are on the Premier League table as the scores stand.
-    const links = [s.next || c.playing ? `<a class="lr tall go" href="#/predict">Predictions<span>${c.playing ? 'How it ends' : 'Gameweek ' + s.next.id}</span></a>` : '',
-      c.playing ? `<a class="lr tall go" href="#/fixtures/table">Live table<span>Premier League</span></a>` : ''].filter(Boolean).join('');
+    // Under the race: two plain buttons, side by side.
+    const btns = [s.next || c.playing ? `<a class="btn quiet" href="#/predict">Predictions</a>` : '', c.playing ? `<a class="btn quiet" href="#/fixtures/table">Live table</a>` : ''].filter(Boolean);
+    const links = btns.length ? `<div class="rbt${btns.length === 1 ? ' one' : ''}">${btns.join('')}</div>` : '';
     return A.weekHead(gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
       + `<div class="pad">${A.weekTabs('race')}${strip}${hero}${table ? `<div class="brows">${table}</div>` : '<div class="tile"><p class="lead" style="padding:8px 0">Nobody to show yet.</p></div>'}`
-      + (links ? `<div class="tile slim lst">${links}</div>` : '') + `</div>`;
+      + links + `</div>`;
   };
 
   // ---- The Gameweek tab ---------------------------------------------------------
