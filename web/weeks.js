@@ -440,31 +440,34 @@
     if (n > 1) {
       // 12. Awards.
       const aw = Report.awards(rec).filter(a => AWARD[a.key]);
-      const card = a => { const [k, c] = AWARD[a.key]; return `<div class="agc" style="--c:${c}"><i>${ri(k)}</i><b>${a.title}</b><div class="agn"><i class="mdot" style="background:${colour(a.id)}"></i><span>${nm(a.id)}</span></div><small>${h(a.detail)}</small></div>`; };
-      const group = (label, c, list) => list.length ? `<div class="agh" style="color:${c}">${label}</div><div class="agd${list.length % 2 ? ' odd' : ''}">${list.map(card).join('')}</div>` : '';
+      // A row each: what it is and who got it, and under that what they did.
+      const line = a => { const [k, c] = AWARD[a.key]; return `<div class="awr" style="--c:${c}"><i>${ri(k)}</i><b>${a.title}</b><span><i class="mdot" style="background:${colour(a.id)}"></i>${nm(a.id)}</span><small>${h(a.detail)}</small></div>`; };
+      const group = (label, c, list) => list.length ? `<div class="agh" style="color:${c}">${label}</div><div class="awl" style="--c:${c}">${list.map(line).join('')}</div>` : '';
       if (aw.length) out.push(`<div class="tile"><div class="ct">Awards</div>${group('Glory', 'var(--warn)', aw.filter(a => AWARD[a.key][2]))}${group('Shame', 'var(--down)', aw.filter(a => !AWARD[a.key][2]))}</div>`);
     }
 
-    // Earlier gameweeks: your score, who won, and whether you moved.
+    // Earlier gameweeks: who won, your score, and your place in the group after it.
     let list = '';
     if (done.length > 1) {
       const tot = Object.fromEntries(ms.map(m => [m.id, Object.fromEntries((rec.totals[m.id] || []).map(x => [x[0], x]))])), latest = done[done.length - 1];
-      // Your score against the week's winner, both on one scale, and your place in the group after it.
       const net = (m, g) => A.wk(tot[m.id][g][2], tot[m.id][g][3]);
       const row = g => {
         const have = ms.filter(m => tot[m.id][g]), pill = `<b class="owp"><small>GW</small>${g}</b>`;
         if (!have.some(m => m.id === S.entry)) return `<a class="owr" href="#/report/${g}" data-act="week">${pill}<span></span><span></span></a>`;
         const win = have.slice().sort((a, b) => net(b, g) - net(a, g))[0], mine = net(me, g), won = n > 1 && mine >= net(win, g);
         const place = k => tot[S.entry][k] && have.every(m => tot[m.id][k]) ? FPL.places(have.map(m => [m.id, tot[m.id][k][1]]))[S.entry] : null, now = place(g), was = place(g - 1);
-        const w = v => (Math.max(0, v) / scale * 100).toFixed(1) + '%';
-        const label = n < 2 ? '<span></span>' : won ? '<span class="g">You won</span>' : `<span><i class="mdot" style="background:${colour(win.id)}"></i>${nm(win.id)} ${net(win, g)}</span>`;
-        return `<a class="owr" href="#/report/${g}" data-act="week">${pill}<div class="owb"><div>${label}<b>${mine}</b></div><p>${won || n < 2 ? '' : `<i style="width:${w(net(win, g))};background:color-mix(in srgb, ${colour(win.id)} 45%, transparent)"></i>`}<i style="width:${w(mine)};background:${won ? 'var(--warn)' : 'var(--m1)'}"></i></p></div><em${now === 1 ? ' class="g"' : ''}>${now ? FPL.ordinal(now) + A.arrow(was ? was - now : 0) : ''}</em></a>`;
+        const link = body => `<a class="owr${n < 2 ? ' solo' : ''}" href="#/report/${g}" data-act="week">${pill}${body}</a>`;
+        if (n < 2) return link(`<p><i style="width:${(Math.max(0, mine) / scale * 100).toFixed(1)}%"></i></p><b>${mine}</b>`);
+        // Gold marks one thing only: a week you won.
+        return link(`<span${won ? ' class="g"' : ''}><i class="mdot" style="background:${colour(won ? S.entry : win.id)}"></i>${won ? 'You' : nm(win.id)}</span><em>${net(won ? me : win, g)}</em><b><u${won ? ' class="g"' : ''}>${mine}</u></b><strong>${now ? `${FPL.ordinal(now)}<s>${A.arrow(was ? was - now : 0)}</s>` : ''}</strong>`);
       };
       // A record holds the weeks up to its own gameweek, so later ones are listed from the latest report only.
       const shown = done.filter(g => g !== gw && (g < gw || gw === latest)).reverse();
       const scale = Math.max(1, ...shown.flatMap(g => ms.filter(m => tot[m.id][g]).map(m => net(m, g))));
       const later = gw !== latest ? `<a class="lr tall" href="#/report/${latest}" data-act="week">Latest report<span>Gameweek ${latest}</span></a>` : '';
-      if (shown.length || later) list = `<div class="tile"><div class="ct">Other gameweeks</div>${later}${shown.map(row).join('')}</div>`;
+      const mineWon = shown.filter(g => tot[S.entry][g] && ms.every(m => !tot[m.id][g] || net(m, g) <= net(me, g))).length;
+      const heads = n > 1 && shown.length ? '<div class="owr owh"><span></span><span>Winner</span><em></em><b>You</b><strong>League</strong></div>' : '';
+      if (shown.length || later) list = `<div class="tile"><div class="ct">Other gameweeks${heads ? `<span>You won ${mineWon} of ${shown.length}</span>` : ''}</div>${later}${heads}${shown.map(row).join('')}</div>`;
     }
     const gone = rec.lost && rec.lost.length ? `<p class="note">Data missing for ${rec.lost.map(id => h(who(id))).join(', ')}.</p>` : '';
     return lead(`Gameweek ${gw} report`) + out.join('') + list + gone + '</div>';

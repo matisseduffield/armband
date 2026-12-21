@@ -88,18 +88,18 @@
     const avg = sum(ms, m => m.net) / ms.length;
     out.push({ key: 'week', title: 'Manager of the Week', id: ms[0].id, detail: `${ms[0].net} points` });
     const fail = top(m => m.captain && m.best ? m.best.raw - m.captain.raw : -1, 0);
-    if (fail) out.push({ key: 'captain', title: 'Captain Fail', id: fail.id, detail: `${pl(fail.captain.id)} ${fail.captain.raw}, ${pl(fail.best.id)} ${fail.best.raw}` });
+    if (fail) out.push({ key: 'captain', title: 'Captain Fail', id: fail.id, detail: `Captained ${pl(fail.captain.id)} (${fail.captain.raw}), had ${pl(fail.best.id)} (${fail.best.raw})` });
     const bench = top(m => m.bench, 0);
-    if (bench) out.push({ key: 'bench', title: 'Bench of Shame', id: bench.id, detail: `${bench.bench} on the bench` });
+    if (bench) out.push({ key: 'bench', title: 'Bench of Shame', id: bench.id, detail: `${bench.bench} points left on the bench` });
     const hit = top(m => m.hits, 0);
-    if (hit) out.push({ key: 'hits', title: 'Hit Merchant', id: hit.id, detail: `${hit.hits} points spent` });
+    if (hit) out.push({ key: 'hits', title: 'Hit Merchant', id: hit.id, detail: `${hit.hits} points spent on transfers` });
     const flop = ms.filter(m => (m.chip === 'wildcard' || m.chip === 'freehit') && m.net < avg).sort((a, b) => a.net - b.net)[0];
-    if (flop) out.push({ key: 'flop', title: flop.chip === 'wildcard' ? 'Wildcard Flop' : 'Free Hit Flop', id: flop.id, detail: `${flop.net}, average ${Math.round(avg)}` });
+    if (flop) out.push({ key: 'flop', title: flop.chip === 'wildcard' ? 'Wildcard Flop' : 'Free Hit Flop', id: flop.id, detail: `Scored ${flop.net}, group average ${Math.round(avg)}` });
     const diff = alone(rec)[0];
-    if (diff && diff.pts > 0) out.push({ key: 'diff', title: 'Differential King', id: diff.id, detail: `${pl(diff.player)}, ${diff.pts} points` });
+    if (diff && diff.pts > 0) out.push({ key: 'diff', title: 'Differential King', id: diff.id, detail: `The only one with ${pl(diff.player)}, ${diff.pts} points` });
     const climb = top(m => m.was - m.place, 0), rise = top(m => m.rank && m.rankWas ? m.rankWas - m.rank : 0, 0);
-    if (climb) out.push({ key: 'climb', title: 'Biggest Climber', id: climb.id, detail: `${FPL.ordinal(climb.was)} to ${FPL.ordinal(climb.place)}` });
-    else if (rise) out.push({ key: 'climb', title: 'Biggest Climber', id: rise.id, detail: `up ${FPL.short(rise.rankWas - rise.rank)} places overall` });
+    if (climb) out.push({ key: 'climb', title: 'Biggest Climber', id: climb.id, detail: `From ${FPL.ordinal(climb.was)} to ${FPL.ordinal(climb.place)}` });
+    else if (rise) out.push({ key: 'climb', title: 'Biggest Climber', id: rise.id, detail: `Up ${FPL.short(rise.rankWas - rise.rank)} places overall` });
     return out;
   }
 

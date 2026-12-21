@@ -491,7 +491,9 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .pl.pc .rl { left: 5px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; font-weight: 800; background: var(--plate); color: var(--ink); box-shadow: none; }
 .pl.pc .rl.c { background: var(--ink); color: var(--bg); }
 .pl.pc .star { right: 5px; filter: none; }
-.pl.pc .plate { width: 100%; margin-top: 5px; display: flex; flex-direction: column; }
+.pl.pc { display: flex; flex-direction: column; }
+/* The plate fills the card, so a shrunk name never leaves a sliver under the points. */
+.pl.pc .plate { flex: 1 0 auto; width: 100%; margin-top: 5px; display: flex; flex-direction: column; } .pl.pc .plate .nm { flex: 1 0 auto; }
 .pl.pc .nm { margin: 0; max-width: none; border-radius: 0; padding: 3px 4px; justify-content: center; background: var(--plate); font-size: 11px; }
 .pl.pc .nm.doubt { background: var(--warn); color: #1A1406; }
 .pl.pc .nm.out { background: var(--down); color: #1D0B08; }
@@ -1028,31 +1030,35 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 
 /* Report: awards, glory then shame. */
 .agh { font-size: 12.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; margin: 2px 2px 8px; }
-.agd { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
-.agd:last-child { margin-bottom: 0; }
-.agd.odd > :first-child { grid-column: 1 / -1; }
-.agc { border-radius: 16px; padding: 12px 12px 13px; min-width: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 22%, var(--raised)), var(--raised) 70%); }
-.agc > i { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; margin-bottom: 9px; color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
-.agc > i svg { width: 19px; height: 19px; }
-.agc > b { display: block; font-size: 14.5px; font-weight: 780; }
-.agn { display: flex; align-items: center; font-size: 19px; font-weight: 800; margin-top: 4px; min-width: 0; }
-.agn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.agc small { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 2px; line-height: 1.3; }
+.awl { border-radius: 16px; padding: 2px 12px; margin-bottom: 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 14%, var(--raised)), var(--raised) 70%); }
+.awl:last-child { margin-bottom: 0; }
+.awr { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 11px; align-items: center; padding: 11px 0; }
+.awr + .awr { border-top: 1px solid var(--line); }
+.awr > i { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
+.awr > i svg { width: 19px; height: 19px; }
+.awr > b { font-size: 14.5px; font-weight: 750; }
+.awr > span { font-size: 14.5px; font-weight: 750; white-space: nowrap; }
+.awr > small { grid-column: 2 / -1; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 2px; line-height: 1.3; }
 
-/* Report: other gameweeks, your score against the winner. */
-.owr { display: grid; grid-template-columns: calc(42px * var(--ts, 1)) 1fr calc(62px * var(--ts, 1)); align-items: center; gap: 12px; padding: 8px 2px; color: inherit; text-decoration: none; }
+/* Report: other gameweeks, a row each under column names: the winner and their score, yours, your place in the group. */
+.owr { display: grid; grid-template-columns: calc(38px * var(--ts, 1)) minmax(0, 1fr) auto calc(48px * var(--ts, 1)) calc(56px * var(--ts, 1)); align-items: center; column-gap: 10px; padding: 7px 0; color: inherit; text-decoration: none; font-size: 14.5px; }
 .owr + .owr, .lr + .owr { border-top: 1px solid var(--line); }
-.owp { height: calc(40px * var(--ts, 1)); border-radius: 11px; background: var(--raised); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; line-height: 1; }
+.owp { height: calc(36px * var(--ts, 1)); border-radius: 10px; background: var(--raised); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; line-height: 1; }
 .owp small { font-size: 9.5px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
-.owb { min-width: 0; }
-.owb > div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 650; color: var(--muted); margin-bottom: 5px; }
-.owb > div span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.owb > div span.g { color: var(--warn); font-weight: 750; }
-.owb > div b { color: var(--ink); font-weight: 750; }
-.owb p { margin: 0; height: 8px; border-radius: 5px; background: var(--bar); position: relative; overflow: hidden; }
-.owb p i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
-.owr > em { justify-self: end; white-space: nowrap; font-style: normal; font-size: 15.5px; font-weight: 800; display: flex; align-items: center; gap: 4px; }
-.owr > em.g { color: var(--warn); }
+.owr > span { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.owr > span.g { color: var(--warn); font-weight: 750; }
+.owr > em { font-style: normal; font-weight: 650; color: var(--muted); }
+.owr > b:not(.owp) { text-align: center; font-weight: 780; }
+.owr u { display: inline-block; min-width: calc(38px * var(--ts, 1)); box-sizing: border-box; padding: 4px 5px; border-radius: 9px; background: var(--raised); text-decoration: none; }
+.owr u.g { background: var(--warn); color: #1A1406; }
+.owr > strong { font-weight: 700; display: flex; justify-content: flex-end; align-items: center; white-space: nowrap; }
+.owr s { flex: none; width: 13px; margin-left: 3px; text-decoration: none; display: flex; justify-content: flex-end; }
+.owr.owh { padding: 0 0 6px; font-size: 12px; }
+.owr.owh > * { color: var(--muted); font-weight: 650; }
+.owr.owh > strong { padding-right: 16px; }
+.owr.solo { grid-template-columns: calc(38px * var(--ts, 1)) 1fr auto; }
+.owr p { margin: 0; height: 8px; border-radius: 5px; background: var(--bar); overflow: hidden; }
+.owr p i { display: block; height: 100%; border-radius: 5px; background: var(--m1); }
 
 /* Flag and new-signing plates keep their colour on the bench and in light mode. */
 .bench .pl.pc.new .nm { background: var(--accent); color: #0B1A11; }

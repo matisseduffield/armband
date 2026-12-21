@@ -75,10 +75,10 @@ test('report: the story and the awards', () => {
   assert.match(Report.story(rec, name), /^13 ahead of Tom$/);
   const got = Object.fromEntries(Report.awards(rec).map(a => [a.key, a]));
   assert.strictEqual(got.week.id, 11);
-  assert.strictEqual(got.captain.id, 33); assert.match(got.captain.detail, /P18 1/);
+  assert.strictEqual(got.captain.id, 33); assert.match(got.captain.detail, /P18 \(1\)/);
   assert.strictEqual(got.bench.id, 11);
   assert.strictEqual(got.hits.id, 33);
-  assert.strictEqual(got.diff.id, 11); assert.match(got.diff.detail, /P31, 30/);
+  assert.strictEqual(got.diff.id, 11); assert.match(got.diff.detail, /P31, 30 points/);
   assert.ok(!got.flop);
   // A close week is told as a close week.
   const close = JSON.parse(JSON.stringify(rec)); close.managers[1].net = close.managers[0].net - 2;
