@@ -1229,3 +1229,7 @@ a.three { color: inherit; text-decoration: none; }
 .rbt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .rbt.one { grid-template-columns: 1fr; }
 .rbt .btn { display: grid; place-items: center; text-decoration: none; }
+/* A gameweek's name between its matches and the next week's: a small label between hairlines. */
+.gwl { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+.gwl:before, .gwl:after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.ct + .gwl { margin-top: 4px; }

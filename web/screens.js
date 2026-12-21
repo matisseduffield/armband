@@ -91,7 +91,9 @@
     const soon = c.f.filter(f => f.kickoff_time && !f.started).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time)).slice(0, 5);
     const yours = f => squad.filter(id => c.el[id] && (c.el[id].team === f.team_h || c.el[id].team === f.team_a)).length;
     let day = '';
-    const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/fixtures">All</a></div>${soon.map(f => { const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return head_ + A.fixture(c, f, { note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
+    // A gameweek's name over its matches when the list runs into the next one (a moved match, or the next week's start).
+    let wk = null; const several = new Set(soon.map(f => f.event)).size > 1;
+    const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/fixtures">All</a></div>${soon.map(f => { const gwl = several && f.event !== wk ? `<div class="gwl"><span>Gameweek ${f.event}</span></div>` : ''; if (gwl) { wk = f.event; day = ''; } const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return gwl + head_ + A.fixture(c, f, { note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
 
     // With nothing to check before the deadline, the news tile waits at the bottom.
     const news = warn.length ? '' : newsTile;
