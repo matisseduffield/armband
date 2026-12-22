@@ -154,7 +154,8 @@
           const e = c.el[r.id], n = own(r.id);
           return `<a class="cpk${r.role === 'C' ? ' on' : ''}" href="#/player/${r.id}">${r.role === 'C' ? '<i>C</i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<b data-min=".7">${h(e.web_name)}</b><em${i === 0 ? ' class="top"' : ''}>${(by[r.id].mean * 2).toFixed(1)}</em><span>${A.opp(c, e.team, s.next.id)}</span>${others.length ? `<small${n ? '' : ' class="only"'}>${n ? `${n} own` : 'Only you'}</small>` : ''}</a>`;
         }).join('')}</div></div>`;
-        capTile += `<div class="tile slim lst"><a class="lr tall go" href="#/plan">Plan transfers<span>${left === '∞' ? 'Unlimited' : left === '–' ? '' : left + ' free'}</span></a></div>`;
+        const set = A.planned(s.next.id, picks.map(p => p.element), c).length;
+        capTile += `<div class="tile slim lst"><a class="lr tall go" href="#/plan">Plan transfers<span>${set ? set + ' planned' : left === '∞' ? 'Unlimited' : left === '–' ? '' : left + ' free'}</span></a></div>`;
       }
       field = pitch(c, raw, e => s.next ? A.next(c, e.team, s.next.id, true, by && by[e.id] ? by[e.id].mean.toFixed(1) : null) : `<div class="nxt">${FPL.money(e.now_cost)}</div>`);
       if (s.next && !now) said = A.native.signin

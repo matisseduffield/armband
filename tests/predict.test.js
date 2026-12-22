@@ -171,3 +171,29 @@ test('the coming gameweek goes by FPL\'s fitness figure for next round, the curr
   assert.ok(start([{ id: 4, is_current: true }, { id: 5, is_next: true }]) > 0.5);
   assert.strictEqual(start([{ id: 5, is_current: true }, { id: 6, is_next: true }]), 0);
 });
+
+test('predict: fitness further ahead follows the news', () => {
+  const events = [17, 18, 19, 20].map((id, i) => ({ id, is_next: i === 0, deadline_time: ['2026-12-26T11:00:00Z', '2026-12-29T18:00:00Z', '2027-01-01T18:30:00Z', '2027-01-05T18:00:00Z'][i] }));
+  const at = (e, gw) => Predict.fitness(e, { events }, gw);
+  const well = { status: 'a', chance_of_playing_next_round: null, news: '' };
+  assert.equal(at(well, 20), 1);
+  const doubt = { status: 'd', chance_of_playing_next_round: 50, news: 'Knock - 50% chance of playing' };
+  assert.deepEqual([17, 18, 19].map(g => at(doubt, g)), [0.5, 0.75, 0.875]);
+  const back = { status: 'i', chance_of_playing_next_round: 0, news: 'Knee injury - Expected back 04 Jan' };
+  assert.deepEqual([17, 18, 19, 20].map(g => at(back, g)), [0, 0, 0, 1], 'over the new year');
+  const banned = { status: 's', chance_of_playing_next_round: 0, news: 'Suspended until 28 Dec' };
+  assert.deepEqual([17, 18].map(g => at(banned, g)), [0, 1]);
+  const long = { status: 'i', chance_of_playing_next_round: 0, news: 'Knee injury - Unknown return date' };
+  assert.equal(at(long, 20), 0);
+  const gone = { status: 'u', chance_of_playing_next_round: 0, news: 'Has joined another club on loan until 1 Jan' };
+  assert.equal(at(gone, 20), 0);
+});
+
+test('predict: a blank gameweek is worth nothing and a double counts both matches', () => {
+  const w = world(), id = w.bootstrap.elements.find(e => e.team === 1 && e.element_type === 4).id, base = w.fixtures[w.fixtures.length - 1];
+  const mean = extra => { const sim = Predict.simulator(Predict.model(w.bootstrap, w.fixtures.concat(extra), 6, [id]), [], 3); sim.step(4000); return sim.result().players[0].mean; };
+  const game = (n, h, a) => ({ ...base, id: 900 + n, event: 6, team_h: h, team_a: a });
+  assert.equal(mean([game(1, 2, 3)]), 0);
+  const one = mean([game(1, 1, 4)]), two = mean([game(1, 1, 4), game(2, 1, 4)]);
+  assert.ok(one > 1 && Math.abs(two / one - 2) < 0.15, `${one} then ${two}`);
+});

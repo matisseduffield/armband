@@ -88,13 +88,12 @@
       la: clamp(T[f.team_a].att * T[f.team_h].def / avg / atHome, 0.2, 4.5),
     }));
 
-    const el = FPL.byId(bootstrap.elements), players = [], fitness = chance(bootstrap, gw);
+    const el = FPL.byId(bootstrap.elements), players = [];
     for (const id of new Set(ids)) {
       const e = el[id];
       if (!e || !T[e.team]) continue;
       const t = T[e.team], type = e.element_type, g = Math.max(t.g, 1), mins = e.minutes || 0, starts = e.starts || 0;
-      const c = e[fitness];
-      const fit = c != null ? c / 100 : e.status === 'a' ? 1 : e.status === 'd' ? 0.5 : 0;
+      const fit = fitness(e, bootstrap, gw);
       const per90 = Math.max(mins, M.minMinutes) / 90, trust = Math.min(1, mins / M.minMinutes);
       const perStart = starts ? Math.min(90, mins / starts) : 0;
       const need = R.defensive.need[type], dc = (e.defensive_contribution || 0) / per90;
@@ -117,7 +116,24 @@
   }
 
   // FPL keeps two fitness figures a player: for the gameweek that is current and for the one after it.
-  const chance = (bootstrap, gw) => ((bootstrap.events || []).find(e => e.is_next) || {}).id === gw ? 'chance_of_playing_next_round' : 'chance_of_playing_this_round';
+  const upcoming = bootstrap => ((bootstrap.events || []).find(e => e.is_next) || {}).id;
+  const chance = (bootstrap, gw) => gw >= upcoming(bootstrap) ? 'chance_of_playing_next_round' : 'chance_of_playing_this_round';
+
+  // How likely a player is to be available in a gameweek, 0 to 1. FPL says so for the next gameweek only.
+  // Further on, a doubt halves with each week, and a player who is out stays out until the day in his
+  // news ("Expected back 4 Jan", "Suspended until 28 Dec"), or throughout when it names no day.
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function fitness(e, bootstrap, gw) {
+    const c = e[chance(bootstrap, gw)], now = c != null ? c / 100 : e.status === 'a' ? 1 : e.status === 'd' ? 0.5 : 0;
+    const on = gw - upcoming(bootstrap); // weeks past the next one
+    if (!(on > 0) || now === 1 || e.status === 'u') return now;
+    if (now > 0) return 1 - (1 - now) / 2 ** on;
+    const day = /(?:back|until)\s+(\d{1,2})\s+([A-Z][a-z]{2})/.exec(e.news || ''), at = Date.parse(((bootstrap.events || []).find(x => x.id === gw) || {}).deadline_time);
+    if (!day || !MONTHS.includes(day[2]) || !Number.isFinite(at)) return 0;
+    // The news leaves out the year: the one that puts the day nearest the deadline.
+    const year = new Date(at).getUTCFullYear(), days = [year - 1, year, year + 1].map(y => Date.UTC(y, MONTHS.indexOf(day[2]), Number(day[1])));
+    return days.sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] <= at ? 1 : 0;
+  }
 
   // The managers' fifteens. list: [{ id, picks (the picks answer), before (season total before this gameweek) }].
   function squads(list, types, hitsWeek = true) {
@@ -409,9 +425,9 @@
 
   // A fingerprint of what a prediction was made from: a different one means run it again.
   function inputs(mod, mgrs, bootstrap) {
-    const el = FPL.byId(bootstrap.elements), fitness = chance(bootstrap, mod.gw);
+    const el = FPL.byId(bootstrap.elements), figure = chance(bootstrap, mod.gw);
     const squadsText = mgrs.map(m => [m.id, m.chip, m.hits, m.keep || 0, m.captain, m.vice, m.els.join('.')].join(':')).join('|');
-    const news = mod.players.map(p => `${p.id}:${el[p.id][fitness] ?? ''}${el[p.id].status}`).join(',');
+    const news = mod.players.map(p => `${p.id}:${el[p.id][figure] ?? ''}${el[p.id].status}`).join(',');
     let h = 2166136261;
     for (const ch of squadsText + '#' + news + '#' + mod.matches.map(m => m.id).join('.')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
     return (h >>> 0).toString(36);
@@ -431,5 +447,5 @@
     return { h: h / t, d: d / t, a: a / t };
   }
 
-  return { M, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome };
+  return { M, fitness, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome };
 });

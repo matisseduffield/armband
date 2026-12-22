@@ -5,6 +5,7 @@
 //   story(rec, name)    the week in one line
 //   awards(rec)         who gets which award, each with its reason
 //   bestEleven(pool)    the highest-scoring legal eleven from a pool of players
+//   squadWorth(pool)    what a fifteen should score in a week, best eleven and captain picked
 //   check(rec, fc)      how the forecast did against what happened
 //   season(histories)   the season so far, from each manager's weeks
 (function (root, make) {
@@ -55,6 +56,12 @@
     rest.sort((a, b) => b.points - a.points);
     for (const p of rest) { if (picked.length >= 11) break; picked.push(p); }
     return picked.sort((a, b) => a.type - b.type || b.points - a.points);
+  }
+  // What a squad should score in a gameweek still to be picked: its best eleven, the best of them
+  // captain, and a little for the bench, who come on now and then. pool: as bestEleven's.
+  function squadWorth(pool) {
+    const eleven = bestEleven(pool), sum = list => list.reduce((t, p) => t + p.points, 0);
+    return sum(eleven) + Math.max(0, ...eleven.map(p => p.points)) + (sum(pool) - sum(eleven)) * .1;
   }
   // The best eleven from everything the group owns.
   function groupEleven(rec) {
@@ -156,5 +163,5 @@
     return all.length ? { ...all[0], list: all.slice(0, 3) } : null;
   }
 
-  return { build, bestEleven, groupEleven, alone, story, awards, check, season, armbands, hindsight };
+  return { build, bestEleven, squadWorth, groupEleven, alone, story, awards, check, season, armbands, hindsight };
 });

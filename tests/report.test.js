@@ -129,3 +129,8 @@ test('report: a week of moves is netted, so a chain of Free Hit moves reads as o
   // Sold and bought straight back: no move at all.
   assert.deepStrictEqual(FPLm.netMoves([t(9, 5, 1), t(5, 9, 2)]), []);
 });
+
+test('squadWorth: best eleven, best captain, a tenth of the bench', () => {
+  const pool = [[1, 4], [1, 3], [2, 4], [2, 4], [2, 4], [2, 0], [2, 0], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [4, 6], [4, 6], [4, 0]].map(([type, points], id) => ({ id, type, points }));
+  assert.ok(Math.abs(Report.squadWorth(pool) - (4 + 12 + 25 + 12 + 6 + .3)) < 1e-9);
+});
