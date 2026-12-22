@@ -46,10 +46,12 @@
       const g = await A.gameweek(s.current.id, [S.entry]), me = g.rows[0];
       top += me.missing ? lost(me.missing) : `<a class="tile glow" style="--t:var(--accent)" href="#/live"><div class="cap">Gameweek ${s.current.id}<span${s.status === 'live' ? ' style="color:var(--accent)"' : ''}>${STATE[s.status]}</span></div><div class="hero" style="margin-top:8px"><b data-n="me">${me.m.points}</b><span>${pips(me.m.lineup, g.players)}<br>${progress(me.m)}</span></div></a>`;
       if (!me.missing) squad = me.picks.picks.map(p => p.element);
-      // The predictions, once they have been played (the Predictions screen plays them).
+      // The predictions of the week being played, once they have been played (the Predictions screen plays them).
       const fc = await A.archive.get('predict/' + s.current.id), mine = fc && fc.res.managers.find(m => m.id === S.entry);
-      top += `<a class="tile slim" href="#/predict"><div class="lr tall">Predictions<span>${mine ? `${Math.round(mine.mean)} expected, likely ${mine.low}–${mine.high}` : 'See how the week is set'}</span></div></a>`;
-    } else if (s.current) {
+      if (!c.ahead) top += `<a class="tile slim" href="#/predict"><div class="lr tall">Predictions<span>${mine ? `${Math.round(mine.mean)} expected, likely ${mine.low}–${mine.high}` : 'See how the week is set'}</span></div></a>`;
+    }
+    // Looking ahead: your squad as it stands for the next deadline.
+    if (c.ahead && s.current) {
       try { const now = (await A.squads())[S.entry]; picks = now ? now.picks : []; squad = picks.map(p => p.element); } catch { /* the news tile is left out */ }
     }
     if (s.next && s.deadline) {
@@ -64,7 +66,7 @@
     }
     // One tile for team news: starters who may not play (captain first, then any without a
     // match), then flagged players on the bench. Before the deadline it sits near the top.
-    const warn = !c.playing && s.next ? A.warnings(c, picks, s.next.id) : [];
+    const warn = c.ahead && s.next ? A.warnings(c, picks, s.next.id) : [];
     const benched = new Set(picks.filter(p => p.bench).map(p => p.element));
     const rest = squad.map(id => c.el[id]).filter(e => e && flag(e) && !warn.some(w => w.e === e))
       .map(e => ({ e, word: flag(e), bad: !/%|Doubt/.test(flag(e)), bench: benched.has(e.id) }));
@@ -109,7 +111,7 @@
     // Before the first deadline only a phone signed in to FPL knows the squad (its my-team).
     const pre = !s.current && s.next && A.native.team(), preTeam = pre && pre.team;
     if (!s.current && !preTeam) return early('Team');
-    const gw = s.current ? s.current.id : 0, mode = !s.current ? 'next' : view === 'pts' || view === 'next' ? view : c.playing ? 'pts' : 'next';
+    const gw = s.current ? s.current.id : 0, mode = !s.current ? 'next' : view === 'pts' || view === 'next' ? view : c.ahead ? 'next' : 'pts';
     const hist = await get(`entry/${S.entry}/history/`);
     const g = s.current ? await A.gameweek(gw, [S.entry]) : null, me = g ? g.rows[0] : { picks: { picks: [] } };
     if (me.missing) return A.problem({ code: me.missing }, 'Team');

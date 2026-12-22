@@ -88,12 +88,12 @@
       la: clamp(T[f.team_a].att * T[f.team_h].def / avg / atHome, 0.2, 4.5),
     }));
 
-    const el = FPL.byId(bootstrap.elements), players = [];
+    const el = FPL.byId(bootstrap.elements), players = [], fitness = chance(bootstrap, gw);
     for (const id of new Set(ids)) {
       const e = el[id];
       if (!e || !T[e.team]) continue;
       const t = T[e.team], type = e.element_type, g = Math.max(t.g, 1), mins = e.minutes || 0, starts = e.starts || 0;
-      const c = e.chance_of_playing_this_round;
+      const c = e[fitness];
       const fit = c != null ? c / 100 : e.status === 'a' ? 1 : e.status === 'd' ? 0.5 : 0;
       const per90 = Math.max(mins, M.minMinutes) / 90, trust = Math.min(1, mins / M.minMinutes);
       const perStart = starts ? Math.min(90, mins / starts) : 0;
@@ -115,6 +115,9 @@
     }
     return { gw, avg, matches, players };
   }
+
+  // FPL keeps two fitness figures a player: for the gameweek that is current and for the one after it.
+  const chance = (bootstrap, gw) => ((bootstrap.events || []).find(e => e.is_next) || {}).id === gw ? 'chance_of_playing_next_round' : 'chance_of_playing_this_round';
 
   // The managers' fifteens. list: [{ id, picks (the picks answer), before (season total before this gameweek) }].
   function squads(list, types, hitsWeek = true) {
@@ -406,9 +409,9 @@
 
   // A fingerprint of what a prediction was made from: a different one means run it again.
   function inputs(mod, mgrs, bootstrap) {
-    const el = FPL.byId(bootstrap.elements);
+    const el = FPL.byId(bootstrap.elements), fitness = chance(bootstrap, mod.gw);
     const squadsText = mgrs.map(m => [m.id, m.chip, m.hits, m.keep || 0, m.captain, m.vice, m.els.join('.')].join(':')).join('|');
-    const news = mod.players.map(p => `${p.id}:${el[p.id].chance_of_playing_this_round ?? ''}${el[p.id].status}`).join(',');
+    const news = mod.players.map(p => `${p.id}:${el[p.id][fitness] ?? ''}${el[p.id].status}`).join(',');
     let h = 2166136261;
     for (const ch of squadsText + '#' + news + '#' + mod.matches.map(m => m.id).join('.')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
     return (h >>> 0).toString(36);

@@ -42,11 +42,11 @@
     };
     setTimeout(burst, 30);
   }
-  // Your expected points for the next gameweek, from your own squad (none while one is played):
+  // Your expected points for the next gameweek, from your own squad (none until this one's last match is over):
   // the record if it is ready, else null, and it is then worked out and the screen drawn again.
   A.expected = async c => {
     const s = c.season;
-    if (c.playing || !s.current || !s.next) return null;
+    if (!c.ahead || !s.current || !s.next) return null;
     try { const f = await forecast(c, s.next.id, true); return f.rec || null; } catch { return null; }
   };
   const running = gw => `<div class="tile"><div class="ct">Playing Gameweek ${gw}<span>${RUNS.toLocaleString('en-AU')} times</span></div><div class="run"><i id="runbar" style="width:${job ? job.sim.runs / RUNS * 100 : 0}%"></i></div></div>`;
@@ -168,8 +168,8 @@
   screens.predict = async ([asked]) => {
     const c = await core(), s = c.season;
     const kept = (await A.archive.names('predict/')).map(n => Number(n.split('/')[1])).filter(Boolean);
-    // The gameweek being played is forecast in full; between gameweeks, the next one from your own squad.
-    const active = c.playing ? s.current.id : s.current && s.next ? s.next.id : null, solo = !c.playing;
+    // The gameweek being played is forecast in full; once its last match is over, the next one from your own squad.
+    const solo = c.ahead, active = !solo ? s.current.id : s.current && s.next ? s.next.id : null;
     const all = [...new Set([...kept, ...(active ? [active] : [])])].sort((a, b) => a - b);
     const gw = Number(asked) && all.includes(Number(asked)) ? Number(asked) : active || all[all.length - 1];
     const lead = A.weekHead(gw) + `<div class="pad">${A.weekTabs('race')}`;
@@ -502,7 +502,7 @@
 
   screens.plan = async ([raw]) => {
     const c = await core(), s = c.season, back = ['#/team/next', 'Team'];
-    if (!s.current || !s.next || c.playing) return head('Plan transfers', { back }) + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">Plans open once the gameweek is over.</p></div></div>`;
+    if (!s.current || !s.next || !c.ahead) return head('Plan transfers', { back }) + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">Plans open once the gameweek is over.</p></div></div>`;
     const rec = await A.expected(c);
     if (!rec) return head('Plan transfers', { back }) + `<div class="pad">${running(s.next.id)}</div>`;
     const gw = s.next.id, m = rec.res.managers[0], xp = FPL.byId(rec.res.players);

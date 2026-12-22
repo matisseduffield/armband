@@ -124,6 +124,9 @@
     C.season = FPL.season(b, C.f, Date.now());
     // A gameweek is being played: its deadline has passed and FPL has not yet made it final.
     C.playing = !!C.season.current && ['locked', 'live', 'provisional'].includes(C.season.status);
+    // Looking ahead to the next deadline: from the moment the last match ends (FPL opens transfers and
+    // the next gameweek long before it confirms bonus points), not only once the week is final.
+    C.ahead = !C.playing || (C.season.status === 'provisional' && !!C.season.next);
     return C;
   }
 

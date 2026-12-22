@@ -163,3 +163,11 @@ test('predict: during the gameweek, matches over stand as they are and only what
     assert.ok(Math.abs(m.dist.p.reduce((a, b) => a + b, 0) - 1) < 0.02);
   }
 });
+
+test('the coming gameweek goes by FPL\'s fitness figure for next round, the current one by this round', () => {
+  const w = world(), e = w.bootstrap.elements.find(x => x.minutes === 360), id = e.id;
+  e.chance_of_playing_this_round = 0; e.chance_of_playing_next_round = 100;   // banned this week, back for the next
+  const start = events => Predict.model({ ...w.bootstrap, events }, w.fixtures, 5, [id]).players[0].start;
+  assert.ok(start([{ id: 4, is_current: true }, { id: 5, is_next: true }]) > 0.5);
+  assert.strictEqual(start([{ id: 5, is_current: true }, { id: 6, is_next: true }]), 0);
+});
