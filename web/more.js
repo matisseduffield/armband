@@ -41,20 +41,19 @@
   const th = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   A.icon = ic;
 
-  // ---- Fixtures --------------------------------------------------------------
-  // Two views. Matches: one gameweek's games day by day, with kick-off times in
-  // your time zone or the scores, each opening its match page; the arrows go week
-  // by week. Difficulty (#/fixtures/run): every team's next eight gameweeks,
-  // coloured from easy to hard by FPL's own rating or by Sidekick's, worked out
+  // ---- Matches and clubs -----------------------------------------------------
+  // A gameweek's games are in one place, the Gameweek tab (A.weekGames, #/gameweek/<gw>). The Players
+  // tab's Clubs has the Premier League table (#/clubs) and Difficulty (#/clubs/run): every team's next
+  // eight gameweeks, coloured from easy to hard by FPL's own rating or by Sidekick's, worked out
   // from results so far.
-  const views = on => `<div class="seg">${[['week', 'Matches', '#/fixtures'], ['table', 'Table', '#/fixtures/table'], ['run', 'Difficulty', '#/fixtures/run']].map(([k, word, to]) => `<a href="${to}" data-act="week" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
-  // One gameweek's matches day by day, with ‹ › to the weeks either side (route/<gw>):
-  // the Gameweek tab's Matches and the Players tab's Fixtures both show it.
-  // dates: the pager says the days the week runs over (the heading already names the gameweek).
-  A.weekGames = (c, asked, route, dates) => {
+  const views = on => `<div class="seg">${[['table', 'Table', '#/clubs'], ['run', 'Difficulty', '#/clubs/run']].map(([k, word, to]) => `<a href="${to}" data-act="week" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
+  // One gameweek's matches day by day, with kick-off times in your time zone or the scores, each opening
+  // its match page; ‹ › go to the weeks either side, and between them are the days the week runs over
+  // (the heading already names the gameweek).
+  A.weekGames = (c, asked) => {
     const all = [...new Set(c.f.map(f => f.event).filter(Boolean))].sort((a, b) => a - b);
     const gw = all.includes(Number(asked)) ? Number(asked) : A.weekNow(c) || all[0], at = all.indexOf(gw);
-    const link = (to, mark) => to != null ? `<a href="#/${route}/${to}" data-act="week">${mark}</a>` : '<i></i>';
+    const link = (to, mark) => to != null ? `<a href="#/gameweek/${to}" data-act="week">${mark}</a>` : '<i></i>';
     const games = c.f.filter(f => f.event === gw).sort((a, b) => (Date.parse(a.kickoff_time) || 9e15) - (Date.parse(b.kickoff_time) || 9e15));
     const days = [];
     for (const f of games) { const day = f.kickoff_time ? parts(f.kickoff_time).day : 'To be set'; if (!days.length || days[days.length - 1][0] !== day) days.push([day, []]); days[days.length - 1][1].push(f); }
@@ -63,19 +62,14 @@
     const row = f => A.fixture(c, f, !f.started && mm[f.id] ? { odds: Predict.outcome(mm[f.id].lh, mm[f.id].la) } : {});
     const span = () => { const d = days.filter(x => x[0] !== 'To be set'); if (!d.length) return 'Gameweek ' + gw; const a = d[0][0], b = d[d.length - 1][0];
       if (a === b) return a; const [, ad, am] = a.split(' '), [, bd, bm] = b.split(' '); return am === bm ? `${ad}–${bd} ${am}` : `${ad} ${am} – ${bd} ${bm}`; };
-    return { gw, html: `<div class="wk">${link(all[at - 1], '‹')}<b>${dates ? span() : 'Gameweek ' + gw}</b>${link(all[at + 1], '›')}</div>`
+    return { gw, html: `<div class="wk">${link(all[at - 1], '‹')}<b>${span()}</b>${link(all[at + 1], '›')}</div>`
       + (days.map(([day, list]) => `<div class="tile slim"><div class="dy">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') };
   };
-  screens.fixtures = async ([arg]) => {
-    if (arg === 'run') return run();
-    if (arg === 'table') return standings();
-    const c = await core();
-    return tabTop('fixtures') + views('week') + A.weekGames(c, arg, 'fixtures').html + '</div>';
-  };
+  screens.clubs = ([arg]) => arg === 'run' ? run() : standings();
   async function run() {
     const c = await core(), s = c.season, from = (s.next || s.current || { id: 1 }).id, gws = [];
     for (let g = from; g <= Math.min(38, from + 7); g++) gws.push(g);
-    if (!s.next && s.current && s.current.finished) return tabTop('fixtures') + `${views('run')}<div class="tile"><p class="lead" style="padding:0">No matches left this season.</p></div></div>`;
+    if (!s.next && s.current && s.current.finished) return tabTop('clubs') + `${views('run')}<div class="tile"><p class="lead" style="padding:0">No matches left this season.</p></div></div>`;
     const mode = ui.fdr || 'fpl', easy = ui.fsort === 'easy';
     if (mode === 'form' && !c.rated) c.rated = FPL.ratings(c.f, c.b.teams.map(t => t.id));
     const hard = g => mode === 'form' ? FPL.ratedDifficulty(c.rated, g.opp, g.home) : g.fdr;
@@ -87,16 +81,16 @@
     const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:max-content repeat(${gws.length},minmax(auto,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
       + teams.map(t => `<div class="t">${h(t.short_name)}</div>` + gws.map(g => { const m = games(t, g); return m.length === 0 ? '<div></div>' : m.length === 1 ? `<div ${cell(m[0])}</div>` : `<div class="dbl">${m.map(x => `<i ${cell(x)}</i>`).join('')}</div>`; }).join('')).join('') + '</div></div>';
     const legend = `<div class="leg">Easy${[1, 2, 3, 4, 5].map(d => `<i style="background:var(--f${d})"></i>`).join('')}Hard</div>`;
-    return tabTop('fixtures').replace('<div class="pad">', '<div class="pad" style="margin-bottom:10px">') + `${views('run')}${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button>${legend}</div></div>${grid}`;
+    return tabTop('clubs').replace('<div class="pad">', '<div class="pad" style="margin-bottom:10px">') + `${views('run')}${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button>${legend}</div></div>${grid}`;
   }
 
-  // ---- The Premier League table (#/fixtures/table) -------------------------------
+  // ---- The Premier League table (#/clubs) -------------------------------
   // From FPL's own scores, so it moves while matches are on: a team playing has a green
   // dot and its points in green, and an arrow says where the live score has moved it.
   // Form: the last five results as W, D and L squares, the latest on the right.
   const squares = (form, n = 5) => { const f = form.slice(-n); while (f.length < n) f.unshift(''); return `<span class="pltq">${f.map(k => `<i class="${k}">${k.toUpperCase()}</i>`).join('')}</span>`; };
   async function standings() {
-    const c = await core(), now = FPL.table(c.f, c.b.teams), n = now.length, top = tabTop('fixtures') + views('table');
+    const c = await core(), now = FPL.table(c.f, c.b.teams), n = now.length, top = tabTop('clubs') + views('table');
     if (!now.some(r => r.p)) return top + `<div class="tile"><p class="lead" style="padding:0">The table starts after the first matches.</p></div></div>`;
     const playing = now.some(r => r.live), was = playing ? Object.fromEntries(FPL.table(c.f, c.b.teams, false).map((r, i) => [r.id, i + 1])) : {};
     const row = (r, i) => {
@@ -112,7 +106,7 @@
   // goals and clean sheets, and its best FPL scorers with yours marked.
   screens.club = async ([raw]) => {
     const c = await core(), id = Number(raw), t = c.teams[id];
-    if (!t) return A.problem({ code: 'notfound' }, '', '#/fixtures/table');
+    if (!t) return A.problem({ code: 'notfound' }, '', '#/clubs');
     const all = FPL.table(c.f, c.b.teams), r = all.find(x => x.id === id), pos = all.indexOf(r) + 1, squad = await mine(c);
     const tone = Kits.tone(t.short_name), rec = x => `${x.w}–${x.d}–${x.l}`, per = v => r.p ? (v / r.p).toFixed(1) : '–';
     const hero = `<div class="tile chb" style="--c:${tone}"><div class="cht">${Kits.shirt(t.short_name).replace('<svg', '<svg data-big="1"')}<div><b>${h(t.name)}</b><span>${r.p ? `${th(pos)} · ${r.pts} pts` : 'No games yet'}</span></div></div>`
@@ -121,7 +115,7 @@
     const next = c.f.filter(f => !f.started && f.event && (f.team_h === id || f.team_a === id)).sort((a, b) => a.event - b.event || (Date.parse(a.kickoff_time) || 0) - (Date.parse(b.kickoff_time) || 0)).slice(0, 5)
       .map(f => { const home = f.team_h === id, d = home ? f.team_h_difficulty : f.team_a_difficulty; return `<a href="#/match/${f.id}" style="background:var(--f${d});color:var(--f${d}t)">${h(c.teams[home ? f.team_a : f.team_h].short_name)}<small>${home ? 'H' : 'A'} · GW${f.event}</small></a>`; }).join('');
     const best = c.b.elements.filter(e => e.team === id && !e.removed).sort((a, b) => b.total_points - a.total_points).slice(0, 5);
-    return head('', { back: ['#/fixtures/table', 'Table'] }) + `<div class="pad">${hero}`
+    return head('', { back: ['#/clubs', 'Table'] }) + `<div class="pad">${hero}`
       + (last ? `<div class="tile"><div class="ct">Last five</div>${last}</div>` : '')
       + (next ? `<div class="tile"><div class="ct">Next five</div><div class="cnx">${next}</div></div>` : '')
       + (r.p ? `<div class="tile"><div class="ctw"><div><span>Home</span><b>${rec(r.home)}</b></div><div><span>Away</span><b>${rec(r.away)}</b></div><div><span>Goals a game</span><b><i class="nw">${per(r.gf)} <small>for</small></i><em class="gdot"> · </em><i class="nw">${per(r.ga)} <small>against</small></i></b></div><div><span>Clean sheets</span><b>${r.cs}</b></div></div></div>` : '')

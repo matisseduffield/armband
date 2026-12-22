@@ -60,8 +60,8 @@
     }
     // The report on the last gameweek played and the predictions for the one in hand, side by side.
     const over = s.current && (s.current.finished || s.status === 'provisional') ? s.current.id : s.current ? s.current.id - 1 : 0, hand = !s.current ? 0 : c.ahead ? (s.next || {}).id : s.current.id;
-    const box = (to, gw, word, tone) => gw ? `<a href="#/${to}" style="--t:var(--${tone})"><small>Gameweek ${gw}</small><b>${word}</b></a>` : '';
-    if (over || hand) top += `<div class="duo${over && hand ? '' : ' one'}">${box('report', over, 'Report', 'm4')}${box('predict', hand, 'Predictions', 'm6')}</div>`;
+    const box = (to, gw, word) => gw ? `<a href="#/${to}"><small>Gameweek ${gw}</small><b>${word}</b></a>` : '';
+    if (over || hand) top += `<div class="duo${over && hand ? '' : ' one'}">${box('report', over, 'Report')}${box('predict', hand, 'Predictions')}</div>`;
     if (c.ahead) A.expected(c); // worked out behind this screen, so Team and Predictions open with it
     // One tile for team news: starters who may not play (captain first, then any without a
     // match), then flagged players on the bench. Before the deadline it sits near the top.
@@ -88,7 +88,7 @@
     let day = '';
     // A gameweek's name over its matches when the list runs into the next one (a moved match, or the next week's start).
     let wk = null; const several = new Set(soon.map(f => f.event)).size > 1;
-    const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/fixtures">All</a></div>${soon.map(f => { const gwl = several && f.event !== wk ? `<div class="gwl"><span>Gameweek ${f.event}</span></div>` : ''; if (gwl) { wk = f.event; day = ''; } const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return gwl + head_ + A.fixture(c, f, { note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
+    const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/gameweek/matches">All</a></div>${soon.map(f => { const gwl = several && f.event !== wk ? `<div class="gwl"><span>Gameweek ${f.event}</span></div>` : ''; if (gwl) { wk = f.event; day = ''; } const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return gwl + head_ + A.fixture(c, f, { note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
 
     // With nothing to check before the deadline, the news tile waits at the bottom.
     const news = warn.length ? '' : newsTile;
@@ -233,7 +233,7 @@
     // The predictions (while matches are on, how the week is now expected to end; between gameweeks,
     // the next one), and while matches are on the Premier League table as the scores stand.
     // Under the race: two plain buttons, side by side.
-    const btns = [s.next || c.playing ? `<a class="btn quiet" href="#/predict">Predictions</a>` : '', c.playing ? `<a class="btn quiet" href="#/fixtures/table">Live table</a>` : ''].filter(Boolean);
+    const btns = [s.next || c.playing ? `<a class="btn quiet" href="#/predict">Predictions</a>` : '', c.playing ? `<a class="btn quiet" href="#/clubs">Live table</a>` : ''].filter(Boolean);
     const links = btns.length ? `<div class="rbt${btns.length === 1 ? ' one' : ''}">${btns.join('')}</div>` : '';
     return A.weekHead(gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
       + `<div class="pad">${A.weekTabs('race')}${strip}${hero}${table ? `<div class="brows">${table}</div>` : '<div class="tile"><p class="lead" style="padding:8px 0">Nobody to show yet.</p></div>'}`
@@ -246,7 +246,7 @@
   screens.gameweek = async ([view]) => {
     const c = await core();
     if (view === 'race' || (!view && c.playing)) return screens.live([]);
-    const week = A.weekGames(c, view, 'gameweek', true);
+    const week = A.weekGames(c, view);
     return A.weekHead(week.gw) + `<div class="pad">${A.weekTabs('matches')}${week.html}</div>`;
   };
 
@@ -355,7 +355,7 @@
   // Gameweek: the week's matches, the race (predictions until the first kick-off, then live), squads, the report.
   A.weekTabs = on => tabSeg([['matches', 'Matches', '#/gameweek/matches'], ['race', 'Race', '#/live'], ['squads', 'Squads', '#/squads'], ['report', 'Report', '#/report']], on);
   A.teamTabs = on => tabSeg([['squad', 'Squad', '#/team'], ['season', 'My season', '#/season']], on);
-  A.playerTabs = on => tabSeg([['players', 'Players', '#/players'], ['prices', 'Prices', '#/prices'], ['news', 'News', '#/news'], ['fixtures', 'Fixtures', '#/fixtures']], on);
+  A.playerTabs = on => tabSeg([['players', 'Players', '#/players'], ['prices', 'Prices', '#/prices'], ['news', 'News', '#/news'], ['clubs', 'Clubs', '#/clubs']], on);
   // The Gameweek tab's heading: the gameweek, with your league over it.
   A.weekHead = (gw, o = {}) => head(gw ? 'Gameweek ' + gw : 'Gameweek', { over: S.league ? S.league.name : '', ...o });
   // The gameweek the tab is about: the one being played, else the next one, else the last.

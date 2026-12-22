@@ -354,13 +354,13 @@
     players: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   };
   // Five tabs. Gameweek holds the week's matches, the race (predictions, then live), squads and
-  // the report; Players holds players, prices, news and fixtures. A screen reached by a switch
+  // the report; Players holds players, prices, news and clubs. A screen reached by a switch
   // along the top of a tab (UNDER) keeps that tab lit.
   const TABS = [['home', 'Home'], ['team', 'Team'], ['gameweek', 'Gameweek'], ['league', 'League'], ['players', 'Players']];
   const DETAIL = new Set(['player', 'match', 'club', 'manager']);
-  const UNDER = { plan: 'team', club: 'players', fixtures: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
+  const UNDER = { plan: 'team', club: 'players', clubs: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
   // Links kept from before the tabs changed (widgets, notifications, old bookmarks).
-  const OLD = { more: 'players' };
+  const OLD = { more: () => 'players', fixtures: ([a]) => a === 'table' ? 'clubs' : a === 'run' ? 'clubs/run' : 'gameweek/' + (a || 'matches') };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
   // trail: the screens opened one from another, [{ id, hash, spot }], so Back knows whether there
@@ -415,7 +415,7 @@
   async function draw(o) {
     const my = ++turn, r = where(), fresh = (location.hash || '#/home') !== shown;
     if (!S.entry && r.name !== 'setup' && r.name !== 'join') { swapTo('#/setup'); return; }
-    if (OLD[r.name]) { swapTo('#/' + OLD[r.name]); return; }
+    if (OLD[r.name]) { swapTo('#/' + OLD[r.name](r.arg)); return; }
     const screen = screens[r.name] || screens.home;
     usedStale = 0;
     // A slow screen shows its outline first, and the outline is what slides in: the page
@@ -508,7 +508,7 @@
   addEventListener('resize', () => { clearTimeout(fitting); fitting = setTimeout(() => { textScale(); fit(view); weeks(view); }, 150); });
 
   // ---- While a screen loads for the first time: grey shapes like the screen to come.
-  const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], gameweek: ['rows', 'rows'], league: ['strip', 'rows'], fixtures: ['rows', 'rows'] };
+  const SHAPES = { player: ['hero', 'cards', 'tile', 'tile'], match: ['score', 'rows', 'tile'], manager: ['hero', 'grid'], live: ['hero', 'rows'], gameweek: ['rows', 'rows'], league: ['strip', 'rows'], clubs: ['rows', 'rows'] };
   function skeleton(name) {
     const block = k => k === 'cards' ? `<div class="skc">${'<i class="sk"></i>'.repeat(5)}</div>`
       : k === 'rows' ? `<div class="sk skr">${'<i></i>'.repeat(5)}</div>`
