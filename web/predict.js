@@ -135,6 +135,37 @@
     return days.sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] <= at ? 1 : 0;
   }
 
+  // FPL's answers put back to how they stood at an earlier gameweek's deadline, to play a week that has
+  // been and gone: results and players' figures from the weeks before it and nothing since. weeks: the
+  // live answers of every gameweek before it. FPL keeps no old injury news, so everyone counts as fit.
+  // Fair only once a few weeks have been played (FIRST): before that the figures say too little.
+  const FIRST = M.priorGames + 1;
+  const COUNTED = ['minutes', 'starts', 'goals_scored', 'assists', 'clean_sheets', 'saves', 'yellow_cards', 'bps', 'defensive_contribution', 'expected_goals', 'expected_assists', 'expected_goals_conceded'];
+  function rewind(bootstrap, fixtures, gw, weeks) {
+    const sums = {};
+    for (const w of weeks) for (const e of w.elements) { const t = sums[e.id] ||= {}; for (const k of COUNTED) t[k] = (t[k] || 0) + num(e.stats[k]); }
+    const none = Object.fromEntries(COUNTED.map(k => [k, 0]));
+    const deadline = Date.parse((bootstrap.events.find(e => e.id === gw) || {}).deadline_time);
+    const later = f => f.event == null || f.event >= gw || Date.parse(f.kickoff_time) >= deadline;
+    return {
+      bootstrap: {
+        ...bootstrap,
+        events: bootstrap.events.map(e => ({ ...e, is_current: e.id === gw - 1, is_next: e.id === gw })),
+        elements: bootstrap.elements.map(e => ({ ...e, ...none, ...sums[e.id], status: 'a', news: '', chance_of_playing_this_round: null, chance_of_playing_next_round: null })),
+      },
+      fixtures: fixtures.map(f => later(f) ? { ...f, started: false, finished: false, finished_provisional: false, team_h_score: null, team_a_score: null } : f),
+    };
+  }
+  // A squad as it was picked: FPL moves the substitutes who came on into the eleven once a gameweek is over.
+  function asPicked(picks) {
+    const rows = picks.picks.map(p => ({ ...p })), at = id => rows.find(p => p.element === id);
+    for (const s of (picks.automatic_subs || []).slice().reverse()) {
+      const on = at(s.element_in), off = at(s.element_out);
+      if (on && off) [on.position, off.position] = [off.position, on.position];
+    }
+    return { ...picks, picks: rows, automatic_subs: [] };
+  }
+
   // The managers' fifteens. list: [{ id, picks (the picks answer), before (season total before this gameweek) }].
   function squads(list, types, hitsWeek = true) {
     return list.map(({ id, picks, before }) => {
@@ -447,5 +478,5 @@
     return { h: h / t, d: d / t, a: a / t };
   }
 
-  return { M, fitness, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome };
+  return { M, FIRST, rewind, asPicked, fitness, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome };
 });

@@ -12,10 +12,10 @@
   const NOTE = 'Estimates from simulation, not guarantees.';
   const pct = p => p >= .995 ? '100%' : p > 0 && p < .01 ? '<1%' : Math.round(p * 100) + '%';
   const named = id => ({ name: who(id), color: colour(id), bold: id === S.entry });
-  // "‹ Gameweek 16 ›", with an arrow only where there is another gameweek to go to.
-  const chooser = (route, gw, all) => {
-    const at = all.indexOf(gw), link = (to, mark) => to != null ? `<a href="#/${route}/${to}" data-act="week">${mark}</a>` : '<i></i>';
-    return `<div class="wk">${link(all[at - 1], '‹')}<b>Gameweek ${gw}</b>${link(all[at + 1], '›')}</div>`;
+  // ‹ the days the gameweek runs over ›, with an arrow only where there is another to go to.
+  const chooser = (c, gw, all) => {
+    const at = all.indexOf(gw), link = (to, mark) => to != null ? `<a href="#/predict/${to}" data-act="week">${mark}</a>` : '<i></i>';
+    return `<div class="wk">${link(all[at - 1], '‹')}<b>${A.weekSpan(c, gw)}</b>${link(all[at + 1], '›')}</div>`;
   };
   // Moving between gameweeks replaces the screen, so Back still leaves in one step.
   acts['tx-open'] = el => { (ui.txOpen ||= {})[el.dataset.id] = true; A.draw(); };
@@ -165,25 +165,69 @@
     return out;
   }
 
-  screens.predict = async ([asked]) => {
-    const c = await core(), s = c.season;
-    const kept = (await A.archive.names('predict/')).map(n => Number(n.split('/')[1])).filter(Boolean);
-    // The gameweek being played is forecast in full; once its last match is over, the next one from your own squad.
-    const solo = c.ahead, active = !solo ? s.current.id : s.current && s.next ? s.next.id : null;
-    const all = [...new Set([...kept, ...(active ? [active] : [])])].sort((a, b) => a - b);
-    const gw = Number(asked) && all.includes(Number(asked)) ? Number(asked) : active || all[all.length - 1];
-    const lead = A.weekHead(gw) + `<div class="pad">${A.weekTabs('race')}`;
-    if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">${s.current && !s.next ? 'The season is over.' : 'The first predictions come after the first deadline.'}</p></div></div>`;
-    const pick = all.length > 1 ? chooser('predict', gw, all) : '';
+  // The predictions of a gameweek already played: the ones made on this phone before it kicked off,
+  // or else worked out now from what was known at its deadline (rewind in predict.js).
+  async function past(c, gw) {
+    const kept = await A.archive.get('predict/' + gw), mine = r => r && r.res.managers.some(m => m.id === S.entry);
+    if (mine(kept)) return { rec: kept };
+    if (gw < Predict.FIRST) return { missing: 'notfound' };
+    const ids = A.everyone(), who = ids.slice().sort((a, b) => a - b).join() + (A.hitsWeek() ? '+' : ''), key = 'rebuilt/' + gw;
+    const rec = made[key] || await A.archive.get(key);
+    if (rec && rec.who === who) { made[key] = rec; return { rec }; }
+    const ttl = n => { const e = c.b.events.find(x => x.id === n) || {}; return e.finished && e.data_checked ? Infinity : 3600; };
+    const got = await Promise.all(ids.map(id => get(`entry/${id}/event/${gw}/picks/`, ttl(gw)).then(picks => ({ id, picks: Predict.asPicked(picks) }), e => ({ id, lost: e.code || 'unavailable' }))));
+    const me = got.find(x => x.id === S.entry);
+    if (me.lost) return { missing: me.lost };
+    const weeks = await Promise.all(Array.from({ length: gw - 1 }, (_, i) => get(`event/${i + 1}/live/`, ttl(i + 1))));
+    const then = Predict.rewind(c.b, c.f, gw, weeks), mgrs = Predict.squads(got.filter(x => !x.lost), c.typeOf, A.hitsWeek());
+    const mod = Predict.model(then.bootstrap, then.fixtures, gw, mgrs.flatMap(m => m.els));
+    if (!mod.matches.length) return { missing: 'nogames' };
+    play(key + ':' + who, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
+      made[key] = { gw, at: Date.now(), who, rebuilt: true, res };
+      if (!got.some(x => x.lost && x.lost !== 'notfound')) A.archive.put(key, made[key]);
+      if (A.where().name === 'predict') A.soft();
+    });
+    return { wait: true };
+  }
 
-    let f;
-    if (gw === active) f = await forecast(c, gw, solo); else f = { rec: await A.archive.get('predict/' + gw) };
-    if (f.missing) return lead + pick + `<div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${f.missing === 'nogames' ? `No matches are set for Gameweek ${gw}.` : A.missing(f.missing)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
-    if (f.wait) return lead + pick + running(gw) + `<p class="note">${NOTE}</p></div>`;
-    if (!f.rec) return lead + pick + `<div class="tile"><p class="lead" style="padding:0">No predictions were kept for Gameweek ${gw}.</p></div></div>`;
-    const L = gw === active && !f.rec.solo ? await liveForecast(c, gw) : null;
-    return lead + pick + (f.rec.solo ? alone(c, f.rec) : full(c, f.rec, f.lost || [], L)) + '</div>';
+  // #/predict: the week in hand (the one being played, or the next once its last match is over).
+  // #/predict/<gw>: an earlier one, beside what came of it.
+  screens.predict = async ([asked]) => {
+    const c = await core(), s = c.season, solo = c.ahead, active = !solo ? s.current.id : s.current && s.next ? s.next.id : null;
+    const kept = (await A.archive.names('predict/')).map(n => Number(n.split('/')[1])), last = s.current ? s.current.id : 0;
+    const all = [];
+    for (let n = 1; n <= last; n++) if (n === active || n >= Predict.FIRST || kept.includes(n)) all.push(n);
+    if (active && !all.includes(active)) all.push(active);
+    const gw = all.includes(Number(asked)) ? Number(asked) : active || all[all.length - 1];
+    const lead = A.weekHead(gw) + `<div class="pad">${A.weekTabs('predict')}` + (all.length > 1 ? chooser(c, gw, all) : '');
+    if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">The first predictions come after the first deadline.</p></div></div>`;
+    const over = gw !== active || (!solo && s.status === 'provisional');
+
+    const f = over ? await past(c, gw) : await forecast(c, gw, solo);
+    if (f.missing) return lead + `<div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">${f.missing === 'nogames' ? `No matches are set for Gameweek ${gw}.` : A.missing(f.missing)}</p></div><button class="btn quiet" data-act="retry">Try again</button></div>`;
+    if (f.wait) return lead + running(gw) + `<p class="note">${NOTE}</p></div>`;
+    if (over) return lead + after(f.rec, await A.gameweek(gw, f.rec.res.managers.map(m => m.id))) + '</div>';
+    const L = !f.rec.solo ? await liveForecast(c, gw) : null;
+    return lead + (f.rec.solo ? alone(c, f.rec) : full(c, f.rec, f.lost || [], L)) + '</div>';
   };
+
+  // Each manager's likely range, what was predicted and what came.
+  const checked = rows => `${Charts.ranges(rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}<div class="key"><i style="background:var(--m1);opacity:.4"></i>Likely range<i style="background:var(--m1);border-radius:50%"></i>Predicted<i style="box-shadow:inset 0 0 0 2px var(--ink);border-radius:50%"></i>Real score</div>`;
+  // A played gameweek: what was predicted beside what came.
+  function after(rec, g) {
+    const came = {};
+    for (const r of g.rows) if (!r.missing) came[r.id] = A.wk(r.m.points, r.m.hits);
+    const ms = rec.res.managers.slice().sort((a, b) => b.mean - a.mean), me = ms.find(m => m.id === S.entry), n = ms.length;
+    const third = n > 1 ? [pct(me.top), 'Top score'] : [`${me.low}–${me.high}`, 'Likely range'];
+    let out = `<div class="three"><div class="st"><b>${Math.round(me.mean)}</b><span>Expected</span></div><div class="st"><b>${came[me.id] ?? '–'}</b><span>Scored</span></div><div class="st"><b>${third[0]}</b><span>${third[1]}</span></div></div>`;
+    out += `<div class="tile"><div class="ct">Expected and scored</div>${checked(ms.map(m => ({ ...m, actual: came[m.id] })))}</div>`;
+    if (n > 1) {
+      out += `<div class="tile"><div class="ct">Chance of the top score</div>${Charts.bars(ms.slice().sort((a, b) => b.top - a.top).map(m => ({ ...named(m.id), value: Math.round(m.top * 1000) / 10, tip: pct(m.top) })), { room: 44 })}</div>`;
+      const order = ms.slice().sort((a, b) => a.places.reduce((t, p, i) => t + p * i, 0) - b.places.reduce((t, p, i) => t + p * i, 0));
+      out += `<div class="tile"><div class="ct">Table after Gameweek ${rec.gw}<span>chance of each place, %</span></div>${Charts.chances(order.map(m => named(m.id)), order.map(m => m.places), order.map((_, i) => FPL.ordinal(i + 1)))}</div>`;
+    }
+    return out + (rec.rebuilt ? '<p class="note">Worked out later from results before the deadline, without the injury news of the time.</p>' : foot(rec));
+  }
 
   const stats = m => `<div class="three"><div class="st"><b>${Math.round(m.mean)}</b><span>Expected</span></div><div class="st"><b>${m.low}–${m.high}</b><span>Likely range</span></div>`;
   // Under every forecast: the spec's one line, and a word more only when the forecast was made late.
@@ -209,7 +253,9 @@
   function full(c, rec, lost, L) {
     const res = rec.res, ms = res.managers.slice().sort((a, b) => b.mean - a.mean), me = res.managers.find(m => m.id === S.entry);
     if (!me) return `<div class="tile"><p class="lead" style="padding:0">This forecast was made for a different group.</p></div>`;
-    const read = Predict.reading(res, S.entry), by = FPL.byId(res.players), n = ms.length;
+    if (L && !L.res) return liveView(c, rec, L); // being played out
+    // Once matches are on, every player's figure counts the points he already has.
+    const now = L ? L.res : res, read = Predict.reading(now, S.entry), by = FPL.byId(now.players), n = ms.length;
     let out = L ? liveView(c, rec, L) : stats(me) + `<div class="st"><b>${n > 1 ? pct(me.top) : nameOf(c, me.captain)}</b><span>${n > 1 ? 'Top score' : 'Captain'}</span></div></div>`;
     if (!L) out += `<div class="tile"><div class="ct">Expected points<span>8 runs in 10 land in the bar</span></div>${Charts.ranges(ms.map(m => ({ ...named(m.id), lo: m.low, hi: m.high, mid: m.mean })))}</div>`;
     if (n > 1) {
@@ -217,7 +263,7 @@
       const rivals = ms.filter(m => m.id !== S.entry);
       if (!L) out += `<div class="cap" style="padding:4px 10px 0">Your chance to out-score</div><div class="three">${rivals.map(m => `<div class="st s"><b>${pct(me.beats[m.id])}</b><span>${h(who(m.id))}</span></div>`).join('')}</div>`;
       // The table once the gameweek is over: the chance of each place, counted among the group.
-      const order = (L && L.res ? L.res : res).managers.slice().sort((a, b) => a.places.reduce((t, p, i) => t + p * i, 0) - b.places.reduce((t, p, i) => t + p * i, 0));
+      const order = now.managers.slice().sort((a, b) => a.places.reduce((t, p, i) => t + p * i, 0) - b.places.reduce((t, p, i) => t + p * i, 0));
       out += `<div class="tile"><div class="ct">Table after Gameweek ${rec.gw}<span>chance of each place, %</span></div>${Charts.chances(order.map(m => named(m.id)), order.map(m => m.places), order.map((_, i) => FPL.ordinal(i + 1)))}</div>`;
       out += `<div class="tile"><div class="ct">Captains</div>${read.captains.map(k => `<div class="lr">${h(nameOf(c, k.id))}<span>${k.who.map(id => h(who(id))).join(', ')}</span></div>`).join('')}</div>`;
       // Who the group is riding on: a share of the group's teams he counts for, the armband counting twice.
@@ -426,7 +472,7 @@
     // 7. The forecast against what happened.
     const fc = await A.archive.get('predict/' + gw), chk = fc && !fc.solo ? Report.check(rec, fc.res) : null;
     if (chk) {
-      out.push(`<div class="tile"><div class="ct">Predictions check<span>${chk.inside} of ${chk.rows.length} in range</span></div>${Charts.ranges(chk.rows.map(r => ({ ...named(r.id), lo: r.low, hi: r.high, mid: r.mean, dot: r.actual, tip: r.actual })))}<div class="key"><i style="background:var(--m1);opacity:.4"></i>Likely range<i style="background:var(--m1);border-radius:50%"></i>Predicted<i style="box-shadow:inset 0 0 0 2px var(--ink);border-radius:50%"></i>Real score</div></div>`);
+      out.push(`<div class="tile"><div class="ct">Predictions check<span>${chk.inside} of ${chk.rows.length} in range</span></div>${checked(chk.rows)}</div>`);
       const odd = [...chk.hauls, ...chk.blanks];
       if (odd.length) out.push(`<div class="tile"><div class="ct">Biggest surprises<span>points against the forecast</span></div>${Charts.diverge(odd.map(p => ({ name: (rec.players[p.id] || {}).n || '', value: p.by, color: p.by >= 0 ? 'var(--accent)' : 'var(--down)' })))}</div>`);
     }

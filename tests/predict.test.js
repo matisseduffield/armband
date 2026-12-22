@@ -197,3 +197,24 @@ test('predict: a blank gameweek is worth nothing and a double counts both matche
   const one = mean([game(1, 1, 4)]), two = mean([game(1, 1, 4), game(2, 1, 4)]);
   assert.ok(one > 1 && Math.abs(two / one - 2) < 0.15, `${one} then ${two}`);
 });
+
+test('predict: an earlier gameweek is worked out from what was known at its deadline', () => {
+  const w = world(), id = w.bootstrap.elements[8].id, day = gw => `2026-09-0${gw}T14:00:00Z`;
+  const fixtures = w.fixtures.map(f => ({ ...f, kickoff_time: day(f.event) }));
+  const bootstrap = { ...w.bootstrap, events: [1, 2, 3, 4, 5].map(g => ({ id: g, deadline_time: `2026-09-0${g}T12:00:00Z`, is_next: g === 5 })) };
+  const week = (minutes, xg) => ({ elements: [{ id, stats: { minutes, starts: 1, expected_goals: xg } }] });
+  bootstrap.elements[8].status = 'i'; bootstrap.elements[8].news = 'Out since';
+  const then = Predict.rewind(bootstrap, fixtures, 3, [week(90, '0.50'), week(60, '0.25')]), e = then.bootstrap.elements[8];
+  assert.deepEqual([e.minutes, e.starts, e.expected_goals, e.status, e.news], [150, 2, 0.75, 'a', '']);
+  assert.equal(then.bootstrap.elements[0].minutes, 0, 'no figures from later weeks');
+  assert.ok(then.fixtures.every(f => f.finished === f.event < 3 && (f.event < 3 || f.team_h_score === null)));
+  assert.equal(then.bootstrap.events.find(x => x.is_next).id, 3);
+});
+
+test('predict: a squad as it was picked, before the substitutes came on', () => {
+  const picks = { picks: Array.from({ length: 15 }, (_, i) => ({ element: i + 1, position: i + 1 })), automatic_subs: [{ element_in: 13, element_out: 3 }] };
+  picks.picks[2].position = 13; picks.picks[12].position = 3;   // as FPL shows it afterwards
+  const was = Predict.asPicked(picks).picks;
+  assert.deepEqual([was[2].position, was[12].position], [3, 13]);
+  assert.equal(picks.picks[2].position, 13, 'FPL\'s answer is left alone');
+});

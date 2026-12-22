@@ -59,7 +59,7 @@
       top += `<a class="tile glow dl" style="--t:var(--accent)" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div><div class="wkb"><i style="width:${(gone * 100).toFixed(1)}%"></i></div></a>`;
     }
     // The report on the last gameweek played and the predictions for the one in hand, side by side.
-    const over = s.current && (s.current.finished || s.status === 'provisional') ? s.current.id : s.current ? s.current.id - 1 : 0, hand = !s.current ? 0 : c.ahead ? (s.next || {}).id : s.current.id;
+    const over = s.current && (s.current.finished || s.status === 'provisional') ? s.current.id : s.current ? s.current.id - 1 : 0, hand = !s.current ? 0 : c.ahead ? (s.next || {}).id : s.status === 'provisional' ? 0 : s.current.id;
     const box = (to, gw, word) => gw ? `<a href="#/${to}"><small>Gameweek ${gw}</small><b>${word}</b></a>` : '';
     if (over || hand) top += `<div class="duo${over && hand ? '' : ' one'}">${box('report', over, 'Report')}${box('predict', hand, 'Predictions')}</div>`;
     if (c.ahead) A.expected(c); // worked out behind this screen, so Team and Predictions open with it
@@ -184,8 +184,7 @@
   screens.live = async () => {
     const c = await core(), s = c.season;
     if (!s.current) return early('Gameweek');
-    // Between the deadline and the first kick-off nobody has a point yet: the race is the predictions.
-    if (s.status === 'locked') return screens.predict([]);
+    const begun = s.status !== 'locked'; // before the first kick-off everyone is level, so nobody has a place yet
     const gw = s.current.id, g = await A.gameweek(gw, A.everyone());
     for (const r of g.rows) if (!r.missing && !r.ruled) { r.total += A.adj(r.id); r.ruled = true; } // house rules, when the table shows adjusted totals
     const have = g.rows.filter(r => !r.missing).sort((a, b) => b.total - a.total), gone = g.rows.filter(r => r.missing);
@@ -214,10 +213,10 @@
       const fpl = Number(s.current.average_entry_score) || 0;
       const vals = week.map(net).concat(fpl ? [fpl] : []), lo = Math.min(...vals), hi = Math.max(...vals), at = v => hi === lo ? 50 : (v - lo) / (hi - lo) * 100;
       const marks = [['group', avg], fpl ? ['FPL', fpl] : null].filter(Boolean);
-      const line = week.length > 1 ? `<div class="lxr"><div class="lxk" style="--m:${colour(S.entry)}"><b class="lxm" style="width:${at(net(me))}%"></b>${stack(week, r => at(net(r))).map(([r, x, dx]) => `<i class="${r.id === S.entry ? 'me' : ''}" style="left:${x}%;--c:${colour(r.id)};--x:${dx}px"></i>`).join('')}</div>`
+      const line = begun && week.length > 1 ? `<div class="lxr"><div class="lxk" style="--m:${colour(S.entry)}"><b class="lxm" style="width:${at(net(me))}%"></b>${stack(week, r => at(net(r))).map(([r, x, dx]) => `<i class="${r.id === S.entry ? 'me' : ''}" style="left:${x}%;--c:${colour(r.id)};--x:${dx}px"></i>`).join('')}</div>`
         + `<div class="lxe">${marks.map(m => { const d = net(me) - m[1]; return `<span class="${d > 0 ? 'u' : d < 0 ? 'd' : ''}"><b>${d > 0 ? '+' + d : d < 0 ? '−' + -d : '0'}</b> on ${m[0]} average</span>`; }).join('')}</div></div>` : '';
       hero = `<div class="tile glow lvx" style="--t:var(--accent)"><div class="cap">Your gameweek${me.m.chip ? `<span>${CHIP[me.m.chip] || ''}</span>` : ''}</div>`
-        + `<div class="lxt"><div class="hero"><b data-n="me">${me.m.points}</b><span>${g.over ? 'points' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits}` : ''}</span></div>${week.length > 1 ? `<div class="lxp"><b>${FPL.ordinal(place)}</b><small>of ${week.length} this week</small></div>` : ''}</div>`
+        + `<div class="lxt"><div class="hero"><b data-n="me">${me.m.points}</b><span>${g.over ? 'points' : `${pips(me.m.lineup, g.players)}<br>${progress(me.m)}`}${me.m.hits ? `, −${me.m.hits}` : ''}</span></div>${begun && week.length > 1 ? `<div class="lxp"><b>${FPL.ordinal(place)}</b><small>of ${week.length} this week</small></div>` : ''}</div>`
         + line + `</div>`;
     }
 
@@ -227,24 +226,23 @@
       return `<a class="brow${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="--c:${colour(r.id)}"><i class="bf" style="--f:${fill / 100}"></i>`
         + `<div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div>`
         + `<div class="who"><div class="n"><span class="clip">${h(who(r.id))}</span>${r.m.chip ? `<span class="chp">${CHIP[r.m.chip] || ''}</span>` : ''}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}</div></div>`
-        + `<div class="bpt"><b class="${have.length > 1 && net(r) === best ? 'top' : g.over ? '' : 'on'}"><span data-n="g${r.id}">${r.m.points}</span>${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}</b><small data-n="t${r.id}">${num(r.total)}</small></div></a>`;
+        + `<div class="bpt"><b class="${begun && have.length > 1 && net(r) === best ? 'top' : g.over ? '' : 'on'}"><span data-n="g${r.id}">${r.m.points}</span>${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}</b><small data-n="t${r.id}">${num(r.total)}</small></div></a>`;
     }).join('') + gone.map(r => `<div class="brow"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
 
-    // The predictions (while matches are on, how the week is now expected to end; between gameweeks,
-    // the next one), and while matches are on the Premier League table as the scores stand.
-    // Under the race: two plain buttons, side by side.
-    const btns = [s.next || c.playing ? `<a class="btn quiet" href="#/predict">Predictions</a>` : '', c.playing ? `<a class="btn quiet" href="#/clubs">Live table</a>` : ''].filter(Boolean);
-    const links = btns.length ? `<div class="rbt${btns.length === 1 ? ' one' : ''}">${btns.join('')}</div>` : '';
+    // Under the race while matches are on, two plain buttons side by side: how the week is now
+    // expected to end, and the Premier League table as the scores stand.
+    const links = s.status === 'live' ? '<div class="rbt"><a class="btn quiet" href="#/predict">Predictions</a><a class="btn quiet" href="#/clubs">Live table</a></div>' : '';
     return A.weekHead(gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
       + `<div class="pad">${A.weekTabs('race')}${strip}${hero}${table ? `<div class="brows">${table}</div>` : '<div class="tile"><p class="lead" style="padding:8px 0">Nobody to show yet.</p></div>'}`
       + links + `</div>`;
   };
 
   // ---- The Gameweek tab ---------------------------------------------------------
-  // It opens on the race while a gameweek is being played (the predictions until the first
-  // kick-off), and between gameweeks on the next one's matches. #/gameweek/<gw>: that week's matches.
+  // It opens on the race while a gameweek is being played, on its predictions between the deadline
+  // and the first kick-off, and between gameweeks on the next one's matches. #/gameweek/<gw>: that week's matches.
   screens.gameweek = async ([view]) => {
     const c = await core();
+    if (!view && c.season.status === 'locked') return screens.predict([]);
     if (view === 'race' || (!view && c.playing)) return screens.live([]);
     const week = A.weekGames(c, view);
     return A.weekHead(week.gw) + `<div class="pad">${A.weekTabs('matches')}${week.html}</div>`;
@@ -352,8 +350,8 @@
   // The switches along the top of a tab: each option is a screen of its own.
   const tabSeg = (items, on) => `<div class="seg${items.length > 3 ? ' five' : ''}">${items.map(([k, word, to]) => `<a href="${to}" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
   A.leagueTabs = on => tabSeg([['table', 'Table', '#/league'], ['season', 'Season', '#/league/season']], on);
-  // Gameweek: the week's matches, the race (predictions until the first kick-off, then live), squads, the report.
-  A.weekTabs = on => tabSeg([['matches', 'Matches', '#/gameweek/matches'], ['race', 'Race', '#/live'], ['squads', 'Squads', '#/squads'], ['report', 'Report', '#/report']], on);
+  // Gameweek: the week's matches, the race, the predictions, squads, the report.
+  A.weekTabs = on => tabSeg([['matches', 'Matches', '#/gameweek/matches'], ['race', 'Race', '#/live'], ['predict', 'Predictions', '#/predict'], ['squads', 'Squads', '#/squads'], ['report', 'Report', '#/report']], on);
   A.teamTabs = on => tabSeg([['squad', 'Squad', '#/team'], ['season', 'My season', '#/season']], on);
   A.playerTabs = on => tabSeg([['players', 'Players', '#/players'], ['prices', 'Prices', '#/prices'], ['news', 'News', '#/news'], ['clubs', 'Clubs', '#/clubs']], on);
   // The Gameweek tab's heading: the gameweek, with your league over it.

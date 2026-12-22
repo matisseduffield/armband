@@ -60,10 +60,17 @@
     // A match still to come carries a thin win-chance bar from the forecast's goals model.
     const mm = games.some(f => !f.started) ? FPL.byId(Predict.model(c.b, c.f, gw, []).matches) : {};
     const row = f => A.fixture(c, f, !f.started && mm[f.id] ? { odds: Predict.outcome(mm[f.id].lh, mm[f.id].la) } : {});
-    const span = () => { const d = days.filter(x => x[0] !== 'To be set'); if (!d.length) return 'Gameweek ' + gw; const a = d[0][0], b = d[d.length - 1][0];
-      if (a === b) return a; const [, ad, am] = a.split(' '), [, bd, bm] = b.split(' '); return am === bm ? `${ad}–${bd} ${am}` : `${ad} ${am} – ${bd} ${bm}`; };
-    return { gw, html: `<div class="wk">${link(all[at - 1], '‹')}<b>${span()}</b>${link(all[at + 1], '›')}</div>`
+    return { gw, html: `<div class="wk">${link(all[at - 1], '‹')}<b>${A.weekSpan(c, gw)}</b>${link(all[at + 1], '›')}</div>`
       + (days.map(([day, list]) => `<div class="tile slim"><div class="dy">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') };
+  };
+  // The days a gameweek runs over: "Sat 26 Dec" or "26–28 Dec".
+  A.weekSpan = (c, gw) => {
+    const at = c.f.filter(f => f.event === gw && f.kickoff_time).map(f => f.kickoff_time).sort((a, b) => Date.parse(a) - Date.parse(b));
+    if (!at.length) return 'Gameweek ' + gw;
+    const a = parts(at[0]).day, b = parts(at[at.length - 1]).day;
+    if (a === b) return a;
+    const [, ad, am] = a.split(' '), [, bd, bm] = b.split(' ');
+    return am === bm ? `${ad}–${bd} ${am}` : `${ad} ${am} – ${bd} ${bm}`;
   };
   screens.clubs = ([arg]) => arg === 'run' ? run() : standings();
   async function run() {

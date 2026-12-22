@@ -353,7 +353,7 @@
     league: '<path d="M5.5 20v-8M12 20V4.5M18.5 20v-11"/>',
     players: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   };
-  // Five tabs. Gameweek holds the week's matches, the race (predictions, then live), squads and
+  // Five tabs. Gameweek holds the week's matches, the race, predictions, squads and
   // the report; Players holds players, prices, news and clubs. A screen reached by a switch
   // along the top of a tab (UNDER) keeps that tab lit.
   const TABS = [['home', 'Home'], ['team', 'Team'], ['gameweek', 'Gameweek'], ['league', 'League'], ['players', 'Players']];
