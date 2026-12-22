@@ -146,12 +146,14 @@
       if (mx && s.next) {
         const sq = await A.squads(), others = Object.keys(sq).map(Number).filter(id => id !== S.entry);
         const own = id => others.filter(o => sq[o].picks.some(p => p.element === id)).length;
-        const best = raw.filter(r => !r.bench && by[r.id]).sort((a, b) => by[b.id].mean - by[a.id].mean).slice(0, 4);
-        if (best.length) capTile = `<div class="tile cpx"><div class="ct">Captain<span>points as captain</span></div>${best.map((r, i) => {
-          const e = c.el[r.id], n = own(r.id), word = !others.length ? '' : n === 0 ? 'Only you' : n === 1 ? 'Differential' : '';
-          const sub = `${others.length ? `${n} of ${others.length} own` : ''} ${A.opp(c, e.team, s.next.id)}`;
-          return `<a class="tr" href="#/player/${r.id}">${A.pl(c, e, sub, r.role === 'C')}<div class="v">${r.role === 'C' ? '<i class="cpc">C</i>' : ''}${word ? `<span class="cpw">${word}</span>` : ''}</div><div class="v${i === 0 ? ' top' : ''}">${(by[r.id].mean * 2).toFixed(1)}</div></a>`;
-        }).join('')}</div>`;
+        const able = raw.filter(r => !r.bench && by[r.id]).sort((a, b) => by[b.id].mean - by[a.id].mean), best = able.slice(0, 4);
+        // Your own captain always has a card, even when four others are expected to score more.
+        const mine = able.find(r => r.role === 'C');
+        if (mine && !best.includes(mine)) best[3] = mine;
+        if (best.length) capTile = `<div class="tile cpx"><div class="ct">Captain<span>points as captain</span></div><div class="cpg">${best.map((r, i) => {
+          const e = c.el[r.id], n = own(r.id);
+          return `<a class="cpk${r.role === 'C' ? ' on' : ''}" href="#/player/${r.id}">${r.role === 'C' ? '<i>C</i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<b data-min=".7">${h(e.web_name)}</b><em${i === 0 ? ' class="top"' : ''}>${(by[r.id].mean * 2).toFixed(1)}</em><span>${A.opp(c, e.team, s.next.id)}</span>${others.length ? `<small${n ? '' : ' class="only"'}>${n ? `${n} own` : 'Only you'}</small>` : ''}</a>`;
+        }).join('')}</div></div>`;
         capTile += `<div class="tile slim lst"><a class="lr tall go" href="#/plan">Plan transfers<span>${left === '∞' ? 'Unlimited' : left === '–' ? '' : left + ' free'}</span></a></div>`;
       }
       field = pitch(c, raw, e => s.next ? A.next(c, e.team, s.next.id, true, by && by[e.id] ? by[e.id].mean.toFixed(1) : null) : `<div class="nxt">${FPL.money(e.now_cost)}</div>`);

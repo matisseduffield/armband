@@ -1211,11 +1211,16 @@ a.three { color: inherit; text-decoration: none; }
 .mline b { color: var(--ink); font-weight: 750; margin-right: 5px; }
 .pl.pc .nxt .xp { font-weight: 820; margin-right: 4px; }
 .lr .xpv { color: var(--ink); font-weight: 780; }
-/* Team's next week: who to captain. Fixed columns so the figures line up row to row. */
-.cpx .tr { grid-template-columns: minmax(0, 1fr) 108px 52px; }
-.cpx .tr .v:nth-child(2) { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
-.cpx .cpc { font-style: normal; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--warn); color: #15181A; font-size: 11px; font-weight: 800; }
-.cpx .cpw { font-size: 12.5px; font-weight: 700; color: var(--m6); }
+/* Team's next week: who to captain. Four cards side by side like the pitch's, the figure the biggest thing on each. */
+.cpg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 2px -6px 0; }
+.cpk { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 16px 4px 12px; border-radius: 14px; background: var(--raised); color: inherit; text-decoration: none; text-align: center; }
+.cpk svg.sh { width: 42px; height: 38px; }
+.cpk > i { position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 9.5px; font-weight: 800; background: var(--ink); color: var(--bg); }
+.cpk b { max-width: 100%; margin-top: 7px; font-size: 13px; line-height: calc(18px * var(--ts, 1)); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cpk em { margin: 3px 0 7px; font-style: normal; font-size: 22px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; } .cpk em.top { color: var(--accent); }
+.cpk > span { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-bottom: auto; } .cpk .oppx { margin: 0; }
+.cpk:not(.on) .oppx:not([style]) { background: var(--card); }
+.cpk small { margin-top: 7px; font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; } .cpk small.only { color: var(--m6); }
 /* Transfer planner: squad rows (name | expected), swap rows (name | gain | expected). */
 .pln .tr { grid-template-columns: minmax(0, 1fr) 56px; }
 .pln .tr[data-act] { grid-template-columns: minmax(0, 1fr) 56px 52px; }
