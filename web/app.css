@@ -1238,6 +1238,9 @@ a.three { color: inherit; text-decoration: none; }
 .brow .who .n { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brow .who .n .chp { flex: none; font-size: 11px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--card) 70%, transparent); border-radius: 99px; padding: 1px 8px; }
 /* Under the race: two plain buttons side by side. */
+/* Team: the way to the planner, a slim row the height of a button. */
+.pgo { min-height: 44px; padding: 0 16px 0 18px; border-radius: 14px; background: var(--card); font-size: 14.5px; }
+.pgo span { font-size: 13.5px; } .lr.pgo:after { margin-left: 0; }
 /* Home: the report and the predictions as two boxes, each a gameweek over one word. */
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .duo.one { grid-template-columns: 1fr; }
 .duo a { min-width: 0; padding: 15px 18px 16px; border-radius: 22px; color: inherit; text-decoration: none; background: var(--card); }
