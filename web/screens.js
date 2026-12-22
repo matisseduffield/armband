@@ -46,9 +46,6 @@
       const g = await A.gameweek(s.current.id, [S.entry]), me = g.rows[0];
       top += me.missing ? lost(me.missing) : `<a class="tile glow" style="--t:var(--accent)" href="#/live"><div class="cap">Gameweek ${s.current.id}<span${s.status === 'live' ? ' style="color:var(--accent)"' : ''}>${STATE[s.status]}</span></div><div class="hero" style="margin-top:8px"><b data-n="me">${me.m.points}</b><span>${pips(me.m.lineup, g.players)}<br>${progress(me.m)}</span></div></a>`;
       if (!me.missing) squad = me.picks.picks.map(p => p.element);
-      // The predictions of the week being played, once they have been played (the Predictions screen plays them).
-      const fc = await A.archive.get('predict/' + s.current.id), mine = fc && fc.res.managers.find(m => m.id === S.entry);
-      if (!c.ahead) top += `<a class="tile slim" href="#/predict"><div class="lr tall">Predictions<span>${mine ? `${Math.round(mine.mean)} expected, likely ${mine.low}–${mine.high}` : 'See how the week is set'}</span></div></a>`;
     }
     // Looking ahead: your squad as it stands for the next deadline.
     if (c.ahead && s.current) {
@@ -60,10 +57,12 @@
       const end = new Date(s.deadline).getTime(), from = s.current && Date.parse(s.current.deadline_time) < end ? Date.parse(s.current.deadline_time) : end - 7 * 864e5;
       const gone = Math.min(1, Math.max(0.03, (Date.now() - from) / (end - from)));
       top += `<a class="tile glow dl" style="--t:var(--accent)" href="#/team"><div class="cap">Gameweek ${s.next.id} deadline</div><div class="cdrow"><div class="cd" data-until="${s.deadline}"></div><div class="when"><b>${at.day}</b><br>${at.time}</div></div><div class="wkb"><i style="width:${(gone * 100).toFixed(1)}%"></i></div></a>`;
-      // What your squad as it stands is expected to score, and its captain.
-      const xp = await A.expected(c), mx = xp && xp.res.managers[0];
-      if (mx) top += `<a class="tile slim" href="#/team"><div class="lr tall">Expected points<span><b class="xpv">${Math.round(mx.mean)}</b>${c.el[mx.captain] ? ` · ${h(c.el[mx.captain].web_name)} (C)` : ''}</span></div></a>`;
     }
+    // The report on the last gameweek played and the predictions for the one in hand, side by side.
+    const over = s.current && (s.current.finished || s.status === 'provisional') ? s.current.id : s.current ? s.current.id - 1 : 0, hand = !s.current ? 0 : c.ahead ? (s.next || {}).id : s.current.id;
+    const box = (to, gw, word, tone) => gw ? `<a href="#/${to}" style="--t:var(--${tone})"><small>Gameweek ${gw}</small><b>${word}</b></a>` : '';
+    if (over || hand) top += `<div class="duo${over && hand ? '' : ' one'}">${box('report', over, 'Report', 'm4')}${box('predict', hand, 'Predictions', 'm6')}</div>`;
+    if (c.ahead) A.expected(c); // worked out behind this screen, so Team and Predictions open with it
     // One tile for team news: starters who may not play (captain first, then any without a
     // match), then flagged players on the bench. Before the deadline it sits near the top.
     const warn = c.ahead && s.next ? A.warnings(c, picks, s.next.id) : [];
@@ -77,12 +76,6 @@
       return `<div class="tr${w.bench ? ' dim' : ''}" style="grid-template-columns:1fr auto">${A.pl(c, w.e, sub)}<div class="v"><span class="pill ${w.bad ? 'out' : 'doubt'}">${h(w.word)}</span></div></div>`;
     }).join('')}</a>` : '';
     if (warn.length) top += newsTile;
-    // Between gameweeks: the report on the one just gone.
-    if (!c.playing && s.current && s.current.finished) {
-      const had = grp.filter(r => !r.lost && r.gw != null), high = Math.max(...had.map(r => r.gw)), won = had.filter(r => r.gw === high).sort((a, b) => (b.id === S.entry) - (a.id === S.entry));
-      top += `<a class="tile slim rep" href="#/report"><div class="lr tall"><i class="ico" style="--t:var(--m4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M10 16.5h4"/></svg></i><span class="rt">Gameweek ${s.current.id} report${won.length ? `<small>${won.length > 3 ? `${won.length} managers` : won.map(r => `<i style="background:${A.colour(r.id)}"></i>`).join('') + A.list(won.map(r => r.id === S.entry ? 'You' : h(who(r.id))))} ${won.length > 1 ? 'tied on' : 'won with'} ${high}</small>` : ''}</span></div></a>`;
-    }
-
     // Each number on its own colour: points blue, rank green or red as it moved, place gold at the top.
     const moved = prev ? prev.overall_rank - last.overall_rank : 0;
     const tiles = last ? `<a class="three tints" href="#/season"><div class="st" style="--t:var(--m1)"><b>${last.points}</b><span>GW${last.event}</span></div>`

@@ -86,7 +86,7 @@
     play(gw + ':' + inputs, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
       made[gw] = { gw, squadGw, at: Date.now(), inputs, solo: !!solo, late: began, res };
       A.archive.put((solo ? 'solo/' : 'predict/') + gw, made[gw]);
-      if (['predict', 'team', 'home', 'live', 'plan'].includes(A.where().name)) A.soft();
+      if (['predict', 'team', 'live', 'plan'].includes(A.where().name)) A.soft();
     });
     return { wait: true };
   }
