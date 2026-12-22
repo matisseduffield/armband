@@ -19,7 +19,7 @@
   };
   // Moving between gameweeks replaces the screen, so Back still leaves in one step.
   acts['tx-open'] = el => { (ui.txOpen ||= {})[el.dataset.id] = true; A.draw(); };
-  acts.week = el => { location.replace(el.getAttribute('href')); };
+  acts.week = el => { A.swapTo(el.getAttribute('href')); };
 
   // ---- Playing the gameweek ------------------------------------------------------
   // One at a time, in short bursts so the page stays alive; the bar on the screen
@@ -279,13 +279,13 @@
     text(S.league ? S.league.name : 'My group', P, 128, `700 34px ${F}`, '#979D9C', 'left', W - 2 * P);
     text(`Gameweek ${gw}`, P, 210, `800 76px ${F}`, '#F1F3F2');
     // The winner, on a gold wash.
-    const top = ms[0], g = x.createLinearGradient(P, 260, W - P, 450);
+    const top = ms[0], first = ms.filter(m => m.net === top.net), g = x.createLinearGradient(P, 260, W - P, 450);
     g.addColorStop(0, '#3a3017'); g.addColorStop(1, '#1d1f1c');
     box(P, 262, W - 2 * P, 200, 40, g);
     text(top.net, P + 44, 400, `800 120px ${F}`, '#F1F3F2');
     x.font = `800 120px ${F}`; const nx = P + 44 + x.measureText(String(top.net)).width + 40;
-    text(who(top.id), nx, 352, `800 50px ${F}`, '#F1F3F2', 'left', W - P - 44 - nx);
-    text('wins the week', nx, 408, `650 36px ${F}`, '#E8B93C');
+    text(first.length > 3 ? `${first.length} managers` : A.list(first.map(m => who(m.id))), nx, 352, `800 50px ${F}`, '#F1F3F2', 'left', W - P - 44 - nx);
+    text(first.length > 1 ? 'tied for the week' : 'wins the week', nx, 408, `650 36px ${F}`, '#E8B93C');
     // The table: place, name, this week, total.
     let y = 560;
     text('GW', W - P - 230, y - 14, `700 28px ${F}`, '#979D9C', 'right');
@@ -300,7 +300,7 @@
       if (d) { x.beginPath(); const ty = mid - 13; if (d > 0) { x.moveTo(P + 44, ty + 7); x.lineTo(P + 60, ty + 7); x.lineTo(P + 52, ty - 6); } else { x.moveTo(P + 44, ty - 6); x.lineTo(P + 60, ty - 6); x.lineTo(P + 52, ty + 7); } x.fillStyle = d > 0 ? '#4ADE80' : '#F08476'; x.fill(); }
       x.beginPath(); x.arc(P + 92, mid - 12, 10, 0, Math.PI * 2); x.fillStyle = hex(A.colour(m.id)); x.fill();
       text(who(m.id), P + 118, mid, `${mine ? 800 : 700} 40px ${F}`, '#F1F3F2', 'left', W - 2 * P - 118 - 300);
-      text(m.net, W - P - 230, mid, `800 40px ${F}`, m === top ? '#E8B93C' : '#F1F3F2', 'right');
+      text(m.net, W - P - 230, mid, `800 40px ${F}`, m.net === top.net ? '#E8B93C' : '#F1F3F2', 'right');
       text(A.num(m.total), W - P - 20, mid, `700 40px ${F}`, '#979D9C', 'right');
       y += RH;
     }
@@ -373,7 +373,9 @@
     const done = c.b.events.filter(e => e.finished || (s.current && e.id === s.current.id && s.status === 'provisional')).map(e => e.id).sort((a, b) => a - b);
     const gw = done.includes(Number(asked)) ? Number(asked) : done[done.length - 1];
     const N = A.native, canShare = gw && (!N.inApp || N.pics);
-    const lead = over => A.weekHead(over ? gw : 0, { side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' }) + `<div class="pad">${A.weekTabs('report')}`;
+    // Opened from another report's list: an arrow back to it.
+    const back = A.cameFrom() === 'report' ? { back: ['#/report', 'Report'] } : {};
+    const lead = over => A.weekHead(over ? gw : 0, { ...back, side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' }) + `<div class="pad">${A.weekTabs('report')}`;
     if (!gw) return lead('') + `<div class="tile"><p class="lead" style="padding:0">The first report comes when the first gameweek is over.</p></div></div>`;
     const ev = c.b.events.find(e => e.id === gw), final = !!(ev.finished && ev.data_checked);
     const rec = weekView(await reportFor(c, gw, final)), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
@@ -382,8 +384,8 @@
     const out = [];
 
     // 1. The headline.
-    const w = ms[0], at = ms.indexOf(me);
-    out.push(`<div class="tile glow" style="--t:var(--m4)"><div class="cap">Gameweek ${gw}<span>${rec.final ? 'Final' : 'Provisional'}</span></div><div class="hero" style="margin-top:8px"><b>${w.net}</b><span><em class="win">${n > 1 ? nm(w.id) + ' wins the week' : 'Your gameweek'}</em><br>${n > 1 ? h(Report.story(rec, who)) : ''}</span></div></div>`
+    const w = ms[0], first = Report.winners(rec), at = ms.filter(m => m.net > me.net).length;
+    out.push(`<div class="tile glow" style="--t:var(--m4)"><div class="cap">Gameweek ${gw}<span>${rec.final ? 'Final' : 'Provisional'}</span></div><div class="hero" style="margin-top:8px"><b>${w.net}</b><span><em class="win">${n > 1 ? A.list(first.map(m => nm(m.id))) + (first.length > 1 ? ' tied for the week' : ' wins the week') : 'Your gameweek'}</em><br>${n > 1 ? h(Report.story(rec, who)) : ''}</span></div></div>`
       + `<div class="three">${n > 1 ? `<div class="st"><b>${me.net}</b><span>You, ${FPL.ordinal(at + 1)} of ${n}</span></div>` : ''}<div class="st"><b>${me.rank ? FPL.short(me.rank) + A.arrow(me.rankWas ? me.rankWas - me.rank : 0) : '–'}</b><span>Overall</span></div>`
       // On your own there is no place in a group: the week's average and best instead.
       + (n > 1 ? `<div class="st"><b>${FPL.ordinal(me.place)}${A.arrow(me.was - me.place)}</b><span>Of ${n} in group</span></div>` : ev && ev.average_entry_score ? `<div class="st"><b>${ev.average_entry_score}</b><span>Average</span></div><div class="st"><b>${ev.highest_score || '–'}</b><span>Top score</span></div>` : '') + `</div>`);
@@ -441,7 +443,7 @@
       // 12. Awards.
       const aw = Report.awards(rec).filter(a => AWARD[a.key]);
       // A row each: what it is and who got it, and under that what they did.
-      const line = a => { const [k, c] = AWARD[a.key]; return `<div class="awr" style="--c:${c}"><i>${ri(k)}</i><b>${a.title}</b><span><i class="mdot" style="background:${colour(a.id)}"></i>${nm(a.id)}</span><small>${h(a.detail)}</small></div>`; };
+      const line = a => { const [k, c] = AWARD[a.key]; return `<div class="awr${a.ids.length > 1 ? ' tie' : ''}" style="--c:${c}"><i>${ri(k)}</i><b>${a.title}</b><span>${a.ids.length > 3 ? `${a.ids.length} managers` : a.ids.map(id => `<span><i class="mdot" style="background:${colour(id)}"></i>${nm(id)}</span>`).join('')}</span><small>${h(a.detail)}</small></div>`; };
       const group = (label, c, list) => list.length ? `<div class="agh" style="color:${c}">${label}</div><div class="awl" style="--c:${c}">${list.map(line).join('')}</div>` : '';
       if (aw.length) out.push(`<div class="tile"><div class="ct">Awards</div>${group('Glory', 'var(--warn)', aw.filter(a => AWARD[a.key][2]))}${group('Shame', 'var(--down)', aw.filter(a => !AWARD[a.key][2]))}</div>`);
     }
@@ -453,13 +455,15 @@
       const net = (m, g) => A.wk(tot[m.id][g][2], tot[m.id][g][3]);
       const row = g => {
         const have = ms.filter(m => tot[m.id][g]), pill = `<b class="owp"><small>GW</small>${g}</b>`;
-        if (!have.some(m => m.id === S.entry)) return `<a class="owr" href="#/report/${g}" data-act="week">${pill}<span></span><span></span></a>`;
-        const win = have.slice().sort((a, b) => net(b, g) - net(a, g))[0], mine = net(me, g), won = n > 1 && mine >= net(win, g);
+        if (!have.some(m => m.id === S.entry)) return `<a class="owr" href="#/report/${g}">${pill}<span></span><span></span></a>`;
+        const best = Math.max(...have.map(m => net(m, g))), mine = net(me, g), won = n > 1 && mine === best;
+        // Everyone level on the week's best score, you first.
+        const wins = have.filter(m => net(m, g) === best).sort((a, b) => (b.id === S.entry) - (a.id === S.entry));
         const place = k => tot[S.entry][k] && have.every(m => tot[m.id][k]) ? FPL.places(have.map(m => [m.id, tot[m.id][k][1]]))[S.entry] : null, now = place(g), was = place(g - 1);
-        const link = body => `<a class="owr${n < 2 ? ' solo' : ''}" href="#/report/${g}" data-act="week">${pill}${body}</a>`;
+        const link = body => `<a class="owr${n < 2 ? ' solo' : ''}" href="#/report/${g}">${pill}${body}</a>`;
         if (n < 2) return link(`<p><i style="width:${(Math.max(0, mine) / scale * 100).toFixed(1)}%"></i></p><b>${mine}</b>`);
         // Gold marks one thing only: a week you won.
-        return link(`<span${won ? ' class="g"' : ''}><i class="mdot" style="background:${colour(won ? S.entry : win.id)}"></i>${won ? 'You' : nm(win.id)}</span><em>${net(won ? me : win, g)}</em><b><u${won ? ' class="g"' : ''}>${mine}</u></b><strong>${now ? `${FPL.ordinal(now)}<s>${A.arrow(was ? was - now : 0)}</s>` : ''}</strong>`);
+        return link(`<div>${wins.length > 3 ? `<span>${wins.length} tied</span>` : wins.map(m => `<span${m.id === S.entry ? ' class="g"' : ''}><i class="mdot" style="background:${colour(m.id)}"></i>${m.id === S.entry ? 'You' : nm(m.id)}</span>`).join('')}</div><em>${best}</em><b><u${won ? ' class="g"' : ''}>${mine}</u></b><strong>${now ? `${FPL.ordinal(now)}<s>${A.arrow(was ? was - now : 0)}</s>` : ''}</strong>`);
       };
       // A record holds the weeks up to its own gameweek, so later ones are listed from the latest report only.
       const shown = done.filter(g => g !== gw && (g < gw || gw === latest)).reverse();
@@ -582,7 +586,7 @@
     const out = Number(el.dataset.out), inn = Number(el.dataset.in), was = plan.moves.find(mv => mv.in === out);
     if (was) { if (was.out === inn) plan.moves.splice(plan.moves.indexOf(was), 1); else was.in = inn; } else plan.moves.push({ out, in: inn });
     keepPlan();
-    A.buzz && A.buzz(); location.replace('#/plan');
+    A.buzz && A.buzz(); if (A.cameFrom() === 'plan') A.goBack(); else A.swapTo('#/plan');
   };
   acts['plan-undo'] = el => { plan.moves.splice(Number(el.dataset.i), 1); keepPlan(); A.draw(); };
   acts['plan-span'] = el => { S.planSpan = Number(el.dataset.n); A.save(); A.draw(); };

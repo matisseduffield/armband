@@ -1037,7 +1037,7 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .awr > i { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
 .awr > i svg { width: 19px; height: 19px; }
 .awr > b { font-size: 14.5px; font-weight: 750; }
-.awr > span { font-size: 14.5px; font-weight: 750; white-space: nowrap; }
+.awr > span { font-size: 14.5px; font-weight: 750; white-space: nowrap; } .awr > span > span { display: block; } .awr.tie > span { grid-row: 1 / 3; grid-column: 3; line-height: 1.4; } .awr.tie > small { grid-column: 2; }
 .awr > small { grid-column: 2 / -1; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 2px; line-height: 1.3; }
 
 /* Report: other gameweeks, a row each under column names: the winner and their score, yours, your place in the group. */
@@ -1045,8 +1045,9 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .owr + .owr, .lr + .owr { border-top: 1px solid var(--line); }
 .owp { height: calc(36px * var(--ts, 1)); border-radius: 10px; background: var(--raised); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; line-height: 1; }
 .owp small { font-size: 9.5px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
-.owr > span { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.owr > span.g { color: var(--warn); font-weight: 750; }
+.owr > div { min-width: 0; } .owr > div > span { display: block; line-height: 1.4; }
+.owr > span, .owr > div > span { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.owr > div > span.g { color: var(--warn); font-weight: 750; }
 .owr > em { font-style: normal; font-weight: 650; color: var(--muted); }
 .owr > b:not(.owp) { text-align: center; font-weight: 780; }
 .owr u { display: inline-block; min-width: calc(38px * var(--ts, 1)); box-sizing: border-box; padding: 4px 5px; border-radius: 9px; background: var(--raised); text-decoration: none; }

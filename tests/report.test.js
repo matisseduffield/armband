@@ -74,11 +74,11 @@ test('report: the story and the awards', () => {
   const rec = week();
   assert.match(Report.story(rec, name), /^13 ahead of Tom$/);
   const got = Object.fromEntries(Report.awards(rec).map(a => [a.key, a]));
-  assert.strictEqual(got.week.id, 11);
-  assert.strictEqual(got.captain.id, 33); assert.match(got.captain.detail, /P18 \(1\)/);
-  assert.strictEqual(got.bench.id, 11);
-  assert.strictEqual(got.hits.id, 33);
-  assert.strictEqual(got.diff.id, 11); assert.match(got.diff.detail, /P31, 30 points/);
+  assert.deepStrictEqual(got.week.ids, [11]);
+  assert.strictEqual(got.captain.ids[0], 33); assert.match(got.captain.detail, /P18 \(1\)/);
+  assert.strictEqual(got.bench.ids[0], 11);
+  assert.strictEqual(got.hits.ids[0], 33);
+  assert.strictEqual(got.diff.ids[0], 11); assert.match(got.diff.detail, /P31, 30 points/);
   assert.ok(!got.flop);
   // A close week is told as a close week.
   const close = JSON.parse(JSON.stringify(rec)); close.managers[1].net = close.managers[0].net - 2;
@@ -133,4 +133,17 @@ test('report: a week of moves is netted, so a chain of Free Hit moves reads as o
 test('squadWorth: best eleven, best captain, a tenth of the bench', () => {
   const pool = [[1, 4], [1, 3], [2, 4], [2, 4], [2, 4], [2, 0], [2, 0], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [4, 6], [4, 6], [4, 0]].map(([type, points], id) => ({ id, type, points }));
   assert.ok(Math.abs(Report.squadWorth(pool) - (4 + 12 + 25 + 12 + 6 + .3)) < 1e-9);
+});
+
+test('report: a tied week names everyone who shared it', () => {
+  const rec = JSON.parse(JSON.stringify(week()));
+  rec.managers[1].net = rec.managers[0].net;
+  const both = rec.managers.slice(0, 2).map(m => m.id);
+  assert.deepStrictEqual(Report.winners(rec).map(m => m.id), both);
+  assert.match(Report.story(rec, name), new RegExp(`^\\d+ ahead of ${name(rec.managers[2].id)}$`));
+  const got = Object.fromEntries(Report.awards(rec).map(a => [a.key, a]));
+  assert.deepStrictEqual(got.week.ids, both);
+  rec.managers[0].hits = rec.managers[2].hits;
+  const hits = Report.awards(rec).find(a => a.key === 'hits');
+  assert.strictEqual(hits.ids.length, 2); assert.match(hits.detail, /points each spent/);
 });

@@ -363,26 +363,59 @@
   const OLD = { more: 'players' };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
 
-  // trail: the screens opened one from another, so Back knows whether there is
-  // one to return to. Switching tab starts it again.
-  let turn = 0, shown = '', trail = [];
+  // trail: the screens opened one from another, [{ id, hash, spot }], so Back knows whether there
+  // is one to return to, and where on it you were. Switching tab starts it again. The id is kept in
+  // the browser's history too, which is how a step back is told from a link to the same screen.
+  let turn = 0, shown = '', trail = [], swapping = false, seq = Date.now(), hold = null;
   function walked() {
-    const here = location.hash || '#/home';
-    if (trail[trail.length - 2] === here) trail.pop(); else if (trail[trail.length - 1] !== here) trail.push(here);
+    const hash = location.hash || '#/home', id = history.state && history.state.id, i = id ? trail.findIndex(t => t.id === id) : -1;
+    hold = null;
+    if (i >= 0) { if (i < trail.length - 1 && trail[i].spot) hold = { ...trail[i].spot, until: Date.now() + 8000 }; trail.length = i + 1; }
+    else {
+      const step = { id: id || ++seq, hash };
+      if (!id) history.replaceState({ id: step.id }, '');
+      if (swapping && trail.length) trail[trail.length - 1] = step; else trail.push(step);
+    }
+    swapping = false;
   }
+  // Go to a screen in place of this one, so Back skips this one.
+  function swapTo(hash) {
+    if (hash === location.hash) { draw(); return; }
+    swapping = true; location.replace(hash);
+  }
+  // A few names as one line: "Ann", "Ann and Bo", "Ann, Bo and Cy". Already safe HTML or plain text, as given.
+  const list = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  // The screen Back would return to, if this one was opened from another.
+  const cameFrom = () => trail.length > 1 ? trail[trail.length - 2].hash.replace(/^#\/?/, '').split('/')[0] : '';
+  // Where you are on a screen: how far down, and how far along each row that swipes sideways.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  const SIDEWAYS = '.ms, .ms2, .fgw, .fil, .mcs';
+  function leaving() {
+    const last = trail[trail.length - 1];
+    if (!last || last.hash !== shown || view.querySelector('.skel')) return;
+    last.spot = { y: scrollY, x: [...view.querySelectorAll(SIDEWAYS)].map(el => el.scrollLeft) };
+  }
+  // Back on a screen: where you left it. A part still being worked out can leave the page too
+  // short at first, so the place is kept until the page reaches it or a finger moves it.
+  function resume() {
+    [...view.querySelectorAll(SIDEWAYS)].forEach((el, i) => { if (!hold.x[i]) return; el.scrollLeft = hold.x[i]; if (el.matches('.ms2')) pager.at = hold.x[i]; });
+    scrollTo(0, hold.y);
+    if (scrollY >= hold.y - 2 || Date.now() > hold.until) hold = null;
+  }
+  for (const kind of ['touchstart', 'wheel', 'keydown']) addEventListener(kind, () => { hold = null; }, { passive: true });
   // Back, from the page's own link or the phone's button. Says whether it went anywhere.
   function goBack() {
     const r = where();
     if (trail.length > 1) { history.back(); return true; }
     if (r.name === 'home' || (r.name === 'setup' && !S.entry)) return false;
-    trail = []; location.replace('#/' + (r.arg.length || !TABS.some(t => t[0] === r.name) ? UNDER[r.name] || 'home' : 'home'));
+    trail = []; swapTo('#/' + (r.arg.length || !TABS.some(t => t[0] === r.name) ? UNDER[r.name] || 'home' : 'home'));
     return true;
   }
   window.sidekickBack = goBack;
   async function draw(o) {
-    const my = ++turn, r = where(), fresh = location.hash !== shown;
-    if (!S.entry && r.name !== 'setup' && r.name !== 'join') { location.replace('#/setup'); return; }
-    if (OLD[r.name]) { location.replace('#/' + OLD[r.name]); return; }
+    const my = ++turn, r = where(), fresh = (location.hash || '#/home') !== shown;
+    if (!S.entry && r.name !== 'setup' && r.name !== 'join') { swapTo('#/setup'); return; }
+    if (OLD[r.name]) { swapTo('#/' + OLD[r.name]); return; }
     const screen = screens[r.name] || screens.home;
     usedStale = 0;
     // A slow screen shows its outline first, and the outline is what slides in: the page
@@ -401,7 +434,7 @@
     const segMove = pills(segsWere);
     if (was) counted(was);
     if (fresh && shown && !skel) moved(r, segMove);
-    if (fresh) enter(segMove, skel);
+    if (fresh && !hold) enter(segMove, skel); // a screen you come back to is as you left it: nothing rises in again
     else if (o && o.soft) enter(false, true); // a result that was being worked out fades in where it stands
     requestAnimationFrame(() => { fit(view); pager(view); weeks(view); });
     // A player, match, club or manager opened from a tab keeps that tab lit (no jump to More).
@@ -412,7 +445,8 @@
     view.classList.toggle('docked', !!view.querySelector('.dock'));
     const popped = tab !== tabs.dataset.on && tabs.dataset.on != null; tabs.dataset.on = tab;
     tabs.innerHTML = TABS.map(([k, word]) => `<a href="#/${k}" data-act="tab" class="${k === tab ? 'on' + (popped ? ' pop' : '') : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${ICON[k]}</svg>${word}</a>`).join('');
-    if (fresh) { scrollTo(0, 0); shown = location.hash; pager.at = 0; }
+    if (fresh) { shown = location.hash || '#/home'; pager.at = 0; if (!hold) scrollTo(0, 0); }
+    if (hold) { fit(view); weeks(view); resume(); }
     tick();
     if (App.drawn) App.drawn(r.name); // the phone app, if the page is inside one (native.js)
   }
@@ -617,7 +651,7 @@
   // A screen that couldn't load tries again by itself once the connection is back.
   addEventListener('online', () => { if (view.querySelector('.oops')) draw(); });
 
-  addEventListener('hashchange', () => { walked(); draw(); });
+  addEventListener('hashchange', () => { leaving(); walked(); draw(); });
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
@@ -633,10 +667,10 @@
   // "Back" returns to the screen you came from, or to the one above this when it was opened directly.
   acts.back = () => { goBack(); };
   // A tab replaces the screen instead of stacking on it, so Back from a tab leaves the trail short.
-  acts.tab = el => { trail = []; location.replace(el.getAttribute('href')); };
+  acts.tab = el => { const to = el.getAttribute('href'); if (to === location.hash) return; trail = []; swapTo(to); };
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, earned, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, theme, h, zone };
+  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, earned, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, swapTo, list, cameFrom, goBack, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();

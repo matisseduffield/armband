@@ -79,8 +79,8 @@
     if (warn.length) top += newsTile;
     // Between gameweeks: the report on the one just gone.
     if (!c.playing && s.current && s.current.finished) {
-      const won = grp.filter(r => !r.lost && r.gw != null).sort((a, b) => b.gw - a.gw)[0];
-      top += `<a class="tile slim rep" href="#/report"><div class="lr tall"><i class="ico" style="--t:var(--m4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M10 16.5h4"/></svg></i><span class="rt">Gameweek ${s.current.id} report${won ? `<small><i style="background:${A.colour(won.id)}"></i>${won.id === S.entry ? 'You' : h(who(won.id))} won with ${won.gw}</small>` : ''}</span></div></a>`;
+      const had = grp.filter(r => !r.lost && r.gw != null), high = Math.max(...had.map(r => r.gw)), won = had.filter(r => r.gw === high).sort((a, b) => (b.id === S.entry) - (a.id === S.entry));
+      top += `<a class="tile slim rep" href="#/report"><div class="lr tall"><i class="ico" style="--t:var(--m4)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M10 16.5h4"/></svg></i><span class="rt">Gameweek ${s.current.id} report${won.length ? `<small>${won.length > 3 ? `${won.length} managers` : won.map(r => `<i style="background:${A.colour(r.id)}"></i>`).join('') + A.list(won.map(r => r.id === S.entry ? 'You' : h(who(r.id))))} ${won.length > 1 ? 'tied on' : 'won with'} ${high}</small>` : ''}</span></div></a>`;
     }
 
     // Each number on its own colour: points blue, rank green or red as it moved, place gold at the top.
@@ -688,7 +688,7 @@
   // left to say is which of them you are.
   screens.join = async ([league, list, packed]) => {
     const asked = FPL.inviteFrom(`#/join/${league}/${list}${packed ? '/' + packed : ''}`);
-    if (!asked) { location.replace(S.entry ? '#/home' : '#/setup'); return ''; }
+    if (!asked) { A.swapTo(S.entry ? '#/home' : '#/setup'); return ''; }
     const found = (await Promise.all(asked.ids.map(id => get(`entry/${id}/`).then(e => ({ id, player: FPL.proper(`${e.player_first_name} ${e.player_last_name}`), team: e.name, league: ((e.leagues || {}).classic || []).find(l => l.id === asked.league) }), () => null)))).filter(Boolean);
     if (!found.length) throw { code: 'unavailable' };
     const name = (found.find(m => m.league) || { league: { name: 'Your league' } }).league.name;

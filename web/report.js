@@ -81,32 +81,32 @@
 
   // name(manager id) and the players' names come from the record, so this reads the same years later.
   function story(rec, name) {
-    const [w, s] = rec.managers;
-    if (!w || !s) return '';
-    const gap = w.net - s.net;
-    return gap === 0 ? `Tied with ${name(s.id)}` : `${gap} ahead of ${name(s.id)}`;
+    const w = rec.managers[0], s = rec.managers.find(m => m.net < w.net);
+    return s ? `${w.net - s.net} ahead of ${name(s.id)}` : '';
   }
+  // Whoever had the week's best score: more than one when it was a tie.
+  const winners = rec => rec.managers.filter(m => m.net === rec.managers[0].net);
 
-  // [{ key, title, id (manager), detail: [words...] }]; an award with nobody deserving it is left out.
+  // [{ key, title, ids (managers: more than one when they tie), detail }]; an award with nobody deserving it is left out.
   function awards(rec) {
     const ms = rec.managers, out = [], pl = id => (rec.players[id] || { n: '' }).n;
     if (ms.length < 2) return out;
-    const top = (f, min = -Infinity) => { const best = ms.slice().sort((a, b) => f(b) - f(a))[0]; return f(best) > min ? best : null; };
+    // Everyone level at the top for a figure, if it is over min.
+    const top = (f, min = -Infinity) => { const best = Math.max(...ms.map(f)); return best > min ? ms.filter(m => f(m) === best) : []; };
+    const give = (key, title, won, detail) => { if (won.length) out.push({ key, title, ids: won.map(m => m.id), detail: detail(won[0], won.length > 1) }); };
     const avg = sum(ms, m => m.net) / ms.length;
-    out.push({ key: 'week', title: 'Manager of the Week', id: ms[0].id, detail: `${ms[0].net} points` });
-    const fail = top(m => m.captain && m.best ? m.best.raw - m.captain.raw : -1, 0);
-    if (fail) out.push({ key: 'captain', title: 'Captain Fail', id: fail.id, detail: `Captained ${pl(fail.captain.id)} (${fail.captain.raw}), had ${pl(fail.best.id)} (${fail.best.raw})` });
-    const bench = top(m => m.bench, 0);
-    if (bench) out.push({ key: 'bench', title: 'Bench of Shame', id: bench.id, detail: `${bench.bench} points left on the bench` });
-    const hit = top(m => m.hits, 0);
-    if (hit) out.push({ key: 'hits', title: 'Hit Merchant', id: hit.id, detail: `${hit.hits} points spent on transfers` });
-    const flop = ms.filter(m => (m.chip === 'wildcard' || m.chip === 'freehit') && m.net < avg).sort((a, b) => a.net - b.net)[0];
-    if (flop) out.push({ key: 'flop', title: flop.chip === 'wildcard' ? 'Wildcard Flop' : 'Free Hit Flop', id: flop.id, detail: `Scored ${flop.net}, group average ${Math.round(avg)}` });
-    const diff = alone(rec)[0];
-    if (diff && diff.pts > 0) out.push({ key: 'diff', title: 'Differential King', id: diff.id, detail: `The only one with ${pl(diff.player)}, ${diff.pts} points` });
+    give('week', 'Manager of the Week', winners(rec), m => `${m.net} points`);
+    const missed = m => m.captain && m.best ? m.best.raw - m.captain.raw : -1;
+    give('captain', 'Captain Fail', top(missed, 0), (m, tie) => tie ? `Missed ${missed(m)} points each` : `Captained ${pl(m.captain.id)} (${m.captain.raw}), had ${pl(m.best.id)} (${m.best.raw})`);
+    give('bench', 'Bench of Shame', top(m => m.bench, 0), (m, tie) => `${m.bench} points ${tie ? 'each ' : ''}left on the bench`);
+    give('hits', 'Hit Merchant', top(m => m.hits, 0), (m, tie) => `${m.hits} points ${tie ? 'each ' : ''}spent on transfers`);
+    const flops = ms.filter(m => (m.chip === 'wildcard' || m.chip === 'freehit') && m.net < avg), low = Math.min(...flops.map(m => m.net)), flop = flops.filter(m => m.net === low);
+    give('flop', flop.every(m => m.chip === 'wildcard') ? 'Wildcard Flop' : flop.every(m => m.chip === 'freehit') ? 'Free Hit Flop' : 'Chip Flop', flop, m => `Scored ${m.net}, group average ${Math.round(avg)}`);
+    const own = alone(rec), diff = own.filter(x => x.pts > 0 && x.pts === own[0].pts);
+    give('diff', 'Differential King', diff, (x, tie) => tie ? `${diff.map(y => pl(y.player)).join(' and ')}, ${x.pts} points each` : `The only one with ${pl(x.player)}, ${x.pts} points`);
     const climb = top(m => m.was - m.place, 0), rise = top(m => m.rank && m.rankWas ? m.rankWas - m.rank : 0, 0);
-    if (climb) out.push({ key: 'climb', title: 'Biggest Climber', id: climb.id, detail: `From ${FPL.ordinal(climb.was)} to ${FPL.ordinal(climb.place)}` });
-    else if (rise) out.push({ key: 'climb', title: 'Biggest Climber', id: rise.id, detail: `Up ${FPL.short(rise.rankWas - rise.rank)} places overall` });
+    if (climb.length) give('climb', 'Biggest Climber', climb, (m, tie) => tie ? `Up ${m.was - m.place} place${m.was - m.place > 1 ? 's' : ''} each` : `From ${FPL.ordinal(m.was)} to ${FPL.ordinal(m.place)}`);
+    else give('climb', 'Biggest Climber', rise, m => `Up ${FPL.short(m.rankWas - m.rank)} places overall`);
     return out;
   }
 
@@ -163,5 +163,5 @@
     return all.length ? { ...all[0], list: all.slice(0, 3) } : null;
   }
 
-  return { build, bestEleven, squadWorth, groupEleven, alone, story, awards, check, season, armbands, hindsight };
+  return { build, bestEleven, squadWorth, groupEleven, alone, story, winners, awards, check, season, armbands, hindsight };
 });
