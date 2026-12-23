@@ -1261,3 +1261,6 @@ a.three { color: inherit; text-decoration: none; }
 .wkh .shr { width: 36px; height: 36px; margin: 0; } .h1 .wkh { order: 9; } .h1 { flex-wrap: nowrap; }
 .h1 b[data-min] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lg em { font-style: normal; } .lg em.live { color: var(--accent); }
+/* Managers who changed nothing, on one line under those who did. */
+.stay { display: flex; gap: 12px; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; font-weight: 600; color: var(--muted); } .stay b { flex: none; font-weight: 650; } .stay span { text-align: right; }
+.ever .atr { margin-bottom: 14px; }

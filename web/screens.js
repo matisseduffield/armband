@@ -107,11 +107,12 @@
     // Looking ahead after a Free Hit: the squad, value and bank you go back to.
     const base = s.current && mode === 'next' ? await A.standing(c, S.entry).catch(() => ({ gw, picks: me.picks })) : { gw, picks: me.picks };
     const eh = base.picks.entry_history || {};
-    // Squad | My season, then ‹ Gameweek › between the week just played (points) and the next (the squad as it stands).
+    // The gameweek over your team's name; ‹ › go between the week just played (points) and the next (the squad as it stands).
     const turn = (v, mark) => `<a href="#/team/${v}" data-act="week">${mark}</a>`;
-    const seg = A.teamTabs('squad') + (!s.current ? '' : `<div class="wk">${mode === 'next' ? turn('pts', '‹') : '<i></i>'}<b>${mode === 'pts' || !s.next ? 'Gameweek ' + gw : 'Gameweek ' + s.next.id}</b>${mode === 'pts' && s.next ? turn('next', '›') : '<i></i>'}</div>`);
+    const seg = A.teamTabs('squad'), shown = mode === 'pts' || !s.next ? gw : s.next.id;
+    const arrows = s.current ? `<span class="wk wkh">${mode === 'next' ? turn('pts', '‹') : '<i>‹</i>'}${mode === 'pts' && s.next ? turn('next', '›') : '<i>›</i>'}</span>` : '';
 
-    let tiles, field, wide = '', said = '', capTile = '';
+    let tiles, field, wide = '', said = '', capTile = '', since = '';
     if (mode === 'pts') {
       tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
       field = pitch(c, me.m.lineup, scored(g.players), { gw: s.status !== 'locked' ? gw : 0 });
@@ -148,13 +149,14 @@
         capTile += `<a class="lr go pgo" href="#/plan">Plan transfers<span>${set ? set + ' planned' : left === '∞' ? 'Unlimited' : left === '–' ? '' : left + ' free'}</span></a>`;
       }
       field = pitch(c, raw, e => s.next ? A.next(c, e.team, s.next.id, true, by && by[e.id] ? by[e.id].mean.toFixed(1) : null) : `<div class="nxt">${FPL.money(e.now_cost)}</div>`);
+      if (s.next && !now && !A.native.signin) since = ` · squad from Gameweek ${base.gw}`; // a coming week's transfers are private
       if (s.next && !now) said = A.native.signin
         ? `<button class="said act" data-act="team-signin">${live && live.expired ? 'Sign in to FPL again to see your transfers' : A.native.kept === S.entry ? 'Getting your transfers from FPL' : 'Sign in to FPL to see your transfers'}</button>`
-        : `<div class="said">Squad as of Gameweek ${base.gw}</div>`;
+        : '';
       else if (live && live.expired) said = `<button class="said act" data-act="team-signin">Sign in to FPL again to update this</button>`;
     }
     const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
-    return head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three${wide}">${tiles}</div></div>${field}${capTile ? `<div class="pad" style="margin-top:12px">${capTile}</div>` : ''}<div class="chips">${chips}</div>`;
+    return head(S.me ? S.me.team : 'Your team', { over: 'Gameweek ' + shown + since }).replace('<b>', '<b data-min=".6">').replace('</b>', '</b>' + arrows) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three${wide}">${tiles}</div></div>${field}${capTile ? `<div class="pad" style="margin-top:12px">${capTile}</div>` : ''}<div class="chips">${chips}</div>`;
   };
 
   acts['team-signin'] = () => A.native.tell({ type: 'signin' });
@@ -364,7 +366,7 @@
     const all = c.b.events.map(e => e.id), at = all.indexOf(gw);
     // The same view of the week next door, or the first that week has.
     const to = n => { const v = weekViews(c, n); return (v.find(x => x[0] === on) || (on === 'race' || on === 'report' ? v.find(x => x[0] === 'predict') : null) || v[0])[2]; };
-    const go = (n, mark) => n ? `<a href="${to(n)}" data-act="week" aria-label="Gameweek ${n}">${mark}</a>` : '<i></i>';
+    const go = (n, mark) => n ? `<a href="${to(n)}" data-act="week" aria-label="Gameweek ${n}">${mark}</a>` : `<i>${mark}</i>`;
     const v = weekViews(c, gw), top = A.weekHead(gw, { ...o, side: '', tag: '' }).replace('<b>', '<b data-min=".6">');
     // Live or Provisional sits by the league's name, so the heading keeps its line.
     const said = o.tag ? `<em class="${o.live ? 'live' : ''}">${o.tag}</em>` : '';
@@ -471,13 +473,13 @@
     const name = id => `<i class="mdot" style="background:${colour(id)}"></i>${id === S.entry ? 'You' : h(who(id))}`;
     const yr = sn => h(String(sn).replace(/^20(\d\d)\/(\d\d)$/, '$1/$2'));
     const rec = (word, big, m) => `<div><span>${word}</span><b>${big}</b><small class="rby">${name(m.id)} · ${yr(m.season)}</small></div>`;
-    const records = `<div class="tile glow" style="--t:var(--m4)"><div class="ct">All-time<span>${a.seasons.length === 1 ? '1 season' : a.seasons.length + ' seasons'}</span></div><div class="ctw atr">${rec('Most points', num(a.most.points), a.most)}${a.top ? rec('Best rank', FPL.short(a.top.rank), a.top) : ''}</div></div>`;
+    const records = `<div class="rct">All-time<span>${a.seasons.length === 1 ? '1 season' : a.seasons.length + ' seasons'}</span></div><div class="ctw atr">${rec('Most points', num(a.most.points), a.most)}${a.top ? rec('Best rank', FPL.short(a.top.rank), a.top) : ''}</div>`;
     const cols = 'grid-template-columns:24px minmax(0,1fr) calc(48px * var(--ts, 1)) calc(40px * var(--ts, 1)) calc(52px * var(--ts, 1))';
-    const table = `<div class="tile slim att"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>Titles</span><span>Avg</span><span>Best</span></div>${a.table.map((m, i) =>
-      `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}" style="${cols}"><div class="rk">${i + 1}</div><div style="min-width:0"><div class="n">${name(m.id)}</div><div class="s">${m.seasons === 1 ? '1 season' : m.seasons + ' seasons'}</div></div><div class="v ttl${m.titles ? ' won' : ''}">${m.titles ? CUP + m.titles : '–'}</div><div class="v">${m.avg.toFixed(1)}</div><div class="v">${m.bestRank ? FPL.short(m.bestRank.rank) : '–'}</div></a>`).join('')}</div>`;
-    const champs = `<div class="tile"><div class="ct">Champions</div>${a.seasons.map(se => { const won = se.rows.filter(r => r.place === 1);
-      return `<div class="tr chm" style="grid-template-columns:52px minmax(0,1fr) auto"><div class="yr">${yr(se.season)}</div><div class="n">${won.map(r => name(r.id)).join(' <small>and</small> ')}</div><div class="v">${num(won[0].points)}</div></div>`; }).join('')}</div>`;
-    return records + table + champs;
+    const table = `<section class="att"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>Titles</span><span>Avg</span><span>Best</span></div>${a.table.map((m, i) =>
+      `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}" style="${cols}"><div class="rk">${i + 1}</div><div style="min-width:0"><div class="n">${name(m.id)}</div><div class="s">${m.seasons === 1 ? '1 season' : m.seasons + ' seasons'}</div></div><div class="v ttl${m.titles ? ' won' : ''}">${m.titles ? CUP + m.titles : '–'}</div><div class="v">${m.avg.toFixed(1)}</div><div class="v">${m.bestRank ? FPL.short(m.bestRank.rank) : '–'}</div></a>`).join('')}</section>`;
+    const champs = `<section><div class="ct">Champions</div>${a.seasons.map(se => { const won = se.rows.filter(r => r.place === 1);
+      return `<div class="tr chm" style="grid-template-columns:52px minmax(0,1fr) auto"><div class="yr">${yr(se.season)}</div><div class="n">${won.map(r => name(r.id)).join(' <small>and</small> ')}</div><div class="v">${num(won[0].points)}</div></div>`; }).join('')}</section>`;
+    return `<div class="tile rch ever">${records}${table}${champs}</div>`;
   }
 
   // ---- One manager -----------------------------------------------------------

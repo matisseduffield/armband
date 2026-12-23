@@ -23,16 +23,18 @@
     ]);
     const out = [];
 
-    // 1. The reveal: captain, chip and transfers, as they were locked in at the deadline. A week's
+    // 1. The reveal: chips and transfers, as they were locked in at the deadline. A week's
     // moves are netted (A for B then C for A is C for B), each shown as the player in over the one out.
     const cap = r => { const x = r.m.lineup.find(l => l.role === 'C'); return x ? x.id : null; };
     const kicked = s.status !== 'locked', pts = id => (g.players[id] || { points: 0 }).points;
-    out.push(`<div class="tile rch"><div class="rct">Moves</div>${have.map((r, i) => [r, i]).sort((x, y) => (moves[x[1]] && moves[x[1]].length ? 0 : 1) - (moves[y[1]] && moves[y[1]].length ? 0 : 1)).map(([r, i]) => {
+    const moved = [], still = [];
+    have.forEach((r, i) => {
       const list = moves[i] == null ? null : FPL.netMoves(moves[i]), cost = (r.picks.entry_history || {}).event_transfers_cost || 0;
-      const tags = [cap(r) ? name(cap(r)) + ' (C)' : '', r.m.chip ? CHIP[r.m.chip] || r.m.chip : '', cost ? `<u>−${cost}</u>` : ''].filter(Boolean).join(' · ');
-      const body = list == null ? '<p class="none">Transfers missing</p>' : !list.length ? '' : list.map(t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t)).join('');
-      return `<a class="grp${list && !list.length ? ' still' : ''}" href="#/manager/${r.id}"><b>${h(who(r.id))}</b><span>${tags}</span></a>${body}`;
-    }).join('')}</div>`);
+      const tags = [r.m.chip ? CHIP[r.m.chip] || r.m.chip : '', cost ? `<u>−${cost}</u>` : ''].filter(Boolean).join(' · ');
+      if (list && !list.length && !tags) return still.push(r.id);
+      moved.push(`<a class="grp" href="#/manager/${r.id}"><b>${h(who(r.id))}</b><span>${tags}</span></a>${list == null ? '<p class="none">Transfers missing</p>' : list.map(t => A.swap(c, kicked ? { ...t, got: pts(t.in), gave: pts(t.out), gain: pts(t.in) - pts(t.out) } : t)).join('')}`);
+    });
+    out.push(`<div class="tile rch"><div class="rct">Moves</div>${moved.join('')}${still.length ? `<div class="stay"><b>No moves</b><span>${still.map(id => h(who(id))).join(', ')}</span></div>` : ''}</div>`);
 
     // 2. Players in common, pair by pair.
     const squads = Object.fromEntries(have.map(r => [r.id, r.picks.picks.map(p => p.element)])), o = FPL.overlap(squads), ids = have.map(r => r.id);

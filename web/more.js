@@ -273,23 +273,26 @@
 
   // ---- Team news -------------------------------------------------------------
   screens.news = async () => {
-    const c = await core(), scope = ui.news || 'mine', gw = c.season.current ? c.season.current.id : 0;
-    const now = scope === 'mine' ? (await A.squads())[S.entry] : null, squad = now ? now.picks.map(p => p.element) : await mine(c);
-    const pool = c.b.elements.filter(e => !e.removed && (scope === 'all' || squad.includes(e.id)));
-    const hurt = pool.filter(flag).sort((a, b) => Date.parse(b.news_added || 0) - Date.parse(a.news_added || 0));
-    const n = ui.newsN || 40, cols = 'grid-template-columns:1fr auto;gap:10px';
+    const c = await core(), gw = c.season.current ? c.season.current.id : 0;
+    const now = (await A.squads())[S.entry], squad = now ? now.picks.map(p => p.element) : await mine(c);
+    const yours = c.b.elements.filter(e => squad.includes(e.id)), rest = c.b.elements.filter(e => !e.removed && !squad.includes(e.id));
+    const hurt = list => list.filter(flag).sort((a, b) => Date.parse(b.news_added || 0) - Date.parse(a.news_added || 0));
+    const n = ui.newsN || 10, cols = 'grid-template-columns:1fr auto;gap:10px';
     const row = (e, right, under) => `<a class="tr" href="#/player/${e.id}" style="${cols}">${A.pl(c, e, `${h(c.teams[e.team].short_name)}${under ? ' · ' + h(under) : ''}`)}<div class="v">${right}</div></a>`;
     // How likely he is to play, as a coloured pill: red when out, amber when in doubt.
     const odds = e => { const w = flag(e), out = /^(Out|Injured|Banned)$/.test(w); return `<b class="pill ${out ? 'out' : 'doubt'}">${w}</b>`; };
     // Yellow cards so far, drawn as cards.
     const cards = e => `<span class="yc">${'<i></i>'.repeat(e.yellow_cards % 5 || 5)}${e.yellow_cards % 5 ? '<i class="o"></i>'.repeat(5 - e.yellow_cards % 5) : ''}</span>`;
     // Five bookings before Gameweek 19 is a one-match ban; ten before Gameweek 32 is two; fifteen is three.
-    const edge = pool.filter(e => (e.yellow_cards === 4 && gw < 19) || (e.yellow_cards === 9 && gw < 32) || e.yellow_cards === 14).sort((a, b) => b.total_points - a.total_points);
-    return tabTop('news') + `${seg('news', scope, [['mine', 'My squad'], ['all', 'All players']])}`
-      + `<div class="tile slim">${hurt.slice(0, n).map(e => row(e, odds(e), String(e.news || '').split(' - ')[0])).join('') || (scope === 'mine' && squad.length ? `<div class="fit"><b>All ${squad.length} available</b><div>${squad.map(id => c.el[id]).filter(Boolean).sort((a, b) => a.element_type - b.element_type).map(e => `<a href="#/player/${e.id}">${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<span>${h(e.web_name)}</span></a>`).join('')}</div></div>` : '<p class="lead" style="padding:10px 0">Nobody is flagged.</p>')}</div>${hurt.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}`
-      + (edge.length ? `<div class="tile slim"><div class="ct" style="margin:8px 0 4px">One booking from a ban</div>${edge.slice(0, scope === 'all' ? 30 : 15).map(e => row(e, cards(e), e.yellow_cards > 5 ? `${e.yellow_cards} yellow cards` : '')).join('')}</div>` : '') + `</div>`;
+    const edge = list => list.filter(e => (e.yellow_cards === 4 && gw < 19) || (e.yellow_cards === 9 && gw < 32) || e.yellow_cards === 14).sort((a, b) => b.total_points - a.total_points);
+    const flags = list => list.map(e => row(e, odds(e), String(e.news || '').split(' - ')[0])).join('');
+    const near = list => list.length ? `<section><div class="ct">One booking from a ban</div>${list.map(e => row(e, cards(e), e.yellow_cards > 5 ? `${e.yellow_cards} yellow cards` : '')).join('')}</section>` : '';
+    const fit = `<div class="fit"><b>All ${squad.length} available</b><div>${yours.slice().sort((a, b) => a.element_type - b.element_type).map(e => `<a href="#/player/${e.id}">${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<span>${h(e.web_name)}</span></a>`).join('')}</div></div>`;
+    const others = hurt(rest);
+    return tabTop('news') + (squad.length ? `<div class="tile rch"><div class="rct">Your squad</div><section>${flags(hurt(yours)) || fit}</section>${near(edge(yours))}</div>` : '')
+      + `<div class="tile rch"><div class="rct">Everyone else<span>newest first</span></div><section>${flags(others.slice(0, n)) || '<p class="lead" style="padding:0">Nobody is flagged.</p>'}${others.length > n ? '<button class="btn quiet" data-act="news-more">Show more</button>' : ''}</section>${near(edge(rest).slice(0, 10))}</div></div>`;
   };
-  acts['news-more'] = () => { ui.newsN = (ui.newsN || 40) + 40; A.draw(); };
+  acts['news-more'] = () => { ui.newsN = (ui.newsN || 10) + 30; A.draw(); };
 
   // ---- Settings --------------------------------------------------------------
   screens.settings = async () => {
