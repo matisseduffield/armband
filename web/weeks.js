@@ -81,7 +81,7 @@
     play(gw + ':' + inputs, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
       made[gw] = { gw, squadGw, at: Date.now(), inputs, solo: !!solo, late: began, res };
       A.archive.put((solo ? 'solo/' : 'predict/') + gw, made[gw]);
-      if (['predict', 'team', 'live', 'plan'].includes(A.where().name)) A.soft();
+      if (['predict', 'gameweek', 'team', 'live', 'plan'].includes(A.where().name)) A.soft();
     });
     return { wait: true };
   }
@@ -162,24 +162,26 @@
 
   // The predictions of a gameweek already played: the ones made on this phone before it kicked off,
   // or else worked out now from what was known at its deadline (rewind in predict.js).
+  // Those kept from before this number are worked out again (2: from each week's last word, not a copy from while it was played).
+  const REBUILT_V = 2;
   async function past(c, gw) {
     const kept = await A.archive.get('predict/' + gw), mine = r => r && r.res.managers.some(m => m.id === S.entry);
     if (mine(kept)) return { rec: kept };
     if (gw < Predict.FIRST) return { missing: 'notfound' };
-    const ids = A.everyone(), who = ids.slice().sort((a, b) => a - b).join() + (A.hitsWeek() ? '+' : ''), key = 'rebuilt/' + gw;
+    const ids = A.everyone(), who = ids.slice().sort((a, b) => a - b).join() + (A.hitsWeek() ? '+' : '') + ' ' + REBUILT_V, key = 'rebuilt/' + gw;
     const rec = made[key] || await A.archive.get(key);
     if (rec && rec.who === who) { made[key] = rec; return { rec }; }
     const ttl = n => { const e = c.b.events.find(x => x.id === n) || {}; return e.finished && e.data_checked ? Infinity : 3600; };
     const got = await Promise.all(ids.map(id => get(`entry/${id}/event/${gw}/picks/`, ttl(gw)).then(picks => ({ id, picks: Predict.asPicked(picks) }), e => ({ id, lost: e.code || 'unavailable' }))));
     const me = got.find(x => x.id === S.entry);
     if (me.lost) return { missing: me.lost };
-    const weeks = await Promise.all(Array.from({ length: gw - 1 }, (_, i) => get(`event/${i + 1}/live/`, ttl(i + 1))));
+    const weeks = await Promise.all(Array.from({ length: gw - 1 }, (_, i) => A.fresh(`event/${i + 1}/live/`, ttl(i + 1)).then(x => x.data)));
     const then = Predict.rewind(c.b, c.f, gw, weeks), mgrs = Predict.squads(got.filter(x => !x.lost), c.typeOf, A.hitsWeek());
     const mod = Predict.model(then.bootstrap, then.fixtures, gw, mgrs.flatMap(m => m.els));
     if (!mod.matches.length) return { missing: 'nogames' };
     play(key + ':' + who, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
       made[key] = { gw, at: Date.now(), who, rebuilt: true, res };
-      if (!got.some(x => x.lost && x.lost !== 'notfound')) A.archive.put(key, made[key]);
+      if (!got.some(x => x.lost && x.lost !== 'notfound') && weeks.every((_, i) => A.settled(`event/${i + 1}/live/`))) A.archive.put(key, made[key]);
       if (A.where().name === 'predict') A.soft();
     });
     return { wait: true };
@@ -286,8 +288,9 @@
   const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
   const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 
-  // Kept reports made before this number are made again (2: a week's transfers are netted, A for B then C for A is C for B).
-  const REPORT_V = 2;
+  // Kept reports made before this number are made again (2: a week's transfers are netted, A for B then C for A is C for B;
+  // 3: some final reports had been made from answers fetched while the gameweek was still being played).
+  const REPORT_V = 3;
 
   // ---- The report as a picture, to share with the group ----------------------------
   // Always drawn dark (it goes into chats); the managers keep their colours from the app.
@@ -373,13 +376,23 @@
     const ids = A.everyone(), same = rec => rec && rec.ids.length === ids.length && rec.ids.every((id, i) => id === ids[i]);
     const kept = await A.archive.get('report/' + gw);
     if (kept && kept.final && kept.v === REPORT_V && same(kept)) return kept;
-    const [g, live] = await Promise.all([A.gameweek(gw, ids), get(`event/${gw}/live/`, final ? 3600 : 60)]);
+    // A final report is made once and kept, so it waits for fresh answers and is only kept when every
+    // one of them is FPL's last word: a copy from while the week was played would stay wrong for good.
+    if (final) await Promise.all([`event/${gw}/live/`, ...ids.map(id => `entry/${id}/event/${gw}/picks/`)].map(p => A.fresh(p, Infinity).catch(() => null)));
+    const [g, live] = await Promise.all([A.gameweek(gw, ids), get(`event/${gw}/live/`, final ? Infinity : 60)]);
     const rows = g.rows.filter(r => !r.missing);
     if (!rows.some(r => r.id === S.entry)) throw { code: (g.rows.find(r => r.id === S.entry) || {}).missing || 'unavailable' };
     const histories = {}, transfers = {};
+    let sure = final && [`event/${gw}/live/`, ...rows.map(r => `entry/${r.id}/event/${gw}/picks/`)].every(A.settled);
+    const ask = async (path, none) => {
+      if (!final) return get(path).catch(() => none);
+      try { const x = await A.fresh(path); if (!x.sure) sure = false; return x.data; } catch { sure = false; return none; }
+    };
     await Promise.all(rows.map(async r => {
-      histories[r.id] = await get(`entry/${r.id}/history/`).then(x => x.current || [], () => []);
-      transfers[r.id] = await get(`entry/${r.id}/transfers/`).catch(() => []);
+      histories[r.id] = (await ask(`entry/${r.id}/history/`, {})).current || [];
+      transfers[r.id] = await ask(`entry/${r.id}/transfers/`, []);
+      const week = histories[r.id].find(w => w.event === gw);
+      if (!week || week.points !== (r.picks.entry_history || {}).points) sure = false; // the two answers are from different moments
     }));
     // Totals as FPL's league table counts them: from the gameweek the league started.
     const from = await A.start(), had = Object.fromEntries(rows.map(r => [r.id, A.carried(histories[r.id], from)]));
@@ -389,7 +402,7 @@
     Object.assign(rec, { v: REPORT_V, ids, at: Date.now(), lost: g.rows.filter(r => r.missing).map(r => r.id) });
     // The running totals up to this gameweek, for the ladder; kept with the report so it stands alone.
     rec.totals = Object.fromEntries(rows.map(r => [r.id, histories[r.id].filter(w => w.event <= gw && w.event >= from).map(w => [w.event, w.total_points - had[r.id], w.points, w.event_transfers_cost || 0, w.points_on_bench || 0])]));
-    if (final && !rec.lost.length) {
+    if (sure && !rec.lost.length) {
       A.archive.put('report/' + gw, rec);
       // FPL's own answers for the week, as they came: each manager's picks, and the match figures of every player one of you had.
       const had = new Set(rows.flatMap(r => r.picks.picks.map(p => p.element)));
@@ -433,7 +446,7 @@
     const w = ms[0], first = Report.winners(rec), at = ms.filter(m => m.net > me.net).length;
     const figs = [n > 1 ? [me.net, `You, ${FPL.ordinal(at + 1)} of ${n}`] : null, [me.rank ? FPL.short(me.rank) + A.arrow(me.rankWas ? me.rankWas - me.rank : 0) : '–', 'Overall']];
     // On your own there is no place in a group: the week's average and best instead.
-    if (n > 1) figs.push([FPL.ordinal(me.place) + A.arrow(me.was - me.place), `Of ${n} in group`]);
+    if (n > 1) figs.push([FPL.ordinal(me.place) + A.arrow(me.was ? me.was - me.place : 0), `Of ${n} in group`]);
     else if (ev && ev.average_entry_score) figs.push([ev.average_entry_score, 'Average'], [ev.highest_score || '–', 'Top score']);
     top = `<div class="tile glow rtop" style="--t:var(--m4)"><div class="hero"><b>${w.net}</b><span><em class="win">${n > 1 ? A.list(first.map(m => nm(m.id))) + (first.length > 1 ? ' tied for the week' : ' wins the week') : 'Your gameweek'}</em><br>${n > 1 ? h(Report.story(rec, who)) : ''}</span></div>`
       + `<div class="three">${figs.filter(Boolean).map(([v, word]) => `<div class="st"><b>${v}</b><span>${word}</span></div>`).join('')}</div></div>`;
@@ -442,7 +455,7 @@
       // 2. The table, before and after.
       const cols = 'grid-template-columns:38px 1fr 58px 66px', table = ms.slice().sort((a, b) => a.place - b.place || b.total - a.total);
       put('table', '', '', `<div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${table.map(m =>
-        `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}/${gw}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was - m.place)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${colour(m.id)}"></i>${nm(m.id)}</div><div class="s">${[m.chip ? CHIP[m.chip] || '' : '', m.hits ? `−${m.hits} hit` : ''].filter(Boolean).join(' · ')}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}`);
+        `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}/${gw}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was ? m.was - m.place : 0)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${colour(m.id)}"></i>${nm(m.id)}</div><div class="s">${[m.chip ? CHIP[m.chip] || '' : '', m.hits ? `−${m.hits} hit` : ''].filter(Boolean).join(' · ')}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}`);
 
       // 3. The table moved: each one's place before this gameweek and after it.
       if (ms.some(m => m.was)) put('table', 'Before and after', (() => { const up = ms.filter(m => m.was && m.was > m.place).sort((x, y) => (y.was - y.place) - (x.was - x.place))[0]; return up ? `${nm(up.id)} up ${up.was - up.place}` : 'no change'; })(), Charts.slope(ms.filter(m => m.was).map(m => ({ name: who(m.id), color: colour(m.id), bold: m.id === S.entry, a: m.was, b: m.place }))));
@@ -579,7 +592,7 @@
     // How far ahead: this gameweek alone, or the next three or five (fewer when the season runs out).
     const weeksLeft = c.b.events.filter(e => e.id >= gw).length, spans = [...new Set([1, 3, 5].map(n => Math.min(n, weeksLeft)))];
     const span = spans.includes(S.planSpan) ? S.planSpan : S.planSpan > weeksLeft ? weeksLeft : spans[Math.min(1, spans.length - 1)], gws = Array.from({ length: span }, (_, i) => gw + i);
-    const [hist, moves, now] = await Promise.all([get(`entry/${S.entry}/history/`), get(`entry/${S.entry}/transfers/`).catch(() => []), get(`entry/${S.entry}/event/${s.current.id}/picks/`)]);
+    const [hist, moves, now] = await Promise.all([get(`entry/${S.entry}/history/`), get(`entry/${S.entry}/transfers/`).catch(() => []), A.standing(c, S.entry).then(x => x.picks)]);
     const N = A.native, mt = N && N.team ? N.team() : null, tx = mt && mt.team && mt.team.transfers;
     const sold = Object.fromEntries(((mt && mt.team && mt.team.picks) || []).filter(p => p.selling_price != null).map(p => [p.element, p.selling_price]));
     const sell = { ...Object.fromEntries(Object.entries(FPL.sellingPrices(m.els, c.b.elements, moves, hist)).map(([id, p]) => [id, p.sell])), ...sold };
@@ -632,7 +645,12 @@
   };
   acts['plan-pick'] = el => {
     const out = Number(el.dataset.out), inn = Number(el.dataset.in), was = plan.moves.find(mv => mv.in === out);
-    if (was) { if (was.out === inn) plan.moves.splice(plan.moves.indexOf(was), 1); else was.in = inn; } else plan.moves.push({ out, in: inn });
+    const back = plan.moves.find(mv => mv.out === inn && mv !== was); // one of yours, sold earlier in the plan and wanted again
+    if (was && was.out === inn) plan.moves.splice(plan.moves.indexOf(was), 1);
+    // He stays after all, so whoever took his place comes in for this one instead: one move, not two.
+    else if (back) { back.out = was ? was.out : out; if (was) plan.moves.splice(plan.moves.indexOf(was), 1); }
+    else if (was) was.in = inn;
+    else plan.moves.push({ out, in: inn });
     keepPlan();
     A.buzz && A.buzz(); if (A.cameFrom() === 'plan') A.goBack(); else A.swapTo('#/plan');
   };

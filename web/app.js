@@ -80,7 +80,8 @@
         try { const said = (await res.json()).error; if (said === 'updating') code = 'updating'; } catch { /* not JSON */ }
         throw fail(code);
       }
-      const rec = { at: Date.now(), data: await res.json(), stale: res.headers.get('x-stale') === '1' ? Number(res.headers.get('x-kept-at')) || 1 : 0, tried: Date.now(), final: forever.has(path) };
+      const rec = { at: Date.now(), data: await res.json(), stale: res.headers.get('x-stale') === '1' ? Number(res.headers.get('x-kept-at')) || 1 : 0, tried: Date.now() };
+      if (forever.has(path) && !rec.stale) rec.final = FINAL;
       mem.set(path, rec); kept.put(path, rec);
       return rec;
     })().finally(() => flying.delete(path));
@@ -88,23 +89,46 @@
     return p;
   }
 
-  // The answer for one FPL path, fresh for `ttl` seconds. ttl Infinity: a finished gameweek's
-  // answer, which FPL won't change again, so the copy on the phone is kept for good.
-  const forever = new Set();
-  async function get(path, ttl = 300) {
-    if (ttl === Infinity) forever.add(path);
+  // The copy of an answer in memory, else the one on the phone.
+  async function have(path) {
     let rec = mem.get(path);
     if (!rec) { rec = await kept.get(path); if (rec && !mem.has(path)) mem.set(path, rec); rec = mem.get(path) || rec; }
+    return rec;
+  }
+  // The answer for one FPL path, fresh for `ttl` seconds. ttl Infinity: a finished gameweek's
+  // answer, which FPL won't change again, so the copy on the phone is kept for good. Only a copy
+  // asked for since the week was finished counts as that (final: FINAL): one from while it was
+  // being played has the scores of that moment, and is asked for once more like any old copy.
+  // (Copies marked final: true by an earlier version may be such, and are asked for again too.)
+  const forever = new Set(), FINAL = 2;
+  async function get(path, ttl = 300) {
+    if (ttl === Infinity) forever.add(path);
+    const rec = await have(path);
     if (!rec) return (await pull(path)).data;
-    if (ttl === Infinity && !rec.final && !rec.stale) { rec.final = true; kept.put(path, rec); }
     if (rec.stale) usedStale = usedStale ? Math.min(usedStale, rec.stale) : rec.stale;
-    const old = Date.now() - rec.at >= ttl * 1000 || rec.stale;
+    const old = ttl === Infinity ? rec.final !== FINAL : Date.now() - rec.at >= ttl * 1000 || rec.stale;
     if (old && !(rec.tried && Date.now() - rec.tried < 30000)) {
       rec.tried = Date.now();
       pull(path).then(again, () => { /* keep showing the kept copy */ });
     }
     return rec.data;
   }
+
+  // An answer no older than `ttl` seconds, waited for rather than drawn from an old copy first: for
+  // what is worked out once and kept (a final report). ttl Infinity as for get. Answers { data, sure };
+  // sure is false when FPL didn't answer and an older copy had to do, so nothing made from it should be kept.
+  async function fresh(path, ttl = 300) {
+    if (ttl === Infinity) forever.add(path);
+    let rec = await have(path);
+    const good = r => r && !r.stale && (r.final === FINAL || (ttl !== Infinity && Date.now() - r.at < ttl * 1000));
+    if (!good(rec) && !(rec && rec.failed && Date.now() - rec.failed < 30000)) {
+      try { rec = await pull(path); if (rec.stale) rec.failed = Date.now(); } catch (e) { if (!rec) throw e; rec.failed = Date.now(); }
+    }
+    if (!good(rec)) usedStale = usedStale ? Math.min(usedStale, rec.stale || rec.at) : rec.stale || rec.at;
+    return { data: rec.data, sure: good(rec) };
+  }
+  // Whether the copy held for a finished gameweek's path is FPL's last word on it.
+  const settled = path => (mem.get(path) || {}).final === FINAL;
 
   // The two answers every screen needs, with the look-ups built once.
   let C = null;
@@ -149,6 +173,13 @@
     return { players, rows, over };
   }
 
+  // The last squad FPL locked for a manager that carries on into the next gameweek: this week's, or,
+  // after a Free Hit, the one from the week before, which they go back to. { gw, picks (the picks answer) }.
+  async function standing(c, id) {
+    const s = c.season; let gw = s.current.id, picks = await get(`entry/${id}/event/${gw}/picks/`, c.playing ? 120 : 3600);
+    if (picks.active_chip === 'freehit' && s.next && gw > 1) { gw -= 1; picks = await get(`entry/${id}/event/${gw}/picks/`, 3600); }
+    return { gw, picks };
+  }
   // Each manager's squad as it stands for what comes next: yours as FPL shows it to you when you
   // are signed in on this phone (transfers made and all), everyone else's as FPL last locked it, or,
   // after a Free Hit, the squad they go back to. { [id]: { picks: [{ element, cap, vice, bench }], gw } }
@@ -160,8 +191,7 @@
       try {
         const N = window.App && window.App.native, mine = id === S.entry && s.next && N ? N.team() : null;
         if (mine && mine.team && mine.team.picks) { out[id] = { picks: norm(mine.team.picks), gw: s.next.id }; return; }
-        let gw = s.current.id, p = await get(`entry/${id}/event/${gw}/picks/`, c.playing ? 120 : 3600);
-        if (p.active_chip === 'freehit' && s.next && gw > 1) { gw -= 1; p = await get(`entry/${id}/event/${gw}/picks/`, 3600); }
+        const { gw, picks: p } = await standing(c, id);
         out[id] = { picks: norm(p.picks), gw };
       } catch { /* FPL has no answer for this one: left out */ }
     }));
@@ -429,6 +459,9 @@
     const banner = usedStale ? `<div class="stale">FPL isn’t answering. Showing what it said ${usedStale > 1 ? 'at ' + parts(usedStale).time + ' on ' + parts(usedStale).day : 'earlier'}.</div>` : '';
     if (!fresh && view.classList.contains('enter')) { view.classList.remove('enter', 'soft'); clearTimeout(entered); } // a redraw never replays the opening
     if (!fresh) view.classList.remove('wkr', 'wkl', 'sgmv'); // nor the slide of the cards under a ‹ › or a switch
+    // Rows that swipe sideways stay where they were when the same screen is drawn again.
+    const rows = () => [...view.querySelectorAll(SIDEWAYS)], along = fresh ? [] : rows().map(el => el.scrollLeft);
+    const stay = () => { const now = rows(); if (now.length === along.length) now.forEach((el, i) => { if (along[i]) el.scrollLeft = along[i]; }); };
     const was = fresh ? null : numbers(), segsWere = segs();
     view.innerHTML = html.replace('<!--stale-->', banner); // under the heading
     const segMove = pills(segsWere);
@@ -436,7 +469,8 @@
     if (fresh && shown && !skel) moved(r, segMove);
     if (fresh && !hold) enter(segMove, skel); // a screen you come back to is as you left it: nothing rises in again
     else if (o && o.soft) enter(false, true); // a result that was being worked out fades in where it stands
-    requestAnimationFrame(() => { fit(view); pager(view); weeks(view); });
+    if (!fresh) stay();
+    requestAnimationFrame(() => { fit(view); pager(view); weeks(view); if (!fresh) stay(); });
     // A player, match, club or manager opened from a tab keeps that tab lit (no jump to More).
     const tab = DETAIL.has(r.name) && tabs.dataset.on ? tabs.dataset.on : UNDER[r.name] || r.name;
     tabs.hidden = r.name === 'setup' || r.name === 'join';
@@ -633,8 +667,10 @@
   // A fresh copy landed behind the screen: draw once more, however many landed together.
   let pending = 0;
   // Fresher data redraws the screen, but not while it is still coming in: new cards would
-  // rise in a second time. It waits until the opening has finished.
-  function again() { clearTimeout(pending); pending = setTimeout(draw, view.classList.contains('enter') ? 1250 : 150); }
+  // rise in a second time. It waits until the opening has finished, and while a box on the screen
+  // is being typed in (drawing would put the keyboard away).
+  const typing = () => view.contains(document.activeElement) && document.activeElement.matches('input, select');
+  function again() { clearTimeout(pending); pending = setTimeout(() => typing() ? again() : draw(), typing() ? 1000 : view.classList.contains('enter') ? 1250 : 150); }
 
   // Countdowns count down every second; anything marked data-until holds the time it ends.
   function tick() {
@@ -646,7 +682,8 @@
   }
   setInterval(tick, 1000);
   // While matches are on, ask again every minute; and whenever the app comes back to the front.
-  setInterval(() => { if (!document.hidden && C && C.playing && ['home', 'team', 'live', 'gameweek', 'manager'].includes(where().name)) again(); }, 60000);
+  const MOVES = ['home', 'team', 'live', 'gameweek', 'predict', 'squads', 'report', 'manager', 'match', 'player', 'league', 'clubs', 'club']; // the screens with scores on them
+  setInterval(() => { if (!document.hidden && C && C.playing && MOVES.includes(where().name)) again(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry) again(); });
   // A screen that couldn't load tries again by itself once the connection is back.
   addEventListener('online', () => { if (view.querySelector('.oops')) draw(); });
@@ -671,6 +708,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, S, save, ui, get, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, earned, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, swapTo, list, cameFrom, goBack, theme, h, zone };
+  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, standing, S, save, ui, get, fresh, settled, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, earned, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, swapTo, list, cameFrom, goBack, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();

@@ -81,22 +81,23 @@
       let rows = [];
       if (s.current && c.playing) {
         const g = await A.gameweek(s.current.id, ids);
-        rows = g.rows.filter(r => !r.missing).map(r => ({ id: r.id, total: r.total, gw: r.m.points }));
+        rows = g.rows.filter(r => !r.missing).map(r => ({ id: r.id, total: r.total, gw: r.m.points, week: r.m.net }));
       } else if (s.current) {
-        rows = (await Promise.all(ids.map(async id => { try { const e = await get(`entry/${id}/`); return { id, total: e.summary_overall_points - await A.carry(id), gw: e.summary_event_points }; } catch { return null; } }))).filter(Boolean);
+        rows = (await Promise.all(ids.map(async id => { try { const e = await get(`entry/${id}/`), w = ((await get(`entry/${id}/history/`).catch(() => ({}))).current || []).find(x => x.event === s.current.id) || {}; return { id, total: e.summary_overall_points - await A.carry(id), gw: e.summary_event_points, week: e.summary_event_points - (w.event_transfers_cost || 0) }; } catch { return null; } }))).filter(Boolean);
       }
       for (const r of rows) r.total += A.adj(r.id); // house rules, when the table shows adjusted totals
       // Each manager's colour as the app draws it (dark theme), and where they sat before this week.
       const HEX = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#9887ef', '#eb6263', '#0aac23'];
       const hex = id => id === S.entry ? HEX[0] : S.tracked.includes(id) ? HEX[(S.tracked.indexOf(id) + 1) % HEX.length] : '#6A706F';
-      const before = rows.slice().sort((a, b) => (b.total - b.gw) - (a.total - a.gw)).map(r => r.id);
-      rows = rows.sort((a, b) => b.total - a.total).map((r, i) => ({ name: A.who(r.id), total: r.total, gw: r.gw, me: r.id === S.entry, color: hex(r.id), move: before.indexOf(r.id) - i, id: r.id }));
+      // (week: what it added to the total, transfer hits off. Level totals share a place, as in the app.)
+      const before = FPL.places(rows.map(r => [r.id, r.total - r.week])), places = FPL.places(rows.map(r => [r.id, r.total]));
+      rows = rows.sort((a, b) => b.total - a.total).map(r => ({ name: A.who(r.id), place: places[r.id], total: r.total, gw: r.gw, me: r.id === S.entry, color: hex(r.id), move: before[r.id] - places[r.id], id: r.id }));
       // You, your nearest rival in the table, and your captain this week.
       const at = rows.findIndex(r => r.me);
       let me = null;
       if (at >= 0) {
         const r = rows[at], o = rows[at === 0 ? 1 : at - 1];
-        me = { gw: r.gw, total: r.total, place: at + 1, of: rows.length, move: r.move, rival: o ? { name: o.name, gw: o.gw, total: o.total, color: o.color } : null };
+        me = { gw: r.gw, total: r.total, place: places[r.id], of: rows.length, move: r.move, rival: o ? { name: o.name, gw: o.gw, total: o.total, color: o.color } : null };
         try {
           const picks = await get(`entry/${S.entry}/event/${s.current.id}/picks/`, c.playing ? 120 : 3600), cap = picks.picks.find(x => x.is_captain);
           const el = cap && c.el[cap.element], team = el && c.teams[el.team];
@@ -155,10 +156,11 @@
           const mine = next ? (await A.squads())[S.entry] : null, warn = mine ? A.warnings(c, mine.picks, next.id) : [];
           if (warn.length) check = ' · ' + warn.slice(0, 3).map(w => `${w.e.web_name}${w.cap ? ' (C)' : ''} ${/^\d/.test(w.word) ? w.word : w.word.toLowerCase()}`).join(', ') + (warn.length > 3 ? ` +${warn.length - 3}` : '');
         } catch { /* reminders go without it */ }
-        for (const e of c.b.events.filter(e => Date.parse(e.deadline_time) > Date.now()).slice(0, 4)) {
+        // From an hour ago: the teams of a deadline just gone are still to come out, and this list replaces the last one.
+        for (const e of c.b.events.filter(e => Date.parse(e.deadline_time) + 3600e3 > Date.now()).slice(0, 4)) {
           const at = Date.parse(e.deadline_time), when = A.parts(at), more = next && e.id === next.id ? check : '';
           if (want.day && at - 86400e3 > Date.now()) items.push({ id: `d${e.id}`, at: at - 86400e3, title: `Gameweek ${e.id} deadline tomorrow`, body: `${when.day}, ${when.time}${more}`, route: 'team' });
-          if (want.hours && at - 7200e3 > Date.now()) items.push({ id: `h${e.id}`, at: at - 7200e3, title: `Gameweek ${e.id} deadline in two hours`, body: `Today at ${when.time}${more}`, route: 'team' });
+          if (want.hours && at - 7200e3 > Date.now()) items.push({ id: `h${e.id}`, at: at - 7200e3, title: `Gameweek ${e.id} deadline in two hours`, body: `${A.parts(at - 7200e3).day === when.day ? 'Today' : 'Tomorrow'} at ${when.time}${more}`, route: 'team' });
           // FPL shows everyone's picks a little while after the deadline; an hour on, they are nearly always out.
           if (want.out) items.push({ id: `o${e.id}`, at: at + 3600e3, title: `Gameweek ${e.id} teams are out`, body: 'View predictions', route: 'predict' });
         }
