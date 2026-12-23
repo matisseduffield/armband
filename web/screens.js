@@ -179,7 +179,7 @@
   screens.live = async () => {
     const c = await core(), s = c.season;
     if (!s.current) return early('Gameweek');
-    if (c.ahead) return screens.report([]); // over: the race has become the report
+    if (A.weekOver(c)) return screens.report([]); // over: the race has become the report
     const begun = s.status !== 'locked'; // before the first kick-off everyone is level, so nobody has a place yet
     const gw = s.current.id, g = await A.gameweek(gw, A.everyone());
     for (const r of g.rows) if (!r.missing && !r.ruled) { r.total += A.adj(r.id); r.ruled = true; } // house rules, when the table shows adjusted totals
@@ -350,8 +350,9 @@
   // One gameweek at a time: the heading names it, ‹ › beside it go to the weeks either side, and the
   // switch under it has only what that week has. Coming: its matches and predictions. Being played: the
   // race too. Played: the report in the race's place.
+  A.weekOver = c => c.ahead || c.season.status === 'provisional'; // the last match of the current week is over
   const weekViews = (c, gw) => {
-    const s = c.season, now = s.current ? s.current.id : 0, on = !c.ahead && gw === now, past = gw < now || (gw === now && c.ahead);
+    const s = c.season, now = s.current ? s.current.id : 0, done = A.weekOver(c), on = gw === now && !done, past = gw < now || (gw === now && done);
     return [on ? ['race', 'Race', '#/live'] : past ? ['report', 'Report', '#/report/' + gw] : null, ['matches', 'Matches', '#/gameweek/' + gw],
       gw === now || (past && gw >= Predict.FIRST) || (now && s.next && gw === s.next.id && c.ahead) ? ['predict', 'Predictions', '#/predict/' + gw] : null,
       gw === now ? ['squads', 'Squads', '#/squads'] : null].filter(Boolean);
@@ -361,8 +362,8 @@
     // The same view of the week next door, or the first that week has.
     const to = n => { const v = weekViews(c, n); return (v.find(x => x[0] === on) || (on === 'race' || on === 'report' ? v.find(x => x[0] === 'predict') : null) || v[0])[2]; };
     const go = (n, mark) => n ? `<a href="${to(n)}" data-act="week" aria-label="Gameweek ${n}">${mark}</a>` : '<i></i>';
-    const v = weekViews(c, gw), top = A.weekHead(gw, o.back ? o : { ...o, side: '' });
-    return (o.back ? top : top.replace('</b>', `</b><span class="wk wkh">${o.side || ''}${go(all[at - 1], '‹')}${go(all[at + 1], '›')}</span>`)) + `<div class="pad">${v.length > 1 ? tabSeg(v, on) : ''}`;
+    const v = weekViews(c, gw), top = A.weekHead(gw, { ...o, side: '' });
+    return top.replace('</b>', `</b><span class="wk wkh">${o.side || ''}${go(all[at - 1], '‹')}${go(all[at + 1], '›')}</span>`) + `<div class="pad">${v.length > 1 ? tabSeg(v, on) : ''}`;
   };
   A.teamTabs = on => tabSeg([['squad', 'Squad', '#/team'], ['season', 'My season', '#/season']], on);
   A.playerTabs = on => tabSeg([['players', 'Players', '#/players'], ['prices', 'Prices', '#/prices'], ['news', 'News', '#/news'], ['table', 'Table', '#/clubs'], ['run', 'Difficulty', '#/clubs/run']], on);
@@ -375,7 +376,7 @@
     const scope = S.league && arg[0] === 'all' ? 'all' : 'tracked', seg = A.leagueTabs(season ? 'season' : scope);
     // While a gameweek is being played FPL's table still stands as it did after the one before.
     // Group: rivals, nicknames, house rules and the invite, behind one button in the heading.
-    const grp = `<a class="gbtn" href="#/group">${S.tracked.length ? 'Group' : 'Add rivals'}</a>`;
+    const grp = `<a class="gbtn" href="#/group">${S.tracked.length ? 'Edit group' : 'Add rivals'}</a>`;
     const top = head(S.league ? S.league.name : 'League', { over: c.season.current ? 'After Gameweek ' + (c.playing && c.season.status !== 'provisional' ? c.season.current.id - 1 : c.season.current.id) : '', side: grp });
     if (season) return top + `<div class="pad">${seg}${await seasonCharts(ids)}</div>`;
 

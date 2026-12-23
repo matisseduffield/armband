@@ -47,29 +47,17 @@
   // eight gameweeks, coloured from easy to hard by FPL's own rating or by Sidekick's, worked out
   // from results so far.
   // One gameweek's matches day by day, with kick-off times in your time zone or the scores, each opening
-  // its match page; ‹ › go to the weeks either side, and between them are the days the week runs over
-  // (the heading already names the gameweek).
+  // its match page.
   A.weekGames = (c, asked) => {
     const all = [...new Set(c.f.map(f => f.event).filter(Boolean))].sort((a, b) => a - b);
-    const gw = all.includes(Number(asked)) ? Number(asked) : A.weekNow(c) || all[0], at = all.indexOf(gw);
-    const link = (to, mark) => to != null ? `<a href="#/gameweek/${to}" data-act="week">${mark}</a>` : '<i></i>';
+    const gw = all.includes(Number(asked)) ? Number(asked) : A.weekNow(c) || all[0];
     const games = c.f.filter(f => f.event === gw).sort((a, b) => (Date.parse(a.kickoff_time) || 9e15) - (Date.parse(b.kickoff_time) || 9e15));
     const days = [];
     for (const f of games) { const day = f.kickoff_time ? parts(f.kickoff_time).day : 'To be set'; if (!days.length || days[days.length - 1][0] !== day) days.push([day, []]); days[days.length - 1][1].push(f); }
     // A match still to come carries a thin win-chance bar from the forecast's goals model.
     const mm = games.some(f => !f.started) ? FPL.byId(Predict.model(c.b, c.f, gw, []).matches) : {};
     const row = f => A.fixture(c, f, !f.started && mm[f.id] ? { odds: Predict.outcome(mm[f.id].lh, mm[f.id].la) } : {});
-    return { gw, html: ``
-      + (days.map(([day, list]) => `<div class="tile slim"><div class="dy">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') };
-  };
-  // The days a gameweek runs over: "Sat 26 Dec" or "26–28 Dec".
-  A.weekSpan = (c, gw) => {
-    const at = c.f.filter(f => f.event === gw && f.kickoff_time).map(f => f.kickoff_time).sort((a, b) => Date.parse(a) - Date.parse(b));
-    if (!at.length) return 'Gameweek ' + gw;
-    const a = parts(at[0]).day, b = parts(at[at.length - 1]).day;
-    if (a === b) return a;
-    const [, ad, am] = a.split(' '), [, bd, bm] = b.split(' ');
-    return am === bm ? `${ad}–${bd} ${am}` : `${ad} ${am} – ${bd} ${bm}`;
+    return { gw, html: days.map(([day, list]) => `<div class="tile slim"><div class="dy">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>' };
   };
   screens.clubs = ([arg]) => arg === 'run' ? run() : standings();
   async function run() {
