@@ -271,7 +271,7 @@
     }
     // Owners as small chips in their own colours: captains first with a C, the bench faded.
     const chips = list => `<div class="oc">${list.slice().sort((a, b) => b.cap - a.cap || a.bench - b.bench || (b.id === S.entry) - (a.id === S.entry)).map(o => `<i class="${o.bench ? 'bn' : ''}${o.id === S.entry ? ' me' : ''}" style="--c:${colour(o.id)}">${o.cap ? '<u>C</u>' : ''}${h(who(o.id))}</i>`).join('')}</div>`;
-    const soon = !f.started && s.next && gw === s.next.id, xp = id => soon ? Number(c.el[id].ep_next) || 0 : !f.started && gw === cur ? Number(c.el[id].ep_this) || 0 : null;
+    const soon = !f.started && !!f.event, means = soon ? await A.points(c, gw, f) : {}, xp = id => soon ? means[id] || 0 : null;
     const sideOf = id => c.el[id].team === f.team_h ? home : away;
     const m = f.started ? FPL.match(c.b, f, await get(`event/${gw}/live/`, gw < cur || !c.playing ? 3600 : 60)) : { players: [], events: {}, provisional: false };
     const pts = FPL.byId(m.players);
@@ -306,8 +306,7 @@
       let chance = '';
       const mm = Predict.model(c.b, c.f, gw, []).matches.find(x => x.id === f.id);
       if (mm) {
-        const o = Predict.outcome(mm.lh, mm.la), pc = [o.h, o.d, o.a].map(v => Math.round(v * 100)), fix = 100 - pc[0] - pc[1] - pc[2];
-        pc[pc.indexOf(Math.max(...pc))] += fix;
+        const pc = Predict.percents(Predict.outcome(mm.lh, mm.la));
         const th = Kits.tone(home.short_name), ta0 = Kits.tone(away.short_name), ta = ta0 === th ? `color-mix(in srgb, ${ta0} 45%, var(--card))` : ta0;
         chance = `<div class="tile"><div class="ct">Win chance<span>${mm.lh.toFixed(1)}–${mm.la.toFixed(1)} expected goals</span></div><div class="wp3"><div><b>${pc[0]}%</b><span>${h(home.name)}</span></div><div class="d"><b>${pc[1]}%</b><span>Draw</span></div><div class="a"><b>${pc[2]}%</b><span>${h(away.name)}</span></div></div><div class="wpb"><i style="flex:${pc[0]};background:${th}"></i><i class="d" style="flex:${pc[1]}"></i><i style="flex:${pc[2]};background:${ta}"></i></div></div>`;
       }
@@ -321,10 +320,10 @@
       // Team news: players with games behind them who FPL marks as doubtful or out.
       const news = c.b.elements.filter(e => (e.team === f.team_h || e.team === f.team_a) && e.minutes >= 180 && flag(e)).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
       const newsTile = news.length ? `<div class="tile"><div class="ct">Team news</div>${news.map(e => { const w = flag(e), bad = /^(Out|Injured|Banned)$/.test(w); return `<a class="tr" href="#/player/${e.id}" style="grid-template-columns:1fr auto">${A.pl(c, e, h(String(e.news || '').replace(/ - .*$/, '') || c.teams[e.team].short_name))}<div class="v"><span class="pill ${bad ? 'out' : 'doubt'}">${h(w)}</span></div></a>`; }).join('')}</div>` : '';
-      // The players FPL expects most from in this match, yours and the group's picked out.
+      // The players expected to score most in this match, yours and the group's picked out.
       const tone = id => (owners[id] || []).some(o => o.id === S.entry) ? 'var(--m1)' : owners[id] ? 'var(--muted)' : 'var(--faint)';
-      const best = soon ? c.b.elements.filter(e => (e.team === f.team_h || e.team === f.team_a) && Number(e.ep_next) > 0).sort((a, b) => Number(b.ep_next) - Number(a.ep_next)).slice(0, 6) : [];
-      const watch = best.length ? `<div class="tile"><div class="ct">Most expected<span>FPL points</span></div>${Charts.bars(best.map(e => ({ name: e.web_name, value: Number(e.ep_next), tip: Number(e.ep_next).toFixed(1), color: tone(e.id), fade: !owners[e.id], bold: !!owners[e.id] })), { x0: 104, rh: 24 })}</div>` : '';
+      const best = soon ? c.b.elements.filter(e => (e.team === f.team_h || e.team === f.team_a) && xp(e.id) > 0).sort((a, b) => xp(b.id) - xp(a.id)).slice(0, 6) : [];
+      const watch = best.length ? `<div class="tile"><div class="ct">Most expected<span>FPL points</span></div>${Charts.bars(best.map(e => ({ name: e.web_name, value: xp(e.id), tip: xp(e.id).toFixed(1), color: tone(e.id), fade: !owners[e.id], bold: !!owners[e.id] })), { x0: 104, rh: 24 })}</div>` : '';
       return top + `<div class="pad">${board}${chance}${group}${form}${watch}${newsTile}${before}</div>`;
     }
 

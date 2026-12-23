@@ -190,7 +190,7 @@
     const points = games ? `<div class="tile"><div class="ct">Points<span>${one(e.total_points / games)} a match</span></div>${Charts.columns(weeks, { labels, hi: weeks.length - 1, label: true })}</div>` : '';
 
     // The next matches, each a small card: the other side's shirt, where, when, and how hard.
-    const coming = sum.fixtures.filter(f => f.event).slice(0, 5), ep = s.next && Number(e.ep_next);
+    const coming = sum.fixtures.filter(f => f.event).slice(0, 5), ep = s.next ? (await A.points(c, s.next.id, null, e))[e.id] || 0 : 0;
     const run = coming.length ? `<div class="tile"><div class="ct">Next matches${ep ? `<span>${one(ep)} pts expected next</span>` : ''}</div><div class="mcs">${coming.map(f => {
       const t = f.is_home ? f.team_a : f.team_h, at = f.kickoff_time ? parts(f.kickoff_time) : null;
       return `<a class="mc" href="#/match/${f.id}"><small>GW${f.event}</small>${Kits.shirt(short(t))}<b>${h(short(t))}</b><span>${f.is_home ? 'Home' : 'Away'}</span>${at ? `<span class="d">${at.weekday}</span>` : ''}<i style="background:var(--f${f.difficulty});color:var(--f${f.difficulty}t)">${f.difficulty}</i></a>`;
@@ -223,9 +223,9 @@
     };
     const per90 = e.minutes >= 90 ? `<div class="tile"><div class="ct">Per 90 minutes<span>against other ${POS[type]}s</span></div>${rows.map(meter).join('')}</div>` : '';
 
-    const known = cost.filter(v => v != null), lo = Math.min(...known), hi = Math.max(...known);
+    const known = [...cost.filter(v => v != null), ...(s.next ? [e.now_cost] : [])], lo = Math.min(...known), hi = Math.max(...known);
     const change = e.cost_change_start;
-    const price = known.length > 1 ? `<div class="tile"><div class="ct">Price<span class="${change > 0 ? 'gn' : change < 0 ? 'rd' : ''}">${change ? (change > 0 ? '+' : '−') + '£' + (Math.abs(change) / 10).toFixed(1) + 'm this season' : 'unchanged this season'}</span></div>${Charts.lines([{ name: FPL.money(e.now_cost), values: cost, color: change < 0 ? 'var(--down)' : 'var(--accent)', bold: true, width: 2.5, fill: true }], { top: hi + Math.max(.5, (hi - lo) * .2), bot: lo - Math.max(.5, (hi - lo) * .2), ticks: hi === lo ? [hi] : [hi, lo], fmt: v => (v / 10).toFixed(1), tip: v => FPL.money(v), step: true, h: 96, labels, gut: 46 })}</div>` : '';
+    const price = cost.filter(v => v != null).length > 1 ? `<div class="tile"><div class="ct">Price<span class="${change > 0 ? 'gn' : change < 0 ? 'rd' : ''}">${change ? (change > 0 ? '+' : '−') + '£' + (Math.abs(change) / 10).toFixed(1) + 'm this season' : 'unchanged this season'}</span></div>${Charts.lines([{ name: FPL.money(e.now_cost), values: s.next ? [...cost, e.now_cost] : cost, color: change < 0 ? 'var(--down)' : 'var(--accent)', bold: true, width: 2.5, fill: true }], { top: hi + Math.max(.5, (hi - lo) * .2), bot: lo - Math.max(.5, (hi - lo) * .2), ticks: hi === lo ? [hi] : [hi, lo], fmt: v => (v / 10).toFixed(1), tip: v => FPL.money(v), step: true, h: 96, labels: s.next ? [...labels, labels.length + 1] : labels, gut: 46 })}</div>` : '';
     const stat = (v, w) => `<div><b>${v}</b><span>${w}</span></div>`;
     const totals = `<div class="tile"><div class="ct">Season</div><div class="four">${stat(e.goals_scored, 'Goals')}${stat(e.assists, 'Assists')}${stat(type <= 2 ? e.clean_sheets : e.expected_goals, type <= 2 ? 'Clean sheets' : 'xG')}${stat(e.bonus, 'Bonus')}${stat(num(e.minutes), 'Minutes')}${stat(type === 1 ? e.saves : e.expected_assists, type === 1 ? 'Saves' : 'xA')}${stat(e.yellow_cards, 'Yellows')}${stat(need ? e.defensive_contribution : e.penalties_saved, need ? 'Def. actions' : 'Pens saved')}</div></div>`;
 

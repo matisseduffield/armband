@@ -127,6 +127,10 @@ test('predict: reading a result: who counts for whom, differentials, the armband
     Predict.inputs(play([[1, w => picksFor(w, STRONG, 5)]], 10).mod, Predict.squads([{ id: 1, picks: picksFor(world(), STRONG, 5) }], {}), world().bootstrap));
 });
 
+test('percents: whole numbers that always add to 100', () => {
+  for (const [h, a] of [[1.4, 1.3], [1.8, 0.9], [1.2, 1.2], [0.3, 4]]) assert.equal(Predict.percents(Predict.outcome(h, a)).reduce((t, v) => t + v, 0), 100);
+});
+
 test('outcome: the three chances add to one, the stronger side is favoured, equal sides are level', () => {
   const P = require('../web/predict.js');
   const a = P.outcome(1.8, 0.9), b = P.outcome(1.2, 1.2);

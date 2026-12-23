@@ -344,7 +344,7 @@
   }
   // Win chance in a thin bar under a fixture: home, draw, away, each in its share.
   function odds(th, ta, o) {
-    const pc = [o.h, o.d, o.a].map(v => Math.round(v * 100)), a = Kits.tone(th.short_name), b0 = Kits.tone(ta.short_name), b = b0 === a ? `color-mix(in srgb, ${b0} 45%, var(--card))` : b0;
+    const pc = Predict.percents(o), a = Kits.tone(th.short_name), b0 = Kits.tone(ta.short_name), b = b0 === a ? `color-mix(in srgb, ${b0} 45%, var(--card))` : b0;
     return `<div class="fo"><small>${pc[0]}%</small><div class="wpb s"><i style="flex:${pc[0]};background:${a}"></i><i class="d" style="flex:${pc[1]}"></i><i style="flex:${pc[2]};background:${b}"></i></div><small>${pc[2]}%</small></div>`;
   }
 

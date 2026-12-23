@@ -44,6 +44,25 @@
     if (!c.ahead || !s.current || !s.next) return null;
     try { const f = await forecast(c, s.next.id, true); return f.rec || null; } catch { return null; }
   };
+  // What each player is expected to score in one match to come, or in a player's whole gameweek:
+  // { id: points }. Yours read as Predictions has them, so one player never shows two figures.
+  const means = { b: null };
+  A.points = async (c, gw, match, player) => {
+    if (means.b !== c.b) { for (const k in means) delete means[k]; means.b = c.b; }
+    const list = match ? [match] : c.f.filter(f => f.event === gw && (f.team_h === player.team || f.team_a === player.team)), out = {};
+    for (const f of list) {
+      const kept = means[f.id] = means[f.id] || (() => {
+        const ids = c.b.elements.filter(e => (e.team === f.team_h || e.team === f.team_a) && e.minutes > 0).map(e => e.id);
+        const sim = Predict.simulator(Predict.model(c.b, [...c.f.filter(x => x.event !== gw), f], gw, ids, true), [], Predict.seedFor(gw, [f.id]));
+        sim.step(4000);
+        return Object.fromEntries(sim.result().players.map(p => [p.id, p.mean]));
+      })();
+      for (const id in kept) out[id] = (out[id] || 0) + kept[id];
+    }
+    const s = c.season, rec = c.ahead && s.next && s.next.id === gw ? await A.expected(c) : await A.archive.get('predict/' + gw).catch(() => null);
+    if (rec) for (const p of rec.res.players) if (out[p.id] != null && (!match || p.games === 1)) out[p.id] = p.mean;
+    return out;
+  };
   const running = gw => `<div class="tile"><div class="ct">Playing Gameweek ${gw}<span>${RUNS.toLocaleString('en-AU')} times</span></div><div class="run"><i id="runbar" style="width:${job ? job.sim.runs / RUNS * 100 : 0}%"></i></div></div>`;
 
   // The forecast for the gameweek that is on or next: { rec } when there is one to
@@ -81,7 +100,7 @@
     play(gw + ':' + inputs, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
       made[gw] = { gw, squadGw, at: Date.now(), inputs, solo: !!solo, late: began, res };
       A.archive.put((solo ? 'solo/' : 'predict/') + gw, made[gw]);
-      if (['predict', 'gameweek', 'team', 'live', 'plan'].includes(A.where().name)) A.soft();
+      if (['predict', 'gameweek', 'team', 'live', 'plan', 'match', 'player'].includes(A.where().name)) A.soft();
     });
     return { wait: true };
   }
@@ -569,7 +588,7 @@
       if (pool.key !== key) return;
       const g = pool.want.find(x => !pool.mean[x]);
       if (!g) { pool.sim = null; if (A.where().name === 'plan') A.soft(); return; }
-      if (!pool.sim || pool.sim.gw !== g) pool.sim = { gw: g, run: Predict.simulator(Predict.model(c.b, c.f, g, ids), [], Predict.seedFor(g, [S.entry])) };
+      if (!pool.sim || pool.sim.gw !== g) pool.sim = { gw: g, run: Predict.simulator(Predict.model(c.b, c.f, g, ids, true), [], Predict.seedFor(g, [S.entry])) };
       const { run } = pool.sim;
       run.step(250); pool.done += 250;
       if (run.runs >= runs(g)) pool.mean[g] = Object.fromEntries(run.result().players.map(p => [p.id, p.mean]));
@@ -635,7 +654,7 @@
     }
 
     const newX = m.mean + after + change;
-    const tiles = `<div class="three"><div class="st s"><b>${ready || span === 1 ? newX.toFixed(1) : '–'}</b><span>Expected</span></div><div class="st s"><b style="color:${plan.moves.length && ready ? `var(--${change >= 0 ? 'accent' : 'down'})` : 'inherit'}">${plan.moves.length && ready ? one(change) : '–'}</b><span>Change</span></div><div class="st s"><b${bank < 0 ? ' style="color:var(--down)"' : ''}>${FPL.money(bank)}</b><span>Bank</span></div></div>`;
+    const tiles = `<div class="three"><div class="st s"><b>${ready || span === 1 ? newX.toFixed(1) : '–'}</b><span>Expected</span></div><div class="st s"><b style="color:${plan.moves.length && ready ? `var(--${change >= 0 ? 'accent' : 'down'})` : 'inherit'}">${plan.moves.length && ready ? one(change) : '–'}</b><span>Change</span></div><div class="st s"><b${bank < 0 ? ' style="color:var(--down)"' : ''}>${FPL.money(bank)}m</b><span>Bank</span></div></div>`;
     const left = Number.isFinite(free) ? Math.max(0, free - plan.moves.length) : '∞';
     const made = plan.moves.length ? `<div class="tile pls"><div class="ct">Your plan<span>${hits ? `−${hits} hit` : `${left} free left`}</span></div>${plan.moves.map((mv, i) => `<a data-act="plan-undo" data-i="${i}" aria-label="Undo">${A.swap(c, { in: mv.in, out: mv.out, gain: ready ? Number(gain(mv).toFixed(1)) : null })}<i class="plx"></i></a>`).join('')}</div>` : '';
     const TYPES = [[1, 'Goalkeepers'], [2, 'Defenders'], [3, 'Midfielders'], [4, 'Forwards']];

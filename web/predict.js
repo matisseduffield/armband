@@ -49,7 +49,8 @@
 
   // ids: the players to follow (everyone in a tracked squad). Answers
   // { gw, matches: [{ id, h, a, lh, la }], players: [{ id, team, type, games: [{ match, home }], ... rates }] }.
-  function model(bootstrap, fixtures, gw, ids) {
+  // whole: ids is everybody who plays, so nobody else has to stand in for the bonus race.
+  function model(bootstrap, fixtures, gw, ids, whole) {
     const played = (fixtures || []).filter(f => f.finished && f.team_h_score != null && f.team_a_score != null);
     const T = {};
     for (const t of bootstrap.teams) T[t.id] = { g: 0, gf: 0, ga: 0, xg: 0, xa: 0, assists: 0, keeper: null };
@@ -112,7 +113,7 @@
         bps: clamp((e.bps - returns) / per90, 3, 28) * trust + M.bps.base[type] * (1 - trust),
       });
     }
-    return { gw, avg, matches, players };
+    return { gw, avg, matches, players, whole: !!whole };
   }
 
   // FPL keeps two fitness figures a player: for the gameweek that is current and for the one after it.
@@ -319,10 +320,10 @@
           rank(bps[i]);
         }
         // The players nobody here owns are in the race for bonus too.
-        for (let o = 0; o < others && o < 3; o++) rank(M.bps.scorer + gauss() * M.bps.noise);
-        if (let_in === 0) rank(M.bps.keptOut + gauss() * M.bps.noise);
+        for (let o = 0; !mod.whole && o < others && o < 3; o++) rank(M.bps.scorer + gauss() * M.bps.noise);
+        if (!mod.whole && let_in === 0) rank(M.bps.keptOut + gauss() * M.bps.noise);
       }
-      for (const base of M.bps.field) rank(base + gauss() * M.bps.noise);
+      if (!mod.whole) for (const base of M.bps.field) rank(base + gauss() * M.bps.noise);
       for (let s = 0; s < 2; s++) {
         const who = g.sides[s].who;
         for (let k = 0; k < who.length; k++) {
@@ -478,5 +479,12 @@
     return { h: h / t, d: d / t, a: a / t };
   }
 
-  return { M, FIRST, rewind, asPicked, fitness, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome };
+  // The three as whole percentages that add to 100: what rounding leaves over goes to the likeliest.
+  function percents(o) {
+    const pc = [o.h, o.d, o.a].map(v => Math.round(v * 100));
+    pc[pc.indexOf(Math.max(...pc))] += 100 - pc[0] - pc[1] - pc[2];
+    return pc;
+  }
+
+  return { M, FIRST, rewind, asPicked, fitness, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome, percents };
 });
