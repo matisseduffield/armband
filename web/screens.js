@@ -367,7 +367,7 @@
     if (season) return top + `<div class="pad">${seg}${await seasonCharts(ids)}</div>`;
 
     // Everyone needs a league to list: with none chosen there is only the people you track.
-    const scope = S.league ? ui.scope || 'tracked' : 'tracked', near = scope === 'tracked', cols = near ? 'grid-template-columns:38px 1fr 40px 58px 58px' : 'grid-template-columns:38px 1fr 44px 66px';
+    const scope = S.league ? ui.scope || 'tracked' : 'tracked', near = scope === 'tracked' && ids.length > 1, cols = near ? 'grid-template-columns:38px 1fr 40px 58px 58px' : 'grid-template-columns:38px 1fr 44px 66px';
     const pick = `<div class="seg"><button data-act="set" data-k="scope" data-v="tracked" class="${scope === 'tracked' ? 'on' : ''}">Group</button><button data-act="set" data-k="scope" data-v="all" class="${scope === 'all' ? 'on' : ''}">Whole league</button></div>`;
     let rows, more = '';
     if (scope === 'all') {

@@ -704,7 +704,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .dnl div { min-width: 0; }
 .dnl em { font-style: normal; font-size: 15px; font-weight: 780; }
 /* Report captains: manager, the pick, and the best they had. */
-.capr { display: grid; grid-template-columns: 60px 1fr 1fr; gap: 6px; align-items: center; padding: 7px 0; }
+.capr { display: grid; grid-template-columns: 76px 1fr 1fr; gap: 6px; align-items: center; padding: 7px 0; }
 .capr + .capr { border-top: 1px solid var(--line); }
 .capr > b.dot { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 720; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .capr > b.dot:before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
@@ -811,6 +811,8 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .three.more > .st:nth-child(n) { margin-top: 0; box-shadow: none; }
 .three.more > .st + .st { box-shadow: inset 1px 0 0 var(--line); }
 .three.more .st b { font-size: 18px; }
+.ts-big .three.more { grid-template-columns: 1fr 1fr; row-gap: 12px; }
+.ts-big .three.more > .st:nth-child(3) { box-shadow: none; }
 .mdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; flex: none; }
 .ringb { position: relative; width: calc(64px * var(--ts, 1)); height: calc(64px * var(--ts, 1)); }
 .ringb > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
@@ -972,13 +974,6 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .pf-r b { margin-left: auto; font-weight: 700; min-width: 0; text-align: right; }
 .pf-r b.warn { color: var(--warn); }
 .pf-r:after { content: ""; width: 7px; height: 7px; border-top: 2px solid var(--faint); border-right: 2px solid var(--faint); transform: rotate(45deg); margin-right: 3px; flex: none; }
-.gts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.gts.odd > :last-child { grid-column: span 2; }
-.gt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px; border-radius: 18px; background: var(--card); color: inherit; text-decoration: none; text-align: left; min-width: 0; }
-.gt i { width: 34px; height: 34px; border-radius: 11px; background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
-.gt i svg { width: 19px; height: 19px; }
-.gt b { font-size: 15.5px; font-weight: 750; }
-.gt small { font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .seg2 { display: flex; margin-left: auto; background: var(--raised); border-radius: 11px; padding: 3px; }
 .seg2 button { font-size: 13px; font-weight: 700; padding: 6px 11px; border-radius: 8px; color: var(--muted); }
 .seg2 button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
@@ -1252,3 +1247,12 @@ a.three { color: inherit; text-decoration: none; }
 .gwl:before, .gwl:after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .ct + .gwl { margin-top: 4px; }
 .bh { color: var(--muted); font-weight: 600; }
+/* Report: a card a chapter, its charts one under the other. */
+.rct { font-size: 19px; font-weight: 780; letter-spacing: -.3px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: baseline; }
+.rct span { font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
+.tile.xi > .rct { margin-left: 18px; margin-right: 18px; }
+.rch section + section { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
+.rtop .three { background: none; border-top: 1px solid var(--line); border-radius: 0; margin-top: 14px; padding: 14px 0 0; }
+.capr.caph { padding: 0 0 2px; } .capr.caph span { font-size: 12px; color: var(--muted); padding-left: 6px; } .capr.caph + .capr { border-top: 0; }
+.ts-big .capr { grid-template-columns: minmax(0, 3.6fr) minmax(0, 4fr) minmax(0, 4fr); } .ts-big .capr svg.sh { display: none; } .ts-big .capr .cc { padding-left: 7px; }
+.ts-big .owr:not(.solo) { grid-template-columns: calc(38px * var(--ts, 1)) minmax(0, 1fr) calc(40px * var(--ts, 1)) calc(48px * var(--ts, 1)); } .ts-big .owr em { display: none; }
