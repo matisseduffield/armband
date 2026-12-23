@@ -1,10 +1,9 @@
-// "Your season" under More: the season looked back on. Your points against the
+// "My season", the Team tab's second view: the season looked back on. Your points against the
 // group's and everyone's, your rank and your place, what each transfer brought
 // and what each chip was worth.
 (function () {
   'use strict';
   const A = App, { S, ui, get, core, h, head, num, who, screens, acts } = A;
-  const back = ['#/more', 'More'];
   const CHIP = { wildcard: 'Wildcard', freehit: 'Free Hit', bboost: 'Bench Boost', '3xc': 'Triple Captain' };
   const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
   const weeksWord = n => n === 1 ? '1 gameweek' : n + ' gameweeks';
@@ -15,8 +14,8 @@
     const all = await Promise.all(ids.map(id => get(`entry/${id}/history/`).then(x => ({ id, weeks: x.current || [], chips: x.chips || [] }), () => null)));
     const mine = all[0];
     if (!mine) throw { code: 'unavailable' };
-    const weeks = mine.weeks, top = head('Your season', { back });
-    if (!weeks.length) return top + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">Nothing to look back on yet. This fills in after your first gameweek.</p></div></div>`;
+    const weeks = mine.weeks, top = head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad">${A.teamTabs('season')}`;
+    if (!weeks.length) return top + `<div class="tile"><p class="lead" style="padding:0">Nothing to look back on yet. This fills in after your first gameweek.</p></div></div>`;
     const gws = weeks.map(w => w.event), last = weeks[weeks.length - 1], others = all.filter(Boolean);
 
     // ---- Points each gameweek, against the group and everyone ----
@@ -25,14 +24,14 @@
     const gameAvg = gws.map(g => { const e = c.b.events.find(v => v.id === g); return e && e.average_entry_score ? e.average_entry_score : null; });
     const pts = weeks.map(w => w.points), peak = Math.max(...pts, ...groupAvg.filter(v => v != null), ...gameAvg.filter(v => v != null), 1);
     const step = [10, 20, 25, 30, 40, 50, 60, 80, 100].find(st => st * 3 >= peak) || Math.ceil(peak / 3);
-    const series = [{ name: 'Everyone', values: gameAvg, color: 'var(--faint)', dash: true }];
+    const series = [{ name: 'FPL avg', values: gameAvg, color: 'var(--faint)', dash: true }];
     if (others.length > 1) series.push({ name: 'Group', values: groupAvg, color: 'var(--muted)' });
     series.push({ name: 'You', values: pts, color: 'var(--m1)', bold: true, width: 3 });
     const beat = avg => weeks.filter((w, i) => avg[i] != null && w.points > avg[i]).length, counted = avg => avg.filter(v => v != null).length;
     const take = others.length > 1 && counted(groupAvg)
       ? `${beat(groupAvg)}/${counted(groupAvg)} above the group`
       : counted(gameAvg) ? `${beat(gameAvg)}/${counted(gameAvg)} above average` : '';
-    const points = `<div class="tile"><div class="ct">Points by gameweek<span>${take || num(last.total_points) + ' in all'}</span></div>${Charts.lines(series, { top: step * 3, bot: 0, ticks: [0, step, step * 2, step * 3], labels: gws, h: 160, gut: 66 })}</div>`;
+    const points = `<div class="tile"><div class="ct">Points by gameweek<span>${take || num(last.total_points) + ' in all'}</span></div>${Charts.lines(series, { top: step * 3, bot: 0, ticks: [0, step, step * 2, step * 3], labels: gws, h: 160, gut: 80 })}</div>`;
 
     // ---- Overall rank, on a scale where each step is ten times the one before ----
     let rank = '';
@@ -93,17 +92,17 @@
         const v = FPL.chipWorth(x.name, r.m, g.players, old);
         if (v == null) return undefined;
         const three = x.name === '3xc' && r.m.lineup.find(l => l.mult === 3);
-        return { v, note: x.name === 'bboost' ? 'from the bench' : x.name === '3xc' ? (three ? `more from ${(c.el[three.id] || {}).web_name || 'the captain'}` : 'the captain didn’t play') : 'against the squad it replaced' };
+        return { v, note: x.name === 'bboost' ? '' : x.name === '3xc' ? (three ? `more from ${(c.el[three.id] || {}).web_name || 'the captain'}` : 'the captain didn’t play') : '' };
       } catch { return undefined; }
     }));
     const chips = `<div class="tile"><div class="ct">Chips played</div>${used.length ? used.map((x, i) => {
       const w = worth[i];
-      return `<div class="mv chip"><div><b>${CHIP[x.name] || h(x.name)}</b><small>Gameweek ${x.event}${w ? ' · ' + h(w.note) : w === undefined ? ' · data missing' : ''}</small></div><em class="${w && w.v > 0 ? 'p' : w && w.v < 0 ? 'n' : ''}">${w ? signed(w.v) : ''}</em></div>`;
+      return `<div class="mv chip"><div><b>${CHIP[x.name] || h(x.name)}</b><small>Gameweek ${x.event}${w ? (w.note ? ' · ' + h(w.note) : '') : w === undefined ? ' · data missing' : ''}</small></div><em class="${w && w.v > 0 ? 'p' : w && w.v < 0 ? 'n' : ''}">${w ? signed(w.v) : ''}</em></div>`;
     }).join('') : `<p class="lead" style="padding:0">None played yet.</p>`}</div>`;
 
     const from1 = await A.start(), grp = others.length > 1 ? FPL.places(others.filter(x => x.weeks.length).map(x => [x.id, x.weeks[x.weeks.length - 1].total_points - A.carried(x.weeks, from1)]))[me] : null;
-    const tiles = `<div class="three"><div class="st"><b>${num(last.total_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(last.overall_rank)}</b><span>Overall</span></div><div class="st"><b>${grp ? FPL.ordinal(grp) : last.points}</b><span>${grp ? 'In the group' : 'GW' + last.event}</span></div></div>`;
-    return top + `<div class="pad">${tiles}${points}${rank}${place}${transfers}${chips}</div>`;
+    const tiles = `<div class="three"><div class="st"><b>${num(last.total_points)}</b><span>Points</span></div><div class="st"><b>${FPL.short(last.overall_rank)}</b><span>Overall</span></div><div class="st"><b>${grp ? FPL.ordinal(grp) : last.points}</b><span>${grp ? `Of ${others.filter(x => x.weeks.length).length} in group` : 'GW' + last.event}</span></div></div>`;
+    return top + `${tiles}${points}${rank}${place}${transfers}${chips}</div>`;
   };
   acts['moves-more'] = () => { ui.movesN = 999; A.draw(); };
 })();

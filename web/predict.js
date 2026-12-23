@@ -49,7 +49,8 @@
 
   // ids: the players to follow (everyone in a tracked squad). Answers
   // { gw, matches: [{ id, h, a, lh, la }], players: [{ id, team, type, games: [{ match, home }], ... rates }] }.
-  function model(bootstrap, fixtures, gw, ids) {
+  // whole: ids is everybody who plays, so nobody else has to stand in for the bonus race.
+  function model(bootstrap, fixtures, gw, ids, whole) {
     const played = (fixtures || []).filter(f => f.finished && f.team_h_score != null && f.team_a_score != null);
     const T = {};
     for (const t of bootstrap.teams) T[t.id] = { g: 0, gf: 0, ga: 0, xg: 0, xa: 0, assists: 0, keeper: null };
@@ -93,8 +94,7 @@
       const e = el[id];
       if (!e || !T[e.team]) continue;
       const t = T[e.team], type = e.element_type, g = Math.max(t.g, 1), mins = e.minutes || 0, starts = e.starts || 0;
-      const c = e.chance_of_playing_this_round;
-      const fit = c != null ? c / 100 : e.status === 'a' ? 1 : e.status === 'd' ? 0.5 : 0;
+      const fit = fitness(e, bootstrap, gw);
       const per90 = Math.max(mins, M.minMinutes) / 90, trust = Math.min(1, mins / M.minMinutes);
       const perStart = starts ? Math.min(90, mins / starts) : 0;
       const need = R.defensive.need[type], dc = (e.defensive_contribution || 0) / per90;
@@ -113,16 +113,67 @@
         bps: clamp((e.bps - returns) / per90, 3, 28) * trust + M.bps.base[type] * (1 - trust),
       });
     }
-    return { gw, avg, matches, players };
+    return { gw, avg, matches, players, whole: !!whole };
+  }
+
+  // FPL keeps two fitness figures a player: for the gameweek that is current and for the one after it.
+  const upcoming = bootstrap => ((bootstrap.events || []).find(e => e.is_next) || {}).id;
+  const chance = (bootstrap, gw) => gw >= upcoming(bootstrap) ? 'chance_of_playing_next_round' : 'chance_of_playing_this_round';
+
+  // How likely a player is to be available in a gameweek, 0 to 1. FPL says so for the next gameweek only.
+  // Further on, a doubt halves with each week, and a player who is out stays out until the day in his
+  // news ("Expected back 4 Jan", "Suspended until 28 Dec"), or throughout when it names no day.
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function fitness(e, bootstrap, gw) {
+    const c = e[chance(bootstrap, gw)], now = c != null ? c / 100 : e.status === 'a' ? 1 : e.status === 'd' ? 0.5 : 0;
+    const on = gw - upcoming(bootstrap); // weeks past the next one
+    if (!(on > 0) || now === 1 || e.status === 'u') return now;
+    if (now > 0) return 1 - (1 - now) / 2 ** on;
+    const day = /(?:back|until)\s+(\d{1,2})\s+([A-Z][a-z]{2})/.exec(e.news || ''), at = Date.parse(((bootstrap.events || []).find(x => x.id === gw) || {}).deadline_time);
+    if (!day || !MONTHS.includes(day[2]) || !Number.isFinite(at)) return 0;
+    // The news leaves out the year: the one that puts the day nearest the deadline.
+    const year = new Date(at).getUTCFullYear(), days = [year - 1, year, year + 1].map(y => Date.UTC(y, MONTHS.indexOf(day[2]), Number(day[1])));
+    return days.sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0] <= at ? 1 : 0;
+  }
+
+  // FPL's answers put back to how they stood at an earlier gameweek's deadline, to play a week that has
+  // been and gone: results and players' figures from the weeks before it and nothing since. weeks: the
+  // live answers of every gameweek before it. FPL keeps no old injury news, so everyone counts as fit.
+  // Fair only once a few weeks have been played (FIRST): before that the figures say too little.
+  const FIRST = M.priorGames + 1;
+  const COUNTED = ['minutes', 'starts', 'goals_scored', 'assists', 'clean_sheets', 'saves', 'yellow_cards', 'bps', 'defensive_contribution', 'expected_goals', 'expected_assists', 'expected_goals_conceded'];
+  function rewind(bootstrap, fixtures, gw, weeks) {
+    const sums = {};
+    for (const w of weeks) for (const e of w.elements) { const t = sums[e.id] ||= {}; for (const k of COUNTED) t[k] = (t[k] || 0) + num(e.stats[k]); }
+    const none = Object.fromEntries(COUNTED.map(k => [k, 0]));
+    const deadline = Date.parse((bootstrap.events.find(e => e.id === gw) || {}).deadline_time);
+    const later = f => f.event == null || f.event >= gw || Date.parse(f.kickoff_time) >= deadline;
+    return {
+      bootstrap: {
+        ...bootstrap,
+        events: bootstrap.events.map(e => ({ ...e, is_current: e.id === gw - 1, is_next: e.id === gw })),
+        elements: bootstrap.elements.map(e => ({ ...e, ...none, ...sums[e.id], status: 'a', news: '', chance_of_playing_this_round: null, chance_of_playing_next_round: null })),
+      },
+      fixtures: fixtures.map(f => later(f) ? { ...f, started: false, finished: false, finished_provisional: false, team_h_score: null, team_a_score: null } : f),
+    };
+  }
+  // A squad as it was picked: FPL moves the substitutes who came on into the eleven once a gameweek is over.
+  function asPicked(picks) {
+    const rows = picks.picks.map(p => ({ ...p })), at = id => rows.find(p => p.element === id);
+    for (const s of (picks.automatic_subs || []).slice().reverse()) {
+      const on = at(s.element_in), off = at(s.element_out);
+      if (on && off) [on.position, off.position] = [off.position, on.position];
+    }
+    return { ...picks, picks: rows, automatic_subs: [] };
   }
 
   // The managers' fifteens. list: [{ id, picks (the picks answer), before (season total before this gameweek) }].
-  function squads(list, types) {
+  function squads(list, types, hitsWeek = true) {
     return list.map(({ id, picks, before }) => {
       const rows = picks.picks.slice().sort((a, b) => a.position - b.position);
       const h = picks.entry_history || {};
       return {
-        id, chip: picks.active_chip || null, hits: h.event_transfers_cost || 0,
+        id, chip: picks.active_chip || null, hits: h.event_transfers_cost || 0, keep: hitsWeek ? 0 : h.event_transfers_cost || 0,
         before: before != null ? before : (h.total_points || 0) - (h.points || 0) + (h.event_transfers_cost || 0),
         els: rows.map(p => p.element), types: rows.map(p => p.element_type || types[p.element]),
         captain: rows.findIndex(p => p.is_captain), vice: rows.findIndex(p => p.is_vice_captain),
@@ -269,10 +320,10 @@
           rank(bps[i]);
         }
         // The players nobody here owns are in the race for bonus too.
-        for (let o = 0; o < others && o < 3; o++) rank(M.bps.scorer + gauss() * M.bps.noise);
-        if (let_in === 0) rank(M.bps.keptOut + gauss() * M.bps.noise);
+        for (let o = 0; !mod.whole && o < others && o < 3; o++) rank(M.bps.scorer + gauss() * M.bps.noise);
+        if (!mod.whole && let_in === 0) rank(M.bps.keptOut + gauss() * M.bps.noise);
       }
-      for (const base of M.bps.field) rank(base + gauss() * M.bps.noise);
+      if (!mod.whole) for (const base of M.bps.field) rank(base + gauss() * M.bps.noise);
       for (let s = 0; s < 2; s++) {
         const who = g.sides[s].who;
         for (let k = 0; k < who.length; k++) {
@@ -314,18 +365,18 @@
         for (let i = 0; i < n; i++) { sum[i] += pts[i]; sq[i] += pts[i] * pts[i]; }
         let high = -999, sharing = 0;
         for (let m = 0; m < nm; m++) {
-          const s = score[m] = squadScore(squad[m], pts, on);
+          const s = score[m] = squadScore(squad[m], pts, on) + (squad[m].keep || 0); // the week's score, as the group counts it
           hist[m][clamp(s + LOW, 0, SPAN - 1)]++; total[m] += s;
           if (s > high) { high = s; sharing = 1; } else if (s === high) sharing++;
         }
         for (let m = 0; m < nm; m++) {
           if (score[m] === high) top[m] += 1 / sharing;
           // Where the season total would leave them among the group, and who they out-scored this week.
-          const mine = squad[m].before + score[m];
+          const mine = squad[m].before + score[m] - (squad[m].keep || 0);
           let ahead = 0;
           for (let o = 0; o < nm; o++) {
             if (o === m) continue;
-            if (squad[o].before + score[o] > mine) ahead++;
+            if (squad[o].before + score[o] - (squad[o].keep || 0) > mine) ahead++;
             if (score[m] > score[o]) beat[m][o] += 1; else if (score[m] === score[o]) beat[m][o] += 0.5;
           }
           place[m][ahead]++;
@@ -406,9 +457,9 @@
 
   // A fingerprint of what a prediction was made from: a different one means run it again.
   function inputs(mod, mgrs, bootstrap) {
-    const el = FPL.byId(bootstrap.elements);
-    const squadsText = mgrs.map(m => [m.id, m.chip, m.hits, m.captain, m.vice, m.els.join('.')].join(':')).join('|');
-    const news = mod.players.map(p => `${p.id}:${el[p.id].chance_of_playing_this_round ?? ''}${el[p.id].status}`).join(',');
+    const el = FPL.byId(bootstrap.elements), figure = chance(bootstrap, mod.gw);
+    const squadsText = mgrs.map(m => [m.id, m.chip, m.hits, m.keep || 0, m.captain, m.vice, m.els.join('.')].join(':')).join('|');
+    const news = mod.players.map(p => `${p.id}:${el[p.id][figure] ?? ''}${el[p.id].status}`).join(',');
     let h = 2166136261;
     for (const ch of squadsText + '#' + news + '#' + mod.matches.map(m => m.id).join('.')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
     return (h >>> 0).toString(36);
@@ -428,5 +479,12 @@
     return { h: h / t, d: d / t, a: a / t };
   }
 
-  return { M, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome };
+  // The three as whole percentages that add to 100: what rounding leaves over goes to the likeliest.
+  function percents(o) {
+    const pc = [o.h, o.d, o.a].map(v => Math.round(v * 100));
+    pc[pc.indexOf(Math.max(...pc))] += 100 - pc[0] - pc[1] - pc[2];
+    return pc;
+  }
+
+  return { M, FIRST, rewind, asPicked, fitness, model, squads, squadScore, simulator, now, seedFor, reading, weight, inputs, outcome, percents };
 });

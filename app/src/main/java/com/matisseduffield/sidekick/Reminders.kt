@@ -16,8 +16,8 @@ import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
 
 /**
- * Deadline reminders. The page plans them (web/native.js: a day and two hours
- * before each of the next few deadlines, as switched on in Settings) and sends
+ * Reminders. The page plans them (web/native.js: a day and two hours before each
+ * of the next few deadlines, and when the teams are out, as switched on in Settings) and sends
  * the list; each one is an inexact alarm that shows a notification when it goes
  * off. Opening the app sends the list again, so a moved deadline is picked up.
  *
@@ -59,6 +59,8 @@ object Reminders {
             val intent = Intent(context, Receiver::class.java)
                 .putExtra("title", item.optString("title", "Fantasy Sidekick"))
                 .putExtra("body", item.optString("body"))
+                .putExtra("route", item.optString("route", "team"))
+                .putExtra("id", item.optString("id"))
             val pending = PendingIntent.getBroadcast(context, i, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             alarms.setWindow(AlarmManager.RTC_WAKEUP, at, WINDOW_MS, pending)
         }
@@ -79,12 +81,10 @@ object Reminders {
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Deadline reminders", NotificationManager.IMPORTANCE_DEFAULT))
-            val open = PendingIntent.getActivity(
-                context, 0,
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_DEFAULT))
+            // A tap opens the screen it is about: the squad before a deadline, the forecast once teams are out.
+            val route = intent.getStringExtra("route")?.takeIf { Regex("^[a-z]+$").matches(it) } ?: "team"
+            val open = Widgets.open(context, route)
             val note = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(intent.getStringExtra("title") ?: "Fantasy Sidekick")
@@ -92,7 +92,7 @@ object Reminders {
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()
-            runCatching { NotificationManagerCompat.from(context).notify(1, note) }
+            runCatching { NotificationManagerCompat.from(context).notify(100 + (intent.getStringExtra("id") ?: "").hashCode().mod(1000), note) }
         }
     }
 }

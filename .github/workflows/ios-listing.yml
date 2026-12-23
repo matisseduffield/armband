@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review."
+        description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review. testers: internal TestFlight group Team with the account holder."
         type: choice
-        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit]
+        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit, testers]
         default: look
       version:
         description: "The version the listing is for (send and submit)"
@@ -56,3 +56,10 @@ jobs:
           MODE: ${{ inputs.mode }}
           BUILD: ${{ inputs.build }}
         run: STEP="${MODE#review-}" ruby store/ios/resubmit.rb
+      - name: Testers
+        if: inputs.mode == 'testers'
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: ruby store/ios/testers.rb
