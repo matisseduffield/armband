@@ -510,6 +510,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .bench .pl.pc .nm { background: rgba(0,0,0,.22); }
 [data-theme="light"] .bench .pl.pc .nm { background: rgba(0,0,0,.06); }
 .bench .pl.pc .pts { background: rgba(0,0,0,.35); }
+[data-theme="light"] .bench .pl.pc .pts:not(.big) { background: rgba(0,0,0,.06); }
 .bench .prow { gap: 6px; }
 .pitch { padding: 12px 6px 12px; }
 .bench { padding: 10px 6px; }
