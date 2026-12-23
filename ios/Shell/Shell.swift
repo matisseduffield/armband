@@ -162,8 +162,8 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
       const was = console.error;
       console.error = (...a) => { say('console.error: ' + a.join(' ')); was.apply(console, a); };
       addEventListener('DOMContentLoaded', () => say('loaded ' + location.href));
-      // What the page has drawn a few seconds in.
-      setTimeout(() => { const v = document.getElementById('view'); say('after 4s: ' + location.href + ', drawn ' + (v ? v.innerHTML.length : -1) + ' characters, stored ' + localStorage.length + ', App ' + typeof window.App); }, 4000);
+      // What the page has drawn a few seconds after it loaded (a slow simulator can take that long to load it).
+      addEventListener('DOMContentLoaded', () => setTimeout(() => { const v = document.getElementById('view'); say('after 4s: ' + location.href + ', drawn ' + (v ? v.innerHTML.length : -1) + ' characters, stored ' + localStorage.length + ', App ' + typeof window.App); }, 4000));
     })();
     """#
 
