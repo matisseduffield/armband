@@ -8,6 +8,7 @@ Predictions: every gameweek played out thousands of times, with each rival's lik
 Report: the week just gone, who won it, how the group did, captains and transfers.
 Your season: your points against the group and everyone, your rank, what each transfer and chip was worth.
 Team: your squad on the pitch with this week's transfers, each player's next opponent and the season's form.
+Plan transfers: try swaps up to five gameweeks ahead and see what they are worth.
 Players, Prices and Team news: the numbers that matter, your players about to rise or fall, and who is doubtful.
 House rules: your group's own penalties and bonuses, kept beside the official totals.
 Invite your group: one link sets a friend up with your league and rivals.
