@@ -428,12 +428,12 @@
     const gw = done.includes(Number(asked)) ? Number(asked) : done[done.length - 1];
     const N = A.native, canShare = gw && (!N.inApp || N.pics);
     // Opened from another report's list: an arrow back to it.
-    const lead = over => A.weekTop(c, over ? gw : 0, 'report', { tag: over && !final ? 'Provisional' : '', side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' });
+    const lead = (over, bare) => A.weekTop(c, over ? gw : 0, 'report', { tag: over && !final ? 'Provisional' : '', side: canShare && over && !bare ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' });
     if (!gw) return lead('') + `<div class="tile"><p class="lead" style="padding:0">The first report comes when the first gameweek is over.</p></div></div>`;
     const ev = c.b.events.find(e => e.id === gw), final = !!(ev.finished && ev.data_checked);
     let made;
     try { made = await reportFor(c, gw, final); }
-    catch (e) { if (e.code !== 'notfound') throw e; return lead(gw) + `<div class="tile"><p class="lead" style="padding:0">You had no team in Gameweek ${gw}.</p></div></div>`; }
+    catch (e) { if (e.code !== 'notfound') throw e; return lead(gw, true) + `<div class="tile"><p class="lead" style="padding:0">You had no team in Gameweek ${gw}.</p></div></div>`; }
     const rec = weekView(made), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
     shown = { gw, rec };
     const pn = id => h((rec.players[id] || { n: 'Player' }).n), nm = id => h(who(id));

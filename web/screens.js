@@ -365,8 +365,10 @@
     // The same view of the week next door, or the first that week has.
     const to = n => { const v = weekViews(c, n); return (v.find(x => x[0] === on) || (on === 'race' || on === 'report' ? v.find(x => x[0] === 'predict') : null) || v[0])[2]; };
     const go = (n, mark) => n ? `<a href="${to(n)}" data-act="week" aria-label="Gameweek ${n}">${mark}</a>` : '<i></i>';
-    const v = weekViews(c, gw), top = A.weekHead(gw, { ...o, side: '' });
-    return top.replace('</b>', `</b><span class="wk wkh">${o.side || ''}${go(all[at - 1], '‹')}${go(all[at + 1], '›')}</span>`) + `<div class="pad">${v.length > 1 ? tabSeg(v, on) : ''}`;
+    const v = weekViews(c, gw), top = A.weekHead(gw, { ...o, side: '', tag: '' }).replace('<b>', '<b data-min=".6">');
+    // Live or Provisional sits by the league's name, so the heading keeps its line.
+    const said = o.tag ? `<em class="${o.live ? 'live' : ''}">${o.tag}</em>` : '';
+    return (said && !S.league ? top.replace('<div class="h1">', `<div class="lg"><span>${said}</span></div><div class="h1">`) : top.replace('</span></div><div class="h1">', `${said && ' · '}${said}</span></div><div class="h1">`)).replace('</b>', `</b><span class="wk wkh">${o.side || ''}${go(all[at - 1], '‹')}${go(all[at + 1], '›')}</span>`) + `<div class="pad">${v.length > 1 ? tabSeg(v, on) : ''}`;
   };
   A.teamTabs = on => tabSeg([['squad', 'Squad', '#/team'], ['season', 'My season', '#/season']], on);
   A.playerTabs = on => tabSeg([['players', 'Players', '#/players'], ['prices', 'Prices', '#/prices'], ['news', 'News', '#/news'], ['table', 'Table', '#/clubs'], ['run', 'Difficulty', '#/clubs/run']], on);
