@@ -127,6 +127,10 @@ test('predict: reading a result: who counts for whom, differentials, the armband
     Predict.inputs(play([[1, w => picksFor(w, STRONG, 5)]], 10).mod, Predict.squads([{ id: 1, picks: picksFor(world(), STRONG, 5) }], {}), world().bootstrap));
 });
 
+test('percents: whole numbers that always add to 100', () => {
+  for (const [h, a] of [[1.4, 1.3], [1.8, 0.9], [1.2, 1.2], [0.3, 4]]) assert.equal(Predict.percents(Predict.outcome(h, a)).reduce((t, v) => t + v, 0), 100);
+});
+
 test('outcome: the three chances add to one, the stronger side is favoured, equal sides are level', () => {
   const P = require('../web/predict.js');
   const a = P.outcome(1.8, 0.9), b = P.outcome(1.2, 1.2);
@@ -162,4 +166,59 @@ test('predict: during the gameweek, matches over stand as they are and only what
     assert.ok(Math.abs(m.week.reduce((a, b) => a + b, 0) - 1) < 0.01);
     assert.ok(Math.abs(m.dist.p.reduce((a, b) => a + b, 0) - 1) < 0.02);
   }
+});
+
+test('the coming gameweek goes by FPL\'s fitness figure for next round, the current one by this round', () => {
+  const w = world(), e = w.bootstrap.elements.find(x => x.minutes === 360), id = e.id;
+  e.chance_of_playing_this_round = 0; e.chance_of_playing_next_round = 100;   // banned this week, back for the next
+  const start = events => Predict.model({ ...w.bootstrap, events }, w.fixtures, 5, [id]).players[0].start;
+  assert.ok(start([{ id: 4, is_current: true }, { id: 5, is_next: true }]) > 0.5);
+  assert.strictEqual(start([{ id: 5, is_current: true }, { id: 6, is_next: true }]), 0);
+});
+
+test('predict: fitness further ahead follows the news', () => {
+  const events = [17, 18, 19, 20].map((id, i) => ({ id, is_next: i === 0, deadline_time: ['2026-12-26T11:00:00Z', '2026-12-29T18:00:00Z', '2027-01-01T18:30:00Z', '2027-01-05T18:00:00Z'][i] }));
+  const at = (e, gw) => Predict.fitness(e, { events }, gw);
+  const well = { status: 'a', chance_of_playing_next_round: null, news: '' };
+  assert.equal(at(well, 20), 1);
+  const doubt = { status: 'd', chance_of_playing_next_round: 50, news: 'Knock - 50% chance of playing' };
+  assert.deepEqual([17, 18, 19].map(g => at(doubt, g)), [0.5, 0.75, 0.875]);
+  const back = { status: 'i', chance_of_playing_next_round: 0, news: 'Knee injury - Expected back 04 Jan' };
+  assert.deepEqual([17, 18, 19, 20].map(g => at(back, g)), [0, 0, 0, 1], 'over the new year');
+  const banned = { status: 's', chance_of_playing_next_round: 0, news: 'Suspended until 28 Dec' };
+  assert.deepEqual([17, 18].map(g => at(banned, g)), [0, 1]);
+  const long = { status: 'i', chance_of_playing_next_round: 0, news: 'Knee injury - Unknown return date' };
+  assert.equal(at(long, 20), 0);
+  const gone = { status: 'u', chance_of_playing_next_round: 0, news: 'Has joined another club on loan until 1 Jan' };
+  assert.equal(at(gone, 20), 0);
+});
+
+test('predict: a blank gameweek is worth nothing and a double counts both matches', () => {
+  const w = world(), id = w.bootstrap.elements.find(e => e.team === 1 && e.element_type === 4).id, base = w.fixtures[w.fixtures.length - 1];
+  const mean = extra => { const sim = Predict.simulator(Predict.model(w.bootstrap, w.fixtures.concat(extra), 6, [id]), [], 3); sim.step(4000); return sim.result().players[0].mean; };
+  const game = (n, h, a) => ({ ...base, id: 900 + n, event: 6, team_h: h, team_a: a });
+  assert.equal(mean([game(1, 2, 3)]), 0);
+  const one = mean([game(1, 1, 4)]), two = mean([game(1, 1, 4), game(2, 1, 4)]);
+  assert.ok(one > 1 && Math.abs(two / one - 2) < 0.15, `${one} then ${two}`);
+});
+
+test('predict: an earlier gameweek is worked out from what was known at its deadline', () => {
+  const w = world(), id = w.bootstrap.elements[8].id, day = gw => `2026-09-0${gw}T14:00:00Z`;
+  const fixtures = w.fixtures.map(f => ({ ...f, kickoff_time: day(f.event) }));
+  const bootstrap = { ...w.bootstrap, events: [1, 2, 3, 4, 5].map(g => ({ id: g, deadline_time: `2026-09-0${g}T12:00:00Z`, is_next: g === 5 })) };
+  const week = (minutes, xg) => ({ elements: [{ id, stats: { minutes, starts: 1, expected_goals: xg } }] });
+  bootstrap.elements[8].status = 'i'; bootstrap.elements[8].news = 'Out since';
+  const then = Predict.rewind(bootstrap, fixtures, 3, [week(90, '0.50'), week(60, '0.25')]), e = then.bootstrap.elements[8];
+  assert.deepEqual([e.minutes, e.starts, e.expected_goals, e.status, e.news], [150, 2, 0.75, 'a', '']);
+  assert.equal(then.bootstrap.elements[0].minutes, 0, 'no figures from later weeks');
+  assert.ok(then.fixtures.every(f => f.finished === f.event < 3 && (f.event < 3 || f.team_h_score === null)));
+  assert.equal(then.bootstrap.events.find(x => x.is_next).id, 3);
+});
+
+test('predict: a squad as it was picked, before the substitutes came on', () => {
+  const picks = { picks: Array.from({ length: 15 }, (_, i) => ({ element: i + 1, position: i + 1 })), automatic_subs: [{ element_in: 13, element_out: 3 }] };
+  picks.picks[2].position = 13; picks.picks[12].position = 3;   // as FPL shows it afterwards
+  const was = Predict.asPicked(picks).picks;
+  assert.deepEqual([was[2].position, was[12].position], [3, 13]);
+  assert.equal(picks.picks[2].position, 13, 'FPL\'s answer is left alone');
 });

@@ -5,7 +5,7 @@ import Foundation
 /// it where the widgets can read it, in the app group both share.
 ///
 ///   { deadlines: [{ gw, at }], zone, gw, state: "live" | "final" | "", league,
-///     rows: [{ name, total, gw, me, color, move }],   rows are in order, first place first
+///     rows: [{ name, place, total, gw, me, color, move }],   rows are in order, first place first (level totals share one)
 ///     me: { gw, total, place, of, move, rival: { name, gw, total, color } } }
 ///
 /// The page sends every deadline left in the season, so the countdown moves on to the
@@ -28,6 +28,8 @@ struct WidgetState: Codable, Equatable {
         var color: String? = nil
         /// Places climbed (more than 0) or dropped this gameweek.
         var move: Int = 0
+        /// Its place, shared when totals are level; nil from an older page, which sent none.
+        var place: Int? = nil
 
         init(name: String, total: Int, gw: Int, me: Bool, color: String? = nil, move: Int = 0) {
             self.name = name; self.total = total; self.gw = gw; self.me = me; self.color = color; self.move = move
@@ -42,6 +44,7 @@ struct WidgetState: Codable, Equatable {
             me = (try? c.decode(Bool.self, forKey: .me)) ?? false
             color = try? c.decode(String.self, forKey: .color)
             move = (try? c.decode(Int.self, forKey: .move)) ?? 0
+            place = try? c.decode(Int.self, forKey: .place)
         }
     }
 
@@ -124,7 +127,7 @@ struct WidgetState: Codable, Equatable {
     /// Five rows: the first five, or the five around you when you are further down.
     /// Each with its place in the full order.
     var shown: [(place: Int, row: Row)] {
-        let all = rows.enumerated().map { (place: $0.offset + 1, row: $0.element) }
+        let all = rows.enumerated().map { (place: $0.element.place ?? $0.offset + 1, row: $0.element) }
         guard all.count > 5 else { return all }
         let mine = max(0, rows.firstIndex { $0.me } ?? 0)
         let from = mine < 5 ? 0 : min(max(mine - 2, 0), all.count - 5)

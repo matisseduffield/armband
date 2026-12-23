@@ -72,17 +72,17 @@ test('report: the best eleven is legal and takes the top scorers', () => {
 
 test('report: the story and the awards', () => {
   const rec = week();
-  assert.match(Report.story(rec, name), /Alex/);
+  assert.match(Report.story(rec, name), /^13 ahead of Tom$/);
   const got = Object.fromEntries(Report.awards(rec).map(a => [a.key, a]));
-  assert.strictEqual(got.week.id, 11);
-  assert.strictEqual(got.captain.id, 33); assert.match(got.captain.detail, /P18 1/);
-  assert.strictEqual(got.bench.id, 11);
-  assert.strictEqual(got.hits.id, 33);
-  assert.strictEqual(got.diff.id, 11); assert.match(got.diff.detail, /P31, 30/);
+  assert.deepStrictEqual(got.week.ids, [11]);
+  assert.strictEqual(got.captain.ids[0], 33); assert.match(got.captain.detail, /P18 \(1\)/);
+  assert.strictEqual(got.bench.ids[0], 11);
+  assert.strictEqual(got.hits.ids[0], 33);
+  assert.strictEqual(got.diff.ids[0], 11); assert.match(got.diff.detail, /P31, 30 points/);
   assert.ok(!got.flop);
   // A close week is told as a close week.
   const close = JSON.parse(JSON.stringify(rec)); close.managers[1].net = close.managers[0].net - 2;
-  assert.match(Report.story(close, name), /edges Tom by 2/);
+  assert.match(Report.story(close, name), /^2 ahead of Tom$/);
 });
 
 test('report: the forecast is checked against what happened', () => {
@@ -103,9 +103,12 @@ test('report: the season so far', () => {
   assert.strictEqual(s.steady.id, 22);
   assert.deepStrictEqual(s.hits, { id: 11, value: 4 });
   assert.deepStrictEqual(s.bench, { id: 22, value: 18 });
+  assert.deepStrictEqual(s.leaders.bench, [{ id: 22, value: 18 }, { id: 11, value: 7 }]);
+  assert.deepStrictEqual(s.leaders.hits, [{ id: 11, value: 4 }]);
   // Two kept weeks: Alex's captain and Tom's have each worn it twice.
   const worn = Report.armbands([week(), week()]);
   assert.strictEqual(worn.times, 2); assert.ok([17, 31].includes(worn.id)); assert.strictEqual(worn.name, 'P' + worn.id);
+  assert.strictEqual(worn.list[0].id, worn.id); assert.ok(worn.list.length <= 3);
 });
 
 test('report: hindsight counts what each choice cost', () => {
@@ -125,4 +128,28 @@ test('report: a week of moves is netted, so a chain of Free Hit moves reads as o
   assert.deepStrictEqual(FPLm.netMoves([t(2, 1, 1), t(3, 2, 2), t(4, 3, 3)]), [{ gw: 15, in: 4, out: 1 }]);
   // Sold and bought straight back: no move at all.
   assert.deepStrictEqual(FPLm.netMoves([t(9, 5, 1), t(5, 9, 2)]), []);
+});
+
+test('squadWorth: best eleven, best captain, a tenth of the bench', () => {
+  const pool = [[1, 4], [1, 3], [2, 4], [2, 4], [2, 4], [2, 0], [2, 0], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [4, 6], [4, 6], [4, 0]].map(([type, points], id) => ({ id, type, points }));
+  assert.ok(Math.abs(Report.squadWorth(pool) - (4 + 12 + 25 + 12 + 6 + .3)) < 1e-9);
+});
+
+test('report: a tied week names everyone who shared it', () => {
+  const rec = JSON.parse(JSON.stringify(week()));
+  rec.managers[1].net = rec.managers[0].net;
+  const both = rec.managers.slice(0, 2).map(m => m.id);
+  assert.deepStrictEqual(Report.winners(rec).map(m => m.id), both);
+  assert.match(Report.story(rec, name), new RegExp(`^\\d+ ahead of ${name(rec.managers[2].id)}$`));
+  const got = Object.fromEntries(Report.awards(rec).map(a => [a.key, a]));
+  assert.deepStrictEqual(got.week.ids, both);
+  rec.managers[0].hits = rec.managers[2].hits;
+  const hits = Report.awards(rec).find(a => a.key === 'hits');
+  assert.strictEqual(hits.ids.length, 2); assert.match(hits.detail, /points each spent/);
+});
+
+test('report: nobody has moved in the first gameweek that counts', () => {
+  const none = Report.build({ gw: 1, final: true, el: {}, teams: {}, points: {}, rows: [[1, 60], [2, 50]].map(([id, net]) => ({ id, picks: {}, total: net, m: { points: net, net, hits: 0, chip: null, lineup: [] } })) });
+  assert.deepStrictEqual(none.managers.map(m => [m.place, m.was]), [[1, null], [2, null]]);
+  assert.ok(!Report.awards(none).some(a => a.key === 'climb'));
 });

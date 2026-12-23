@@ -5,6 +5,7 @@
 //   story(rec, name)    the week in one line
 //   awards(rec)         who gets which award, each with its reason
 //   bestEleven(pool)    the highest-scoring legal eleven from a pool of players
+//   squadWorth(pool)    what a fifteen should score in a week, best eleven and captain picked
 //   check(rec, fc)      how the forecast did against what happened
 //   season(histories)   the season so far, from each manager's weeks
 (function (root, make) {
@@ -40,7 +41,9 @@
       };
     });
     const now = FPL.places(managers.map(m => [m.id, m.total])), then = FPL.places(managers.map(m => [m.id, m.before]));
-    for (const m of managers) { m.place = now[m.id]; m.was = then[m.id]; }
+    // The first gameweek that counts: everyone was level on nothing before it, so nobody moved.
+    const first = managers.every(m => !m.before);
+    for (const m of managers) { m.place = now[m.id]; m.was = first ? null : then[m.id]; }
     managers.sort((a, b) => b.net - a.net || b.total - a.total);
     const players = {};
     for (const id of used) { const e = el[id]; if (e) players[id] = { n: e.web_name, t: (teams[e.team] || {}).short_name || '', y: e.element_type, p: P(id) }; }
@@ -55,6 +58,12 @@
     rest.sort((a, b) => b.points - a.points);
     for (const p of rest) { if (picked.length >= 11) break; picked.push(p); }
     return picked.sort((a, b) => a.type - b.type || b.points - a.points);
+  }
+  // What a squad should score in a gameweek still to be picked: its best eleven, the best of them
+  // captain, and a little for the bench, who come on now and then. pool: as bestEleven's.
+  function squadWorth(pool) {
+    const eleven = bestEleven(pool), sum = list => list.reduce((t, p) => t + p.points, 0);
+    return sum(eleven) + Math.max(0, ...eleven.map(p => p.points)) + (sum(pool) - sum(eleven)) * .1;
   }
   // The best eleven from everything the group owns.
   function groupEleven(rec) {
@@ -74,37 +83,32 @@
 
   // name(manager id) and the players' names come from the record, so this reads the same years later.
   function story(rec, name) {
-    const [w, s] = rec.managers, pl = id => (rec.players[id] || { n: 'a player' }).n;
-    if (!w) return '';
-    if (!s) return `${name(w.id)} scores ${w.net}.`;
-    const gap = w.net - s.net, solo = alone(rec).find(x => x.id === w.id);
-    if (gap === 0) return `${name(w.id)} and ${name(s.id)} share the week on ${w.net}.`;
-    if (gap <= 3) return `${name(w.id)} edges ${name(s.id)} by ${gap}.`;
-    if (w.captain && w.captain.pts >= gap && w.captain.pts >= 0.25 * w.gross && (!s.captain || s.captain.id !== w.captain.id)) return `${pl(w.captain.id)}’s armband decides it: ${w.captain.pts} of ${name(w.id)}’s ${w.gross}.`;
-    if (solo && solo.pts >= 12) return `${pl(solo.player)} was ${name(w.id)}’s alone, and worth ${solo.pts}.`;
-    return `${gap} clear of ${name(s.id)}.`;
+    const w = rec.managers[0], s = rec.managers.find(m => m.net < w.net);
+    return s ? `${w.net - s.net} ahead of ${name(s.id)}` : '';
   }
+  // Whoever had the week's best score: more than one when it was a tie.
+  const winners = rec => rec.managers.filter(m => m.net === rec.managers[0].net);
 
-  // [{ key, title, id (manager), detail: [words...] }]; an award with nobody deserving it is left out.
+  // [{ key, title, ids (managers: more than one when they tie), detail }]; an award with nobody deserving it is left out.
   function awards(rec) {
     const ms = rec.managers, out = [], pl = id => (rec.players[id] || { n: '' }).n;
     if (ms.length < 2) return out;
-    const top = (f, min = -Infinity) => { const best = ms.slice().sort((a, b) => f(b) - f(a))[0]; return f(best) > min ? best : null; };
+    // Everyone level at the top for a figure, if it is over min.
+    const top = (f, min = -Infinity) => { const best = Math.max(...ms.map(f)); return best > min ? ms.filter(m => f(m) === best) : []; };
+    const give = (key, title, won, detail) => { if (won.length) out.push({ key, title, ids: won.map(m => m.id), detail: detail(won[0], won.length > 1) }); };
     const avg = sum(ms, m => m.net) / ms.length;
-    out.push({ key: 'week', title: 'Manager of the Week', id: ms[0].id, detail: `${ms[0].net} points` });
-    const fail = top(m => m.captain && m.best ? m.best.raw - m.captain.raw : -1, 0);
-    if (fail) out.push({ key: 'captain', title: 'Captain Fail', id: fail.id, detail: `${pl(fail.captain.id)} ${fail.captain.raw}, had ${pl(fail.best.id)} on ${fail.best.raw}` });
-    const bench = top(m => m.bench, 0);
-    if (bench) out.push({ key: 'bench', title: 'Bench of Shame', id: bench.id, detail: `${bench.bench} points left out` });
-    const hit = top(m => m.hits, 0);
-    if (hit) out.push({ key: 'hits', title: 'Hit Merchant', id: hit.id, detail: `${hit.hits} points spent` });
-    const flop = ms.filter(m => (m.chip === 'wildcard' || m.chip === 'freehit') && m.net < avg).sort((a, b) => a.net - b.net)[0];
-    if (flop) out.push({ key: 'flop', title: flop.chip === 'wildcard' ? 'Wildcard Flop' : 'Free Hit Flop', id: flop.id, detail: `${flop.net} against an average of ${Math.round(avg)}` });
-    const diff = alone(rec)[0];
-    if (diff && diff.pts > 0) out.push({ key: 'diff', title: 'Differential King', id: diff.id, detail: `${pl(diff.player)}, ${diff.pts} points nobody else had` });
-    const climb = top(m => m.was - m.place, 0), rise = top(m => m.rank && m.rankWas ? m.rankWas - m.rank : 0, 0);
-    if (climb) out.push({ key: 'climb', title: 'Biggest Climber', id: climb.id, detail: `${FPL.ordinal(climb.was)} to ${FPL.ordinal(climb.place)}` });
-    else if (rise) out.push({ key: 'climb', title: 'Biggest Climber', id: rise.id, detail: `up ${FPL.short(rise.rankWas - rise.rank)} places overall` });
+    give('week', 'Manager of the Week', winners(rec), m => `${m.net} points`);
+    const missed = m => m.captain && m.best ? m.best.raw - m.captain.raw : -1;
+    give('captain', 'Captain Fail', top(missed, 0), (m, tie) => tie ? `Missed ${missed(m)} points each` : `Captained ${pl(m.captain.id)} (${m.captain.raw}), had ${pl(m.best.id)} (${m.best.raw})`);
+    give('bench', 'Bench of Shame', top(m => m.bench, 0), (m, tie) => `${m.bench} points ${tie ? 'each ' : ''}left on the bench`);
+    give('hits', 'Hit Merchant', top(m => m.hits, 0), (m, tie) => `${m.hits} points ${tie ? 'each ' : ''}spent on transfers`);
+    const flops = ms.filter(m => (m.chip === 'wildcard' || m.chip === 'freehit') && m.net < avg), low = Math.min(...flops.map(m => m.net)), flop = flops.filter(m => m.net === low);
+    give('flop', flop.every(m => m.chip === 'wildcard') ? 'Wildcard Flop' : flop.every(m => m.chip === 'freehit') ? 'Free Hit Flop' : 'Chip Flop', flop, m => `Scored ${m.net}, group average ${Math.round(avg)}`);
+    const own = alone(rec), diff = own.filter(x => x.pts > 0 && x.pts === own[0].pts);
+    give('diff', 'Differential King', diff, (x, tie) => tie ? `${diff.map(y => pl(y.player)).join(' and ')}, ${x.pts} points each` : `The only one with ${pl(x.player)}, ${x.pts} points`);
+    const climb = top(m => m.was ? m.was - m.place : 0, 0), rise = top(m => m.rank && m.rankWas ? m.rankWas - m.rank : 0, 0);
+    if (climb.length) give('climb', 'Biggest Climber', climb, (m, tie) => tie ? `Up ${m.was - m.place} place${m.was - m.place > 1 ? 's' : ''} each` : `From ${FPL.ordinal(m.was)} to ${FPL.ordinal(m.place)}`);
+    else give('climb', 'Biggest Climber', rise, m => `Up ${FPL.short(m.rankWas - m.rank)} places overall`);
     return out;
   }
 
@@ -125,10 +129,15 @@
     const every = all.flatMap(x => x.weeks.map(w => ({ id: x.id, gw: w.event, points: w.points })));
     const spread = x => { const mean = sum(x.weeks, w => w.points) / x.weeks.length; return Math.sqrt(sum(x.weeks, w => (w.points - mean) ** 2) / x.weeks.length); };
     const most = f => all.map(x => ({ id: x.id, value: f(x) })).sort((a, b) => b.value - a.value)[0];
+    const three = f => all.map(x => ({ id: x.id, value: f(x) })).filter(x => x.value > 0).sort((a, b) => b.value - a.value).slice(0, 3);
     const steady = all.filter(x => x.weeks.length >= 3).map(x => ({ id: x.id, value: Math.round(spread(x) * 10) / 10 })).sort((a, b) => a.value - b.value)[0] || null;
     return {
       best: every.slice().sort((a, b) => b.points - a.points)[0], worst: every.slice().sort((a, b) => a.points - b.points)[0], steady,
       hits: most(x => sum(x.weeks, w => w.event_transfers_cost || 0)), bench: most(x => sum(x.weeks, w => w.points_on_bench || 0)),
+      // The top three for each, leaving out anyone on nothing.
+      leaders: {
+        hits: three(x => sum(x.weeks, w => w.event_transfers_cost || 0)), bench: three(x => sum(x.weeks, w => w.points_on_bench || 0)),
+      },
     };
   }
 
@@ -152,9 +161,9 @@
   function armbands(recs) {
     const n = {}, names = {};
     for (const r of recs) for (const m of r.managers) if (m.captain) { n[m.captain.id] = (n[m.captain.id] || 0) + 1; names[m.captain.id] = (r.players[m.captain.id] || {}).n; }
-    const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
-    return top ? { id: Number(top[0]), name: names[top[0]], times: top[1] } : null;
+    const all = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([id, times]) => ({ id: Number(id), name: names[id], times }));
+    return all.length ? { ...all[0], list: all.slice(0, 3) } : null;
   }
 
-  return { build, bestEleven, groupEleven, alone, story, awards, check, season, armbands, hindsight };
+  return { build, bestEleven, squadWorth, groupEleven, alone, story, winners, awards, check, season, armbands, hindsight };
 });

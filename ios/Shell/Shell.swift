@@ -162,8 +162,8 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
       const was = console.error;
       console.error = (...a) => { say('console.error: ' + a.join(' ')); was.apply(console, a); };
       addEventListener('DOMContentLoaded', () => say('loaded ' + location.href));
-      // What the page has drawn a few seconds in.
-      setTimeout(() => { const v = document.getElementById('view'); say('after 4s: ' + location.href + ', drawn ' + (v ? v.innerHTML.length : -1) + ' characters, stored ' + localStorage.length + ', App ' + typeof window.App); }, 4000);
+      // What the page has drawn a few seconds after it loaded (a slow simulator can take that long to load it).
+      addEventListener('DOMContentLoaded', () => setTimeout(() => { const v = document.getElementById('view'); say('after 4s: ' + location.href + ', drawn ' + (v ? v.innerHTML.length : -1) + ' characters, stored ' + localStorage.length + ', App ' + typeof window.App); }, 4000));
     })();
     """#
 
@@ -222,11 +222,19 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
                     "notifications": allowed,
                     "signin": true,
                     "kept": FplSession.entry,
+                    "pictures": true,
                 ])
             }
         case "share":
-            // The phone's share sheet, for the invite link.
-            let sheet = UIActivityViewController(activityItems: [String((msg["text"] as? String ?? "").prefix(600))], applicationActivities: nil)
+            // The phone's share sheet, for the invite link or the report.
+            // With a picture the page drew (the report), the picture alone.
+            var items: [Any] = [String((msg["text"] as? String ?? "").prefix(600))]
+            if let url = msg["image"] as? String, url.hasPrefix("data:image/png;base64,"),
+               let data = Data(base64Encoded: String(url.dropFirst("data:image/png;base64,".count))), data.count < 8_000_000,
+               let picture = UIImage(data: data) {
+                items = [picture]
+            }
+            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
             if let title = msg["title"] as? String { sheet.setValue(title, forKey: "subject") }
             sheet.popoverPresentationController?.sourceView = view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 80, width: 1, height: 1)
@@ -458,6 +466,7 @@ enum Notices {
             content.title = item["title"] as? String ?? ""
             content.body = item["body"] as? String ?? ""
             content.sound = .default
+            if let route = item["route"] as? String { content.userInfo = ["route": route] }
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: Date(timeIntervalSince1970: at / 1000))
             let id = item["id"] as? String ?? String(Int(at))
             center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
@@ -485,7 +494,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        DispatchQueue.main.async { App.openedReminder() }
+        let route = response.notification.request.content.userInfo["route"] as? String
+        DispatchQueue.main.async { App.openedReminder(route) }
         completionHandler()
     }
 }
