@@ -347,7 +347,8 @@
   // In place of a comparison when you follow nobody yet.
   A.noRivals = () => `<div class="tile empty"><b>No rivals yet</b><a class="btn sm" href="${S.league ? '#/setup/rivals' : '#/setup/league'}">Add rivals</a></div>`;
   // The switches along the top of a tab: each option is a screen of its own.
-  const tabSeg = (items, on) => `<div class="seg${items.length > 3 ? ' five' : ''}">${items.map(([k, word, to]) => `<a href="${to}" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
+  // Changing view replaces the screen, so Back leaves the tab in one step.
+  const tabSeg = (items, on) => `<div class="seg${items.length > 3 ? ' five' : ''}">${items.map(([k, word, to]) => `<a href="${to}" data-act="week" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
   A.leagueTabs = on => tabSeg(S.league ? [['tracked', 'Group', '#/league'], ['all', 'Whole league', '#/league/all'], ['season', 'Season', '#/league/season']] : [['tracked', 'Group', '#/league'], ['season', 'Season', '#/league/season']], on);
   // Gameweek: the week's matches, the race, the predictions, squads, the report.
   // One gameweek at a time: the heading names it, ‹ › beside it go to the weeks either side, and the
@@ -379,10 +380,11 @@
   screens.league = async arg => {
     const season = arg[0] === 'season', c = await core(), ids = A.everyone();
     const scope = S.league && arg[0] === 'all' ? 'all' : 'tracked', seg = A.leagueTabs(season ? 'season' : scope);
-    // While a gameweek is being played FPL's table still stands as it did after the one before.
+    // While a gameweek is being played FPL's own table still stands as it did after the one before.
     // Group: rivals, nicknames, house rules and the invite, behind one button in the heading.
     const grp = `<a class="gbtn" href="#/group">${S.tracked.length ? 'Edit group' : 'Add rivals'}</a>`;
-    const top = head(S.league ? S.league.name : 'League', { over: c.season.current ? 'After Gameweek ' + (c.playing && c.season.status !== 'provisional' ? c.season.current.id - 1 : c.season.current.id) : '', side: grp });
+    const counting = !season && scope === 'tracked' && c.season.status === 'live'; // the group's points move with the matches
+    const top = head(S.league ? S.league.name : 'League', { over: counting ? `Gameweek ${c.season.current.id} so far` : c.season.current ? 'After Gameweek ' + (c.playing && c.season.status !== 'provisional' ? c.season.current.id - 1 : c.season.current.id) : '', side: grp });
     if (season) return top + `<div class="pad">${seg}${await seasonCharts(ids)}</div>`;
 
     // Everyone needs a league to list: with none chosen there is only the people you track.

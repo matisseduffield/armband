@@ -217,21 +217,27 @@
   // Where you and the rivals you track stand among yourselves: totals, the last
   // gameweek's points, and each one's place in the group now and a gameweek ago.
   // Nobody else in the league counts. A manager FPL has no answer for is marked lost.
+  // While a gameweek is being played the points are counted from each one's players, as Race
+  // counts them: FPL's own totals can be behind until the day's matches are over.
   async function group() {
-    const from = await start();
+    const from = await start(), c = await core(), cur = c.season.current;
+    const live = c.playing ? await gameweek(cur.id, everyone()).then(g => Object.fromEntries(g.rows.filter(r => !r.missing).map(r => [r.id, r])), () => ({})) : {};
     const rows = await Promise.all(everyone().map(async id => {
       try {
         const [e, hist] = await Promise.all([get(`entry/${id}/`), get(`entry/${id}/history/`).catch(() => null)]);
         const weeks = (hist && hist.current) || [], had = carried(weeks, from);
-        const now = weeks.find(w => w.event === e.current_event) || {};
-        return { id, weeks, team: e.name, gw: e.summary_event_points == null ? null : wk(e.summary_event_points, now.event_transfers_cost), total: e.summary_overall_points - had, before: weeks.length > 1 ? weeks[weeks.length - 2].total_points - had : null };
+        const now = weeks.find(w => w.event === e.current_event) || {}, last = weeks.filter(w => cur && w.event < cur.id).pop(), on = live[id];
+        // A gameweek ago: nothing to compare with in the first one the league counts.
+        const before = last && last.event >= from ? last.total_points - had : null;
+        if (on) return { id, weeks, team: e.name, gw: wk(on.m.points, on.m.hits), total: on.total, before };
+        return { id, weeks, team: e.name, gw: e.summary_event_points == null ? null : wk(e.summary_event_points, now.event_transfers_cost), total: e.summary_overall_points - had, before };
       } catch (e) { return { id, lost: e.code || 'unavailable' }; }
     }));
     // House rules: the group's own penalties and bonuses, entered by hand or earned every
     // finished gameweek. They are added to the totals when the table is set to show adjusted
     // totals, and carried beside them (plus) when it shows both. Last week's places count only
     // what was entered before this gameweek's deadline and the weeks before this one.
-    const rules = S.rules || {}, c = await core(), cur = c.season.current, at = cur ? Date.parse(cur.deadline_time) : null;
+    const rules = S.rules || {}, at = cur ? Date.parse(cur.deadline_time) : null;
     const hs = Object.fromEntries(rows.filter(r => !r.lost).map(r => [r.id, r.weeks])), done = Math.max(0, ...c.b.events.filter(e => e.finished).map(e => e.id));
     auto = FPL.weekly(hs, rules, from, done);
     const add = (x, y) => { const o = { ...x }; for (const k in y) o[k] = (o[k] || 0) + y[k]; return o; };
@@ -389,6 +395,8 @@
   const TABS = [['home', 'Home'], ['team', 'Team'], ['gameweek', 'Gameweek'], ['league', 'League'], ['players', 'Players']];
   const DETAIL = new Set(['player', 'match', 'club', 'manager']);
   const UNDER = { plan: 'team', club: 'players', clubs: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
+  // The views a tab's switch moves between: each is the tab itself, so Back from one leaves the tab.
+  const VIEWS = new Set([...TABS.map(t => t[0]), 'season', 'live', 'predict', 'squads', 'report', 'prices', 'news', 'clubs']);
   // Links kept from before the tabs changed (widgets, notifications, old bookmarks).
   const OLD = { more: () => 'players', fixtures: ([a]) => a === 'table' ? 'clubs' : a === 'run' ? 'clubs/run' : 'gameweek/' + (a || 'matches') };
   const where = () => { const p = location.hash.replace(/^#\/?/, '').split('/'); return { name: p[0] || 'home', arg: p.slice(1) }; };
@@ -438,7 +446,7 @@
     const r = where();
     if (trail.length > 1) { history.back(); return true; }
     if (r.name === 'home' || (r.name === 'setup' && !S.entry)) return false;
-    trail = []; swapTo('#/' + (r.arg.length || !TABS.some(t => t[0] === r.name) ? UNDER[r.name] || 'home' : 'home'));
+    trail = []; swapTo('#/' + (VIEWS.has(r.name) ? 'home' : UNDER[r.name] || 'home'));
     return true;
   }
   window.sidekickBack = goBack;
@@ -704,7 +712,8 @@
   // "Back" returns to the screen you came from, or to the one above this when it was opened directly.
   acts.back = () => { goBack(); };
   // A tab replaces the screen instead of stacking on it, so Back from a tab leaves the trail short.
-  acts.tab = el => { const to = el.getAttribute('href'); if (to === location.hash) return; trail = []; swapTo(to); };
+  // The tab you are already on takes you to the top of it.
+  acts.tab = el => { const to = el.getAttribute('href'); if (to === (location.hash || '#/home')) { hold = null; scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; } trail = []; swapTo(to); };
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
