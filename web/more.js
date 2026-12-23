@@ -168,14 +168,15 @@
     const short = t => (c.teams[t] || {}).short_name || '';
     const match = f => { const home = f.team_h === e.team, them = short(home ? f.team_a : f.team_h);
       return `${home ? '' : '@ '}${h(them)}${f.started && f.team_h_score != null ? ` ${home ? f.team_h_score : f.team_a_score}–${home ? f.team_a_score : f.team_h_score}` : ''}`; };
-    const total = l ? l.stats.total_points : 0;
+    // Between the final whistle and FPL's confirmation, the bonus as it stands: counted, as on the pitch.
+    const soon = l ? (FPL.livePlayers(c.b, c.f, live, gw)[e.id] || {}).provisional || 0 : 0, total = l ? l.stats.total_points + soon : 0;
     const blocks = games.map(f => {
       const x = l && (l.explain || []).find(v => v.fixture === f.id), rows = x ? x.stats.filter(s => s.points || s.identifier === 'minutes') : [];
       const lines = rows.length && rows.some(s => s.identifier !== 'minutes' || s.value) ? rows.map(s => `<div class="lr">${SCORED[s.identifier] || h(s.identifier.replace(/_/g, ' '))}<span>${s.identifier === 'minutes' ? s.value + '′' : s.value}</span><em class="${s.points > 0 ? 'gn' : s.points < 0 ? 'rd' : ''}">${s.points > 0 ? '+' + s.points : s.points < 0 ? '−' + -s.points : 0}</em></div>`).join('')
         : `<div class="lr">${f.started ? 'Didn’t play' : 'Not played yet'}<span></span><em>0</em></div>`;
       return (games.length > 1 ? `<div class="wsm">${match(f)}</div>` : '') + lines;
     }).join('');
-    return `<div class="tile wsc"><div class="ct">Gameweek ${gw}<span>${games.length === 1 ? match(games[0]) : games.length ? 'two matches' : 'no match'}</span></div>${blocks || '<div class="lr">No match this week<span></span><em>0</em></div>'}<div class="lr wst">Points<span></span><em>${total}</em></div></div>`;
+    return `<div class="tile wsc"><div class="ct">Gameweek ${gw}<span>${games.length === 1 ? match(games[0]) : games.length ? 'two matches' : 'no match'}</span></div>${blocks || '<div class="lr">No match this week<span></span><em>0</em></div>'}${soon ? `<div class="lr">Bonus<span>as it stands</span><em class="gn">+${soon}</em></div>` : ''}<div class="lr wst">Points<span></span><em>${total}</em></div></div>`;
   }
   screens.player = async ([raw, wk]) => {
     const id = Number(raw), c = await core(), e = c.el[id];
@@ -354,7 +355,7 @@
     return `<label class="lr tall nick"><i class="dot" style="background:${A.colour(id)}"></i><span class="who"><input data-input="nick" data-id="${id}" value="${h(S.nick[id] || '')}" placeholder="${h(who(id))}" autocomplete="off" maxlength="14"><small>${h(p ? FPL.proper(p.player) : '')}</small></span><em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/></svg></em></label>`;
   }).join('')}</div></div>`;
   // Two taps, so a stray one doesn't sign you out.
-  acts.signout = () => { if (!ui.signout) { ui.signout = true; A.draw(); setTimeout(() => { ui.signout = false; }, 4000); return; } ui.signout = false; A.native.tell({ type: 'signout' }); };
+  acts.signout = () => { if (!ui.signout) { ui.signout = true; A.draw(); setTimeout(() => { if (ui.signout && A.where().name === 'settings') { ui.signout = false; A.draw(); } ui.signout = false; }, 4000); return; } ui.signout = false; A.native.tell({ type: 'signout' }); };
   // ---- House rules -------------------------------------------------------------
   // A group's own penalties and bonuses: a ledger kept on this phone and sent
   // along with the invite link. Each entry counts once towards season totals.

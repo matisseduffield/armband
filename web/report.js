@@ -41,7 +41,9 @@
       };
     });
     const now = FPL.places(managers.map(m => [m.id, m.total])), then = FPL.places(managers.map(m => [m.id, m.before]));
-    for (const m of managers) { m.place = now[m.id]; m.was = then[m.id]; }
+    // The first gameweek that counts: everyone was level on nothing before it, so nobody moved.
+    const first = managers.every(m => !m.before);
+    for (const m of managers) { m.place = now[m.id]; m.was = first ? null : then[m.id]; }
     managers.sort((a, b) => b.net - a.net || b.total - a.total);
     const players = {};
     for (const id of used) { const e = el[id]; if (e) players[id] = { n: e.web_name, t: (teams[e.team] || {}).short_name || '', y: e.element_type, p: P(id) }; }
@@ -104,7 +106,7 @@
     give('flop', flop.every(m => m.chip === 'wildcard') ? 'Wildcard Flop' : flop.every(m => m.chip === 'freehit') ? 'Free Hit Flop' : 'Chip Flop', flop, m => `Scored ${m.net}, group average ${Math.round(avg)}`);
     const own = alone(rec), diff = own.filter(x => x.pts > 0 && x.pts === own[0].pts);
     give('diff', 'Differential King', diff, (x, tie) => tie ? `${diff.map(y => pl(y.player)).join(' and ')}, ${x.pts} points each` : `The only one with ${pl(x.player)}, ${x.pts} points`);
-    const climb = top(m => m.was - m.place, 0), rise = top(m => m.rank && m.rankWas ? m.rankWas - m.rank : 0, 0);
+    const climb = top(m => m.was ? m.was - m.place : 0, 0), rise = top(m => m.rank && m.rankWas ? m.rankWas - m.rank : 0, 0);
     if (climb.length) give('climb', 'Biggest Climber', climb, (m, tie) => tie ? `Up ${m.was - m.place} place${m.was - m.place > 1 ? 's' : ''} each` : `From ${FPL.ordinal(m.was)} to ${FPL.ordinal(m.place)}`);
     else give('climb', 'Biggest Climber', rise, m => `Up ${FPL.short(m.rankWas - m.rank)} places overall`);
     return out;

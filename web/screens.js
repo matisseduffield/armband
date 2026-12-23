@@ -108,7 +108,9 @@
     const hist = await get(`entry/${S.entry}/history/`);
     const g = s.current ? await A.gameweek(gw, [S.entry]) : null, me = g ? g.rows[0] : { picks: { picks: [] } };
     if (me.missing) return A.problem({ code: me.missing }, 'Team');
-    const eh = me.picks.entry_history || {};
+    // Looking ahead after a Free Hit: the squad, value and bank you go back to.
+    const base = s.current && mode === 'next' ? await A.standing(c, S.entry).catch(() => ({ gw, picks: me.picks })) : { gw, picks: me.picks };
+    const eh = base.picks.entry_history || {};
     // Squad | My season, then ‹ Gameweek › between the week just played (points) and the next (the squad as it stands).
     const turn = (v, mark) => `<a href="#/team/${v}" data-act="week">${mark}</a>`;
     const seg = A.teamTabs('squad') + (!s.current ? '' : `<div class="wk">${mode === 'next' ? turn('pts', '‹') : '<i></i>'}<b>${mode === 'pts' || !s.next ? 'Gameweek ' + gw : 'Gameweek ' + s.next.id}</b>${mode === 'pts' && s.next ? turn('next', '›') : '<i></i>'}</div>`);
@@ -121,8 +123,8 @@
       // Signed in to FPL on this phone: the team as it stands, transfers made and all (native.js).
       // Otherwise FPL keeps a coming gameweek's transfers private, so this is the squad it last locked.
       const live = s.next && A.native.team(), now = live && live.team;
-      const picks = now ? now.picks : me.picks.picks;
-      const raw = picks.slice().sort((a, b) => a.position - b.position).map(p => ({ id: p.element, type: p.element_type || c.typeOf[p.element], role: p.is_captain ? 'C' : p.is_vice_captain ? 'V' : '', bench: p.position > 11, fresh: !!now && !!s.current && !me.picks.picks.some(q => q.element === p.element) }));
+      const picks = now ? now.picks : base.picks.picks;
+      const raw = picks.slice().sort((a, b) => a.position - b.position).map(p => ({ id: p.element, type: p.element_type || c.typeOf[p.element], role: p.is_captain ? 'C' : p.is_vice_captain ? 'V' : '', bench: p.position > 11, fresh: !!now && !!s.current && !base.picks.picks.some(q => q.element === p.element) }));
       const free = FPL.freeTransfers(hist), tx = now && now.transfers;
       const value = tx && tx.value != null ? tx.value - (tx.bank || 0) : eh.value - eh.bank, bank = tx && tx.bank != null ? tx.bank : eh.bank;
       // Transfers left this week: FPL's own count once signed in (none on a wildcard or free hit means unlimited).
@@ -153,7 +155,7 @@
       field = pitch(c, raw, e => s.next ? A.next(c, e.team, s.next.id, true, by && by[e.id] ? by[e.id].mean.toFixed(1) : null) : `<div class="nxt">${FPL.money(e.now_cost)}</div>`);
       if (s.next && !now) said = A.native.signin
         ? `<button class="said act" data-act="team-signin">${live && live.expired ? 'Sign in to FPL again to see your transfers' : A.native.kept === S.entry ? 'Getting your transfers from FPL' : 'Sign in to FPL to see your transfers'}</button>`
-        : `<div class="said">Squad as of Gameweek ${gw}</div>`;
+        : `<div class="said">Squad as of Gameweek ${base.gw}</div>`;
       else if (live && live.expired) said = `<button class="said act" data-act="team-signin">Sign in to FPL again to update this</button>`;
     }
     const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
@@ -188,7 +190,8 @@
     const gw = s.current.id, g = await A.gameweek(gw, A.everyone());
     for (const r of g.rows) if (!r.missing && !r.ruled) { r.total += A.adj(r.id); r.ruled = true; } // house rules, when the table shows adjusted totals
     const have = g.rows.filter(r => !r.missing).sort((a, b) => b.total - a.total), gone = g.rows.filter(r => r.missing);
-    const before = have.slice().sort((a, b) => (b.total - b.m.net) - (a.total - a.m.net)).map(r => r.id);
+    // Places now and before this gameweek; level totals share one, as on League. Nobody has moved in the first week.
+    const places = FPL.places(have.map(r => [r.id, r.total])), before = have.some(r => r.total !== r.m.net) ? FPL.places(have.map(r => [r.id, r.total - r.m.net])) : places;
     const me = have.find(r => r.id === S.entry);
 
     const games = c.f.filter(f => f.event === gw).sort((a, b) => Date.parse(a.kickoff_time) - Date.parse(b.kickoff_time));
@@ -209,7 +212,7 @@
     // the group's average and FPL's.
     let hero = '';
     if (me) {
-      const place = week.findIndex(r => r.id === S.entry) + 1, avg = Math.round(week.reduce((a, r) => a + net(r), 0) / week.length);
+      const place = week.filter(r => net(r) > net(me)).length + 1, avg = Math.round(week.reduce((a, r) => a + net(r), 0) / week.length);
       const fpl = Number(s.current.average_entry_score) || 0;
       const vals = week.map(net).concat(fpl ? [fpl] : []), lo = Math.min(...vals), hi = Math.max(...vals), at = v => hi === lo ? 50 : (v - lo) / (hi - lo) * 100;
       const marks = [['group', avg], fpl ? ['FPL', fpl] : null].filter(Boolean);
@@ -221,10 +224,10 @@
     }
 
     // The race: each manager a card filled in their colour as far as their points go this week.
-    const table = have.map((r, i) => {
+    const table = have.map(r => {
       const fill = Math.max(4, Math.round(Math.max(0, net(r)) / Math.max(1, best) * 100));
       return `<a class="brow${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="--c:${colour(r.id)}"><i class="bf" style="--f:${fill / 100}"></i>`
-        + `<div class="rk">${i + 1}${arrow(before.indexOf(r.id) - i)}</div>`
+        + `<div class="rk">${places[r.id]}${arrow(before[r.id] - places[r.id])}</div>`
         + `<div class="who"><div class="n"><span class="clip">${h(who(r.id))}</span>${r.m.chip ? `<span class="chp">${CHIP[r.m.chip] || ''}</span>` : ''}</div><div class="sub">${g.over ? '' : pips(r.m.lineup, g.players)}</div></div>`
         + `<div class="bpt"><b class="${begun && have.length > 1 && net(r) === best ? 'top' : g.over ? '' : 'on'}"><span data-n="g${r.id}">${r.m.points}</span>${r.m.hits ? `<u>−${r.m.hits}</u>` : ''}</b><small data-n="t${r.id}">${num(r.total)}</small></div></a>`;
     }).join('') + gone.map(r => `<div class="brow"><div class="rk">–</div><div class="who"><div class="n">${h(who(r.id))}</div><div class="sub">Data missing</div></div></div>`).join('');
@@ -254,16 +257,16 @@
   const EVENT = [['goals_scored', 'Goals'], ['assists', 'Assists'], ['own_goals', 'Own goals'], ['penalties_saved', 'Penalties saved'], ['penalties_missed', 'Penalties missed'], ['red_cards', 'Red cards'], ['yellow_cards', 'Yellow cards'], ['saves', 'Saves']];
   screens.match = async ([raw]) => {
     const c = await core(), s = c.season, f = c.f.find(x => x.id === Number(raw));
-    if (!f || !f.event || !s.current) throw { code: 'notfound' };
-    const gw = f.event, home = c.teams[f.team_h], away = c.teams[f.team_a], over = f.finished_provisional || f.finished;
+    if (!f || !f.event) throw { code: 'notfound' };
+    const cur = s.current ? s.current.id : 0, gw = f.event, home = c.teams[f.team_h], away = c.teams[f.team_a], over = f.finished_provisional || f.finished;
     const at = f.kickoff_time ? parts(f.kickoff_time) : null, name = id => (c.el[id] || { web_name: 'Player ' + id }).web_name;
-    const top = head(`${home.short_name} v ${away.short_name}`, { back: [c.playing && gw === s.current.id ? '#/live' : '#/gameweek/' + gw, 'Back'], tag: 'Gameweek ' + gw });
+    const top = head(`${home.short_name} v ${away.short_name}`, { back: [c.playing && gw === cur ? '#/live' : '#/gameweek/' + gw, 'Back'], tag: 'Gameweek ' + gw });
 
     // Who has whom. A gameweek whose deadline has gone: the squads FPL locked for it. One still to
     // come: the squads as they stand now (yours with your transfers when signed in; a Free Hit undone).
     const owners = {}, inMatch = id => c.el[id] && (c.el[id].team === f.team_h || c.el[id].team === f.team_a);
     const add = (id, list) => { for (const p of list) if (inMatch(p.element)) (owners[p.element] ||= []).push({ id, cap: p.cap, bench: p.bench }); };
-    if (gw <= s.current.id) {
+    if (gw <= cur) {
       const g = await A.gameweek(gw, A.everyone());
       for (const r of g.rows) if (!r.missing) add(r.id, r.picks.picks.map(p => ({ element: p.element, cap: p.multiplier > 1, bench: p.multiplier === 0 })));
     } else {
@@ -272,9 +275,9 @@
     }
     // Owners as small chips in their own colours: captains first with a C, the bench faded.
     const chips = list => `<div class="oc">${list.slice().sort((a, b) => b.cap - a.cap || a.bench - b.bench || (b.id === S.entry) - (a.id === S.entry)).map(o => `<i class="${o.bench ? 'bn' : ''}${o.id === S.entry ? ' me' : ''}" style="--c:${colour(o.id)}">${o.cap ? '<u>C</u>' : ''}${h(who(o.id))}</i>`).join('')}</div>`;
-    const soon = !f.started && s.next && gw === s.next.id, xp = id => soon ? Number(c.el[id].ep_next) || 0 : !f.started && gw === s.current.id ? Number(c.el[id].ep_this) || 0 : null;
+    const soon = !f.started && s.next && gw === s.next.id, xp = id => soon ? Number(c.el[id].ep_next) || 0 : !f.started && gw === cur ? Number(c.el[id].ep_this) || 0 : null;
     const sideOf = id => c.el[id].team === f.team_h ? home : away;
-    const m = f.started ? FPL.match(c.b, f, await get(`event/${gw}/live/`, gw < s.current.id || !c.playing ? 3600 : 60)) : { players: [], events: {}, provisional: false };
+    const m = f.started ? FPL.match(c.b, f, await get(`event/${gw}/live/`, gw < cur || !c.playing ? 3600 : 60)) : { players: [], events: {}, provisional: false };
     const pts = FPL.byId(m.players);
 
     // Your group's players, under the side they play for.

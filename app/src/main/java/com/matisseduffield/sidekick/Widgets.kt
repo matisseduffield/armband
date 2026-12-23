@@ -33,7 +33,7 @@ import java.util.Locale
  * app was last open.
  *
  *   { deadlines: [{ gw, at }], zone, gw, state: "live" | "final" | "", league,
- *     rows: [{ name, total, gw, me, color, move }],      in order, first place first
+ *     rows: [{ name, place, total, gw, me, color, move }],      in order, first place first (level totals share one)
  *     me: { gw, total, place, of, move, rival: { name, gw, total, color } } }
  */
 object Widgets {
@@ -198,7 +198,7 @@ object Widgets {
         val list = saved?.optJSONArray("rows")
         val rows = (0 until (list?.length() ?: 0)).mapNotNull { i ->
             val r = list?.optJSONObject(i) ?: return@mapNotNull null
-            Row(i + 1, r.optString("name"), r.optInt("total"), r.optBoolean("me"), r.optString("color"))
+            Row(r.optInt("place", i + 1), r.optString("name"), r.optInt("total"), r.optBoolean("me"), r.optString("color"))
         }
         views.setTextViewText(R.id.rcTitle, saved?.optString("league")?.takeIf { it.isNotEmpty() } ?: "Your group")
         views.setViewVisibility(R.id.rcEmpty, if (rows.isEmpty()) View.VISIBLE else View.GONE)

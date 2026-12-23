@@ -147,3 +147,9 @@ test('report: a tied week names everyone who shared it', () => {
   const hits = Report.awards(rec).find(a => a.key === 'hits');
   assert.strictEqual(hits.ids.length, 2); assert.match(hits.detail, /points each spent/);
 });
+
+test('report: nobody has moved in the first gameweek that counts', () => {
+  const none = Report.build({ gw: 1, final: true, el: {}, teams: {}, points: {}, rows: [[1, 60], [2, 50]].map(([id, net]) => ({ id, picks: {}, total: net, m: { points: net, net, hits: 0, chip: null, lineup: [] } })) });
+  assert.deepStrictEqual(none.managers.map(m => [m.place, m.was]), [[1, null], [2, null]]);
+  assert.ok(!Report.awards(none).some(a => a.key === 'climb'));
+});
