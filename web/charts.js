@@ -6,7 +6,7 @@
   'use strict';
   const W = 329;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${o.s || 11}" font-weight="${o.w || 600}" fill="${o.f || 'var(--muted)'}" text-anchor="${o.a || 'start'}">${esc(s)}</text>`;
+  const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${o.s || 11}" font-weight="${o.w || 600}" fill="${o.f || 'var(--muted)'}" text-anchor="${o.a || 'start'}"${o.halo ? ' stroke="var(--card)" stroke-width="4" paint-order="stroke"' : ''}>${esc(s)}</text>`;
   const topRound = (x, y, w, h, r = 4) => { r = Math.min(r, w / 2, Math.max(h, 0)); return `M${x} ${y + h}V${y + r}a${r} ${r} 0 0 1 ${r}-${r}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}V${y + h}z`; };
   const endRound = (x, y, w, h, r = 4) => w < r ? `M${x} ${y}h${Math.max(w, 1)}v${h}H${x}z` : `M${x} ${y}h${w - r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1-${r} ${r}H${x}z`;
   // Roughly how wide a name is drawn, in the chart's own units (capitals and m/w are wide, i/l/t narrow).
@@ -263,7 +263,7 @@
       return T(0, y + 4.5, r.shown, { s: 13.5, w: r.bold ? 750 : 600, f: 'var(--ink)' })
         + `<line x1="${b0}" x2="${x}" y1="${y}" y2="${y}" stroke="${r.color}" stroke-width="${r.bold ? 3 : 2.2}" stroke-linecap="round" opacity=".55"/>`
         + `<circle cx="${x}" cy="${y}" r="${r.bold ? 6.5 : 5.5}" fill="${r.color}" stroke="var(--card)" stroke-width="2"/>`
-        + T(right ? x + 10 : x - 10, y + 4.5, r.tip != null ? r.tip : r.value, { s: 12.5, w: 750, f: 'var(--ink)', a: right ? 'start' : 'end' });
+        + T(right ? x + 10 : x - 10, y + 4.5, r.tip != null ? r.tip : r.value, { s: 12.5, w: 750, f: 'var(--ink)', a: right ? 'start' : 'end' , halo: true });
     }).join('');
     return svg(H + 4, s, { p: [] });
   }

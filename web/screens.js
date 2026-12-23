@@ -115,7 +115,7 @@
     const turn = (v, mark) => `<a href="#/team/${v}" data-act="week">${mark}</a>`;
     const seg = A.teamTabs('squad') + (!s.current ? '' : `<div class="wk">${mode === 'next' ? turn('pts', '‹') : '<i></i>'}<b>${mode === 'pts' || !s.next ? 'Gameweek ' + gw : 'Gameweek ' + s.next.id}</b>${mode === 'pts' && s.next ? turn('next', '›') : '<i></i>'}</div>`);
 
-    let tiles, field, foot = '', said = '', capTile = '';
+    let tiles, field, wide = '', said = '', capTile = '';
     if (mode === 'pts') {
       tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
       field = pitch(c, me.m.lineup, scored(g.players), { gw: s.status !== 'locked' ? gw : 0 });
@@ -133,10 +133,9 @@
       // Your expected points for the week (Predictions, played on the phone from this squad): the
       // total, the likely range and the captain on top, and each player's on his plate.
       const xp = s.next && await A.expected(c), mx = xp && xp.res.managers[0], by = mx ? FPL.byId(xp.res.players) : null;
-      const money = `<div class="mline"><span><b>${m(value)}</b>Value</span><span><b>${m(bank)}</b>Bank</span><span><b>${left}</b>${tx ? 'Free left' : 'Transfers'}</span></div>`;
-      tiles = mx ? `<div class="st s"><b>${Math.round(mx.mean)}</b><span>Expected</span></div><div class="st s"><b>${mx.low}–${mx.high}</b><span>Likely range</span></div><div class="st s"><b>${h((c.el[mx.captain] || {}).web_name || '–')}</b><span>Captain</span></div>`
+      tiles = mx ? `<div class="st s"><b>${Math.round(mx.mean)}</b><span>Expected</span></div><div class="st s"><b>${mx.low}–${mx.high}</b><span>Likely range</span></div><div class="st s"><b>${m(value)}</b><span>Value</span></div><div class="st s"><b>${m(bank)}</b><span>Bank</span></div>`
         : `<div class="st s"><b>${m(value)}</b><span>Value</span></div><div class="st s"><b>${m(bank)}</b><span>Bank</span></div><div class="st s"><b>${left}</b><span>${tx ? 'Free left' : 'Transfers'}</span></div>`;
-      if (mx) foot = money;
+      if (mx) wide = ' more';
       // Who to captain: the eleven's best expected scorers, doubled, and how many of the group own each.
       if (mx && s.next) {
         const sq = await A.squads(), others = Object.keys(sq).map(Number).filter(id => id !== S.entry);
@@ -159,7 +158,7 @@
       else if (live && live.expired) said = `<button class="said act" data-act="team-signin">Sign in to FPL again to update this</button>`;
     }
     const chips = FPL.chips(c.b, hist, s.next ? s.next.id : gw).map(x => `<div class="cp${x.used ? ' used' : ''}">${x.label}<small>${x.used ? 'Used GW' + x.used : x.until ? 'By GW' + x.until : ''}</small></div>`).join('');
-    return head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three">${tiles}</div>${foot}</div>${field}${capTile ? `<div class="pad" style="margin-top:12px">${capTile}</div>` : ''}<div class="chips">${chips}</div>`;
+    return head(S.me ? S.me.team : 'Your team', { over: S.league ? S.league.name : '' }) + `<div class="pad" style="margin-bottom:10px">${seg}${said}<div class="three${wide}">${tiles}</div></div>${field}${capTile ? `<div class="pad" style="margin-top:12px">${capTile}</div>` : ''}<div class="chips">${chips}</div>`;
   };
 
   acts['team-signin'] = () => A.native.tell({ type: 'signin' });
@@ -371,7 +370,7 @@
     if (season) return top + `<div class="pad">${seg}${await seasonCharts(ids)}</div>`;
 
     // Everyone needs a league to list: with none chosen there is only the people you track.
-    const scope = S.league ? ui.scope || 'tracked' : 'tracked', cols = 'grid-template-columns:38px 1fr 44px 66px';
+    const scope = S.league ? ui.scope || 'tracked' : 'tracked', near = scope === 'tracked' && ids.length > 1, cols = near ? 'grid-template-columns:38px 1fr 40px 58px 58px' : 'grid-template-columns:38px 1fr 44px 66px';
     const pick = `<div class="seg"><button data-act="set" data-k="scope" data-v="tracked" class="${scope === 'tracked' ? 'on' : ''}">Group</button><button data-act="set" data-k="scope" data-v="all" class="${scope === 'all' ? 'on' : ''}">Whole league</button></div>`;
     let rows, more = '';
     if (scope === 'all') {
@@ -383,23 +382,17 @@
       // Places are counted among the people you track: nobody else in the league comes into it.
       rows = (await A.group()).map(r => r.lost ? { id: r.id, name: who(r.id), lost: r.lost } : { id: r.id, rank: r.place, was: r.was, name: who(r.id), team: r.team, gw: r.gw, total: r.total, official: r.official, plus: r.plus });
     }
-    const ok = rows.filter(r => !r.lost && ids.includes(r.id)).sort((a, b) => b.total - a.total);
-    // Points behind: a stem back from the leader for each one, the gap at its end.
-    const gaps = ok.length > 1 && ok[0].total > 0 ? `<div class="tile"><div class="ct">Points behind<span>${h(who(ok[0].id))} leads on ${num(ok[0].total)}</span></div>${Charts.lolly(ok.map((r, i) => ({ name: who(r.id), value: -(ok[0].total - r.total), tip: i ? '−' + (ok[0].total - r.total) : 'Top', color: colour(r.id), bold: r.id === S.entry })), { room: 40 })}</div>` : '';
-    // The gameweek among you: the group's average against everyone's, the best, and you against the group.
-    const wk = ok.filter(r => r.gw != null), cur = c.season.current, gAvg = wk.length ? wk.reduce((a, r) => a + r.gw, 0) / wk.length : null, mine = wk.find(r => r.id === S.entry);
-    const fig = (v, w) => `<div><b>${v}</b><span>${w}</span></div>`;
-    const week = scope === 'tracked' && wk.length > 1 && cur ? `<div class="tile glow" style="--t:var(--m1)"><div class="ct">Gameweek ${cur.id}${c.playing ? '<span>so far</span>' : ''}</div><div class="four gstat">${fig(Math.round(gAvg), 'Group avg')}${fig(cur.average_entry_score || '–', 'FPL avg')}${fig(Math.max(...wk.map(r => r.gw)), 'Best')}${mine ? fig(`<i class="${mine.gw >= gAvg ? 'gn' : 'rd'}">${mine.gw >= gAvg ? '+' : '−'}${Math.abs(Math.round(mine.gw - gAvg))}</i>`, 'You vs group') : fig(Math.min(...wk.map(r => r.gw)), 'Lowest')}</div></div>` : '';
+    const first = Math.max(...rows.filter(r => !r.lost).map(r => r.total)), back = r => r.total < first ? '−' + num(first - r.total) : '';
     // House rules: under a total, what was added or taken off (adjusted totals) or the adjusted total (both).
     const show = scope === 'tracked' && (S.rules || {}).show, ruled = show && show !== 'official' && rows.some(r => r.plus);
     const under = r => !ruled || !r.plus ? '' : `<small>${show === 'both' ? num(r.official + r.plus) : (r.plus > 0 ? '+' : '−') + Math.abs(r.plus)}</small>`;
     const bestGw = rows.length > 1 ? Math.max(1, ...rows.filter(r => !r.lost && r.gw != null).map(r => r.gw)) : null;
-    const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${rows.map(r => r.lost
+    const table = `<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span>${near ? '<span>Behind</span>' : ''}<span>Total</span></div>${rows.map(r => r.lost
       ? `<div class="tr" style="${cols}"><div class="rk">–</div><div><div class="n">${h(r.name)}</div><div class="s">Data missing</div></div></div>`
-      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}" data-n="lg${r.id}">${r.gw ?? ''}</div><div class="v b"><span data-n="lt${r.id}">${num(r.total)}</span>${under(r)}</div></a>`).join('')}</div>`;
+      : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}" data-n="lg${r.id}">${r.gw ?? ''}</div>${near ? `<div class="v bh">${back(r)}</div>` : ''}<div class="v b"><span data-n="lt${r.id}">${num(r.total)}</span>${under(r)}</div></a>`).join('')}</div>`;
     const wait = '';
     const house = '';
-    return top + `<div class="pad">${seg}${week}${scope === 'tracked' ? gaps : ''}${S.league ? pick : ''}${table}${more}${house}${wait}</div>`;
+    return top + `<div class="pad">${seg}${S.league ? pick : ''}${table}${more}${house}${wait}</div>`;
   };
   acts['more-league'] = () => { ui.pages = (ui.pages || 1) + 1; A.draw(); };
 
