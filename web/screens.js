@@ -75,7 +75,6 @@
       const sub = [w.cap ? 'Captain' : w.bench ? 'Bench' : warn.includes(w) ? 'Starting' : '', why(w.e)].filter(Boolean).join(' · ');
       return `<div class="tr${w.bench ? ' dim' : ''}" style="grid-template-columns:1fr auto">${A.pl(c, w.e, sub)}<div class="v"><span class="pill ${w.bad ? 'out' : 'doubt'}">${h(w.word)}</span></div></div>`;
     }).join('')}</a>` : '';
-    if (warn.length) top += newsTile;
     // Each number on its own colour: points blue, rank green or red as it moved, place gold at the top.
     const moved = prev ? prev.overall_rank - last.overall_rank : 0;
     const tiles = last ? `<a class="three tints" href="#/season"><div class="st" style="--t:var(--m1)"><b>${last.points}</b><span>GW${last.event}</span></div>`
@@ -90,12 +89,9 @@
     let wk = null; const several = new Set(soon.map(f => f.event)).size > 1;
     const kicks = soon.length ? `<div class="tile"><div class="ct">Next kick-offs<a href="#/gameweek/matches">All</a></div>${soon.map(f => { const gwl = several && f.event !== wk ? `<div class="gwl"><span>Gameweek ${f.event}</span></div>` : ''; if (gwl) { wk = f.event; day = ''; } const d = parts(f.kickoff_time).day, n = yours(f), head_ = d !== day ? `<div class="dy">${d}</div>` : ''; day = d; return gwl + head_ + A.fixture(c, f, { note: n ? (n === 1 ? '1 of yours' : n + ' of yours') : '' }); }).join('')}</div>` : '';
 
-    // With nothing to check before the deadline, the news tile waits at the bottom.
-    const news = warn.length ? '' : newsTile;
-
     // Settings behind a gear at the top right.
     const gear = `<a class="gear" href="#/settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>`;
-    return head(S.me ? S.me.team : 'Fantasy Sidekick', { over: S.league ? S.league.name : '', side: gear }) + `<div class="pad">${top}${tiles}${kicks}${news}</div>`;
+    return head(S.me ? S.me.team : 'Fantasy Sidekick', { over: S.league ? S.league.name : '', side: gear }) + `<div class="pad">${top}${tiles}${newsTile}${kicks}</div>`;
   };
 
   // ---- Team ------------------------------------------------------------------
@@ -183,6 +179,7 @@
   screens.live = async () => {
     const c = await core(), s = c.season;
     if (!s.current) return early('Gameweek');
+    if (c.ahead) return screens.report([]); // over: the race has become the report
     const begun = s.status !== 'locked'; // before the first kick-off everyone is level, so nobody has a place yet
     const gw = s.current.id, g = await A.gameweek(gw, A.everyone());
     for (const r of g.rows) if (!r.missing && !r.ruled) { r.total += A.adj(r.id); r.ruled = true; } // house rules, when the table shows adjusted totals
@@ -231,8 +228,8 @@
     // Under the race while matches are on, two plain buttons side by side: how the week is now
     // expected to end, and the Premier League table as the scores stand.
     const links = s.status === 'live' ? '<div class="rbt"><a class="btn quiet" href="#/predict">Predictions</a><a class="btn quiet" href="#/clubs">Live table</a></div>' : '';
-    return A.weekHead(gw, { tag: g.over ? 'Final' : STATE[s.status], live: s.status === 'live' })
-      + `<div class="pad">${A.weekTabs('race')}${strip}${hero}${table ? `<div class="brows">${table}</div>` : '<div class="tile"><p class="lead" style="padding:8px 0">Nobody to show yet.</p></div>'}`
+    return A.weekTop(c, gw, 'race', { tag: STATE[s.status], live: s.status === 'live' })
+      + `${strip}${hero}${table ? `<div class="brows">${table}</div>` : '<div class="tile"><p class="lead" style="padding:8px 0">Nobody to show yet.</p></div>'}`
       + links + `</div>`;
   };
 
@@ -244,7 +241,7 @@
     if (!view && c.season.status === 'locked') return screens.predict([]);
     if (view === 'race' || (!view && c.playing)) return screens.live([]);
     const week = A.weekGames(c, view);
-    return A.weekHead(week.gw) + `<div class="pad">${A.weekTabs('matches')}${week.html}</div>`;
+    return A.weekTop(c, week.gw, 'matches') + week.html + '</div>';
   };
 
   // ---- A match -------------------------------------------------------------------
@@ -348,18 +345,34 @@
   A.noRivals = () => `<div class="tile empty"><b>No rivals yet</b><a class="btn sm" href="${S.league ? '#/setup/rivals' : '#/setup/league'}">Add rivals</a></div>`;
   // The switches along the top of a tab: each option is a screen of its own.
   const tabSeg = (items, on) => `<div class="seg${items.length > 3 ? ' five' : ''}">${items.map(([k, word, to]) => `<a href="${to}" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
-  A.leagueTabs = on => tabSeg([['table', 'Table', '#/league'], ['season', 'Season', '#/league/season']], on);
+  A.leagueTabs = on => tabSeg(S.league ? [['tracked', 'Group', '#/league'], ['all', 'Whole league', '#/league/all'], ['season', 'Season', '#/league/season']] : [['tracked', 'Group', '#/league'], ['season', 'Season', '#/league/season']], on);
   // Gameweek: the week's matches, the race, the predictions, squads, the report.
-  A.weekTabs = on => tabSeg([['matches', 'Matches', '#/gameweek/matches'], ['race', 'Race', '#/live'], ['predict', 'Predictions', '#/predict'], ['squads', 'Squads', '#/squads'], ['report', 'Report', '#/report']], on);
+  // One gameweek at a time: the heading names it, ‹ › beside it go to the weeks either side, and the
+  // switch under it has only what that week has. Coming: its matches and predictions. Being played: the
+  // race too. Played: the report in the race's place.
+  const weekViews = (c, gw) => {
+    const s = c.season, now = s.current ? s.current.id : 0, on = !c.ahead && gw === now, past = gw < now || (gw === now && c.ahead);
+    return [on ? ['race', 'Race', '#/live'] : past ? ['report', 'Report', '#/report/' + gw] : null, ['matches', 'Matches', '#/gameweek/' + gw],
+      gw === now || (past && gw >= Predict.FIRST) || (now && s.next && gw === s.next.id && c.ahead) ? ['predict', 'Predictions', '#/predict/' + gw] : null,
+      gw === now ? ['squads', 'Squads', '#/squads'] : null].filter(Boolean);
+  };
+  A.weekTop = (c, gw, on, o = {}) => {
+    const all = c.b.events.map(e => e.id), at = all.indexOf(gw);
+    // The same view of the week next door, or the first that week has.
+    const to = n => { const v = weekViews(c, n); return (v.find(x => x[0] === on) || (on === 'race' || on === 'report' ? v.find(x => x[0] === 'predict') : null) || v[0])[2]; };
+    const go = (n, mark) => n ? `<a href="${to(n)}" data-act="week" aria-label="Gameweek ${n}">${mark}</a>` : '<i></i>';
+    const v = weekViews(c, gw), top = A.weekHead(gw, o.back ? o : { ...o, side: '' });
+    return (o.back ? top : top.replace('</b>', `</b><span class="wk wkh">${o.side || ''}${go(all[at - 1], '‹')}${go(all[at + 1], '›')}</span>`)) + `<div class="pad">${v.length > 1 ? tabSeg(v, on) : ''}`;
+  };
   A.teamTabs = on => tabSeg([['squad', 'Squad', '#/team'], ['season', 'My season', '#/season']], on);
-  A.playerTabs = on => tabSeg([['players', 'Players', '#/players'], ['prices', 'Prices', '#/prices'], ['news', 'News', '#/news'], ['clubs', 'Clubs', '#/clubs']], on);
+  A.playerTabs = on => tabSeg([['players', 'Players', '#/players'], ['prices', 'Prices', '#/prices'], ['news', 'News', '#/news'], ['table', 'Table', '#/clubs'], ['run', 'Difficulty', '#/clubs/run']], on);
   // The Gameweek tab's heading: the gameweek, with your league over it.
   A.weekHead = (gw, o = {}) => head(gw ? 'Gameweek ' + gw : 'Gameweek', { over: S.league ? S.league.name : '', ...o });
   // The gameweek the tab is about: the one being played, else the next one, else the last.
   A.weekNow = c => { const s = c.season; return (c.playing ? s.current : s.next || s.current || {}).id; };
   screens.league = async arg => {
     const season = arg[0] === 'season', c = await core(), ids = A.everyone();
-    const seg = A.leagueTabs(season ? 'season' : 'table');
+    const scope = S.league && arg[0] === 'all' ? 'all' : 'tracked', seg = A.leagueTabs(season ? 'season' : scope);
     // While a gameweek is being played FPL's table still stands as it did after the one before.
     // Group: rivals, nicknames, house rules and the invite, behind one button in the heading.
     const grp = `<a class="gbtn" href="#/group">${S.tracked.length ? 'Group' : 'Add rivals'}</a>`;
@@ -367,8 +380,7 @@
     if (season) return top + `<div class="pad">${seg}${await seasonCharts(ids)}</div>`;
 
     // Everyone needs a league to list: with none chosen there is only the people you track.
-    const scope = S.league ? ui.scope || 'tracked' : 'tracked', near = scope === 'tracked' && ids.length > 1, cols = near ? 'grid-template-columns:38px 1fr 40px 58px 58px' : 'grid-template-columns:38px 1fr 44px 66px';
-    const pick = `<div class="seg"><button data-act="set" data-k="scope" data-v="tracked" class="${scope === 'tracked' ? 'on' : ''}">Group</button><button data-act="set" data-k="scope" data-v="all" class="${scope === 'all' ? 'on' : ''}">Whole league</button></div>`;
+    const near = scope === 'tracked' && ids.length > 1, cols = near ? 'grid-template-columns:38px 1fr 40px 58px 58px' : 'grid-template-columns:38px 1fr 44px 66px';
     let rows, more = '';
     if (scope === 'all') {
       const pages = ui.pages || 1, got = [];
@@ -389,7 +401,7 @@
       : `<a class="tr${r.id === S.entry ? ' me' : ''}" href="#/manager/${r.id}" style="${cols}"><div class="rk">${r.rank || '–'}${arrow(r.was && r.rank ? r.was - r.rank : 0)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${A.colour(r.id)}"></i>${h(r.name)}</div><div class="s">${h(r.team || '')}</div></div><div class="v${r.gw != null && r.gw === bestGw ? ' top' : ''}" data-n="lg${r.id}">${r.gw ?? ''}</div>${near ? `<div class="v bh">${back(r)}</div>` : ''}<div class="v b"><span data-n="lt${r.id}">${num(r.total)}</span>${under(r)}</div></a>`).join('')}</div>`;
     const wait = '';
     const house = '';
-    return top + `<div class="pad">${seg}${S.league ? pick : ''}${table}${more}${house}${wait}</div>`;
+    return top + `<div class="pad">${seg}${table}${more}${house}${wait}</div>`;
   };
   acts['more-league'] = () => { ui.pages = (ui.pages || 1) + 1; A.draw(); };
 

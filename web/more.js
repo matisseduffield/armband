@@ -43,10 +43,9 @@
 
   // ---- Matches and clubs -----------------------------------------------------
   // A gameweek's games are in one place, the Gameweek tab (A.weekGames, #/gameweek/<gw>). The Players
-  // tab's Clubs has the Premier League table (#/clubs) and Difficulty (#/clubs/run): every team's next
+  // tab has the Premier League table (#/clubs) and Difficulty (#/clubs/run): every team's next
   // eight gameweeks, coloured from easy to hard by FPL's own rating or by Sidekick's, worked out
   // from results so far.
-  const views = on => `<div class="seg">${[['table', 'Table', '#/clubs'], ['run', 'Difficulty', '#/clubs/run']].map(([k, word, to]) => `<a href="${to}" data-act="week" class="${k === on ? 'on' : ''}">${word}</a>`).join('')}</div>`;
   // One gameweek's matches day by day, with kick-off times in your time zone or the scores, each opening
   // its match page; ‹ › go to the weeks either side, and between them are the days the week runs over
   // (the heading already names the gameweek).
@@ -60,7 +59,7 @@
     // A match still to come carries a thin win-chance bar from the forecast's goals model.
     const mm = games.some(f => !f.started) ? FPL.byId(Predict.model(c.b, c.f, gw, []).matches) : {};
     const row = f => A.fixture(c, f, !f.started && mm[f.id] ? { odds: Predict.outcome(mm[f.id].lh, mm[f.id].la) } : {});
-    return { gw, html: `<div class="wk">${link(all[at - 1], '‹')}<b>${A.weekSpan(c, gw)}</b>${link(all[at + 1], '›')}</div>`
+    return { gw, html: ``
       + (days.map(([day, list]) => `<div class="tile slim"><div class="dy">${day}</div>${list.map(row).join('')}</div>`).join('') || '<div class="tile"><p class="lead" style="padding:0">No matches are set for this gameweek.</p></div>') };
   };
   // The days a gameweek runs over: "Sat 26 Dec" or "26–28 Dec".
@@ -76,7 +75,7 @@
   async function run() {
     const c = await core(), s = c.season, from = (s.next || s.current || { id: 1 }).id, gws = [];
     for (let g = from; g <= Math.min(38, from + 7); g++) gws.push(g);
-    if (!s.next && s.current && s.current.finished) return tabTop('clubs') + `${views('run')}<div class="tile"><p class="lead" style="padding:0">No matches left this season.</p></div></div>`;
+    if (!s.next && s.current && s.current.finished) return tabTop('run') + `<div class="tile"><p class="lead" style="padding:0">No matches left this season.</p></div></div>`;
     const mode = ui.fdr || 'fpl', easy = ui.fsort === 'easy';
     if (mode === 'form' && !c.rated) c.rated = FPL.ratings(c.f, c.b.teams.map(t => t.id));
     const hard = g => mode === 'form' ? FPL.ratedDifficulty(c.rated, g.opp, g.home) : g.fdr;
@@ -88,7 +87,7 @@
     const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:max-content repeat(${gws.length},minmax(auto,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
       + teams.map(t => `<div class="t">${h(t.short_name)}</div>` + gws.map(g => { const m = games(t, g); return m.length === 0 ? '<div></div>' : m.length === 1 ? `<div ${cell(m[0])}</div>` : `<div class="dbl">${m.map(x => `<i ${cell(x)}</i>`).join('')}</div>`; }).join('')).join('') + '</div></div>';
     const legend = `<div class="leg">Easy${[1, 2, 3, 4, 5].map(d => `<i style="background:var(--f${d})"></i>`).join('')}Hard</div>`;
-    return tabTop('clubs').replace('<div class="pad">', '<div class="pad" style="margin-bottom:10px">') + `${views('run')}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button><button data-act="set" data-k="fdr" data-v="${mode === 'form' ? 'fpl' : 'form'}" class="${mode === 'form' ? 'on' : ''}">On results</button>${legend}</div></div>${grid}`;
+    return tabTop('run').replace('<div class="pad">', '<div class="pad" style="margin-bottom:10px">') + `<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button><button data-act="set" data-k="fdr" data-v="${mode === 'form' ? 'fpl' : 'form'}" class="${mode === 'form' ? 'on' : ''}">On results</button>${legend}</div></div>${grid}`;
   }
 
   // ---- The Premier League table (#/clubs) -------------------------------
@@ -97,7 +96,7 @@
   // Form: the last five results as W, D and L squares, the latest on the right.
   const squares = (form, n = 5) => { const f = form.slice(-n); while (f.length < n) f.unshift(''); return `<span class="pltq">${f.map(k => `<i class="${k}">${k.toUpperCase()}</i>`).join('')}</span>`; };
   async function standings() {
-    const c = await core(), now = FPL.table(c.f, c.b.teams), n = now.length, top = tabTop('clubs') + views('table');
+    const c = await core(), now = FPL.table(c.f, c.b.teams), n = now.length, top = tabTop('table');
     if (!now.some(r => r.p)) return top + `<div class="tile"><p class="lead" style="padding:0">The table starts after the first matches.</p></div></div>`;
     const playing = now.some(r => r.live), was = playing ? Object.fromEntries(FPL.table(c.f, c.b.teams, false).map((r, i) => [r.id, i + 1])) : {};
     const row = (r, i) => {

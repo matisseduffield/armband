@@ -199,7 +199,7 @@
     for (let n = 1; n <= last; n++) if (n === active || n >= Predict.FIRST || kept.includes(n)) all.push(n);
     if (active && !all.includes(active)) all.push(active);
     const gw = all.includes(Number(asked)) ? Number(asked) : active || all[all.length - 1];
-    const lead = A.weekHead(gw) + `<div class="pad">${A.weekTabs('predict')}` + (all.length > 1 ? chooser(c, gw, all) : '');
+    const lead = gw ? A.weekTop(c, gw, 'predict') : A.weekHead(gw) + '<div class="pad">';
     if (!gw) return lead + `<div class="tile"><p class="lead" style="padding:0">The first predictions come after the first deadline.</p></div></div>`;
     const over = gw !== active || (!solo && s.status === 'provisional');
 
@@ -421,7 +421,7 @@
     const N = A.native, canShare = gw && (!N.inApp || N.pics);
     // Opened from another report's list: an arrow back to it.
     const back = A.cameFrom() === 'report' ? { back: ['#/report', 'Report'] } : {};
-    const lead = over => A.weekHead(over ? gw : 0, { ...back, side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' }) + `<div class="pad">${A.weekTabs('report')}`;
+    const lead = over => A.weekTop(c, over ? gw : 0, 'report', { ...back, side: canShare && over ? `<button class="shr" data-act="share-report" data-gw="${gw}" aria-label="Share the report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V4M8 8l4-4 4 4"/><path d="M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></svg></button>` : '' });
     if (!gw) return lead('') + `<div class="tile"><p class="lead" style="padding:0">The first report comes when the first gameweek is over.</p></div></div>`;
     const ev = c.b.events.find(e => e.id === gw), final = !!(ev.finished && ev.data_checked);
     const rec = weekView(await reportFor(c, gw, final)), ms = rec.managers, me = ms.find(m => m.id === S.entry), n = ms.length;
