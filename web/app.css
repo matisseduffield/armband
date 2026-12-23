@@ -802,14 +802,15 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .dl .cd s { color: color-mix(in srgb, var(--t) 75%, var(--muted)); }
 .wkb { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--t) 14%, var(--raised)); margin-top: 14px; overflow: hidden; }
 .wkb i { display: block; height: 100%; border-radius: 3px; background: var(--t); }
-.three.tints .st { background: linear-gradient(165deg, color-mix(in srgb, var(--t) 20%, var(--card)), var(--card) 75%); position: relative; overflow: hidden; }
-.three.tints .st span { color: color-mix(in srgb, var(--t) 55%, var(--muted)); }
-/* Three figures in a row: each in its own soft colour, the same order everywhere. */
-.three:not(.in) > .st { background: linear-gradient(165deg, color-mix(in srgb, var(--t, var(--m1)) 18%, var(--card)), var(--card) 75%); }
-.three:not(.in) > .st span { color: color-mix(in srgb, var(--t, var(--m1)) 50%, var(--muted)); }
-.three:not(.in) > .st:nth-child(3n+1) { --t: var(--m1); }
-.three:not(.in) > .st:nth-child(3n+2) { --t: var(--m6); }
-.three:not(.in) > .st:nth-child(3n+3) { --t: var(--m3); }
+/* Two to four figures in a row: one plain card, a thin line between them. */
+.three:not(.in) { gap: 0; background: var(--card); border-radius: 20px; padding: 12px 0; }
+.three:not(.in) > .st { background: none; border-radius: 0; padding: 0 6px; min-width: 0; }
+.three:not(.in) > .st:not(:nth-child(3n+1)) { box-shadow: inset 1px 0 0 var(--line); }
+.three:not(.in) > .st:nth-child(n+4) { margin-top: 14px; }
+.three.more { grid-template-columns: repeat(4, auto); }
+.three.more > .st:nth-child(n) { margin-top: 0; box-shadow: none; }
+.three.more > .st + .st { box-shadow: inset 1px 0 0 var(--line); }
+.three.more .st b { font-size: 18px; }
 .mdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; flex: none; }
 .ringb { position: relative; width: calc(64px * var(--ts, 1)); height: calc(64px * var(--ts, 1)); }
 .ringb > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
@@ -1066,7 +1067,7 @@ a:active, button:active, .lr:active, .pick:active { opacity: .62; }
 .lr.wn span { min-width: 0; }
 
 /* The report's share button, beside the gameweek line. */
-button.shr { width: 38px; height: 38px; border: 0; padding: 0; border-radius: 50%; background: var(--raised); color: var(--ink); display: flex; align-items: center; justify-content: center; margin: 0 -6px 6px 0; -webkit-tap-highlight-color: transparent; }
+button.shr { width: 38px; height: 38px; border: 0; padding: 0; border-radius: 50%; background: var(--raised); color: var(--ink); display: flex; align-items: center; justify-content: center; margin: -8px -6px -8px 8px; -webkit-tap-highlight-color: transparent; }
 button.shr:active { transform: scale(.94); }
 button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -1201,8 +1202,6 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 .lg .gbtn { flex: none; margin: -5px 0 -5px 8px; padding: 6px 13px; border-radius: 999px; background: var(--raised); color: var(--ink); font-size: 13.5px; font-weight: 700; }
 a.three { color: inherit; text-decoration: none; }
 /* Team, next gameweek: value, bank and transfers on one quiet line under the expected points. */
-.mline { display: flex; justify-content: space-around; margin-top: 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
-.mline b { color: var(--ink); font-weight: 750; margin-right: 5px; }
 .pl.pc .nxt .xp { font-weight: 820; margin-right: 4px; }
 /* Team's next week: who to captain. Four cards side by side like the pitch's, the figure the biggest thing on each. */
 .cpg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 2px -6px 0; }
@@ -1252,3 +1251,4 @@ a.three { color: inherit; text-decoration: none; }
 .gwl { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; font-size: 12.5px; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
 .gwl:before, .gwl:after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .ct + .gwl { margin-top: 4px; }
+.bh { color: var(--muted); font-weight: 600; }

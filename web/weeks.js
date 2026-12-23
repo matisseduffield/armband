@@ -442,14 +442,10 @@
       out.push(`<div class="tile slim"><div class="th" style="${cols}"><span></span><span style="text-align:left">Manager</span><span>GW</span><span>Total</span></div>${table.map(m =>
         `<a class="tr${m.id === S.entry ? ' me' : ''}" href="#/manager/${m.id}/${gw}" style="${cols}"><div class="rk">${m.place}${A.arrow(m.was - m.place)}</div><div style="min-width:0"><div class="n"><i class="mdot" style="background:${colour(m.id)}"></i>${nm(m.id)}</div><div class="s">${[m.chip ? CHIP[m.chip] || '' : '', m.hits ? `−${m.hits} hit` : ''].filter(Boolean).join(' · ')}</div></div><div class="v">${m.net}</div><div class="v b">${A.num(m.total)}</div></a>`).join('')}</div>`);
 
-      // 3. The table moved: each one's place before this gameweek and after it.
-      if (ms.some(m => m.was)) out.push(`<div class="tile"><div class="ct">Before and after<span>${(() => { const up = ms.filter(m => m.was && m.was > m.place).sort((x, y) => (y.was - y.place) - (x.was - x.place))[0]; return up ? `${nm(up.id)} up ${up.was - up.place}` : 'no change'; })()}</span></div>${Charts.slope(ms.filter(m => m.was).map(m => ({ name: who(m.id), color: colour(m.id), bold: m.id === S.entry, a: m.was, b: m.place })))}</div>`);
-
       // 4. The week's scores, with what transfers cost in red.
       // Against the group's own average and everyone's: a stem from the group average to each score.
-      const nets = ms.map(m => m.net).sort((x, y) => x - y), avg = nets.reduce((t, v) => t + v, 0) / n, mid = n % 2 ? nets[(n - 1) / 2] : (nets[n / 2 - 1] + nets[n / 2]) / 2, all = ev.average_entry_score;
-      const vs = me.net - avg, fig = (v, word) => `<div><b>${v}</b><span>${word}</span></div>`;
-      out.push(`<div class="tile glow" style="--t:var(--m1)"><div class="ct">The group this week</div><div class="four gstat">${fig(Math.round(avg), 'Group avg')}${fig(all || '–', 'FPL avg')}${fig(Math.round(mid), 'Median')}${fig(`<i class="${vs >= 0 ? 'gn' : 'rd'}">${vs >= 0 ? '+' : '−'}${Math.abs(Math.round(vs))}</i>`, 'You vs group')}</div>`
+      const avg = ms.reduce((t, m) => t + m.net, 0) / n, all = ev.average_entry_score;
+      out.push(`<div class="tile"><div class="ct">The group this week</div>`
         + `${Charts.lolly(ms.slice().sort((x, y) => y.net - x.net).map(m => ({ ...named(m.id), value: m.net, tip: m.hits ? `${m.net} (−${m.hits})` : m.net })), { base: avg, refs: [['Group', avg], ...(all ? [['FPL', all, true]] : [])], room: 58 })}</div>`);
     }
 

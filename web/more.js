@@ -88,7 +88,7 @@
     const grid = `<div class="fgw"><div class="fg" style="grid-template-columns:max-content repeat(${gws.length},minmax(auto,1fr))"><div class="t h"></div>${gws.map(g => `<div class="h">${g}</div>`).join('')}`
       + teams.map(t => `<div class="t">${h(t.short_name)}</div>` + gws.map(g => { const m = games(t, g); return m.length === 0 ? '<div></div>' : m.length === 1 ? `<div ${cell(m[0])}</div>` : `<div class="dbl">${m.map(x => `<i ${cell(x)}</i>`).join('')}</div>`; }).join('')).join('') + '</div></div>';
     const legend = `<div class="leg">Easy${[1, 2, 3, 4, 5].map(d => `<i style="background:var(--f${d})"></i>`).join('')}Hard</div>`;
-    return tabTop('clubs').replace('<div class="pad">', '<div class="pad" style="margin-bottom:10px">') + `${views('run')}${seg('fdr', mode, [['fpl', 'FPL rating'], ['form', 'On results']])}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button>${legend}</div></div>${grid}`;
+    return tabTop('clubs').replace('<div class="pad">', '<div class="pad" style="margin-bottom:10px">') + `${views('run')}<div class="fil"><button data-act="set" data-k="fsort" data-v="${easy ? 'az' : 'easy'}" class="${easy ? 'on' : ''}">Easiest first</button><button data-act="set" data-k="fdr" data-v="${mode === 'form' ? 'fpl' : 'form'}" class="${mode === 'form' ? 'on' : ''}">On results</button>${legend}</div></div>${grid}`;
   }
 
   // ---- The Premier League table (#/clubs) -------------------------------
@@ -339,14 +339,14 @@
   // two by two, each with its colour, name and count.
   screens.group = async () => {
     const R = S.rules || {}, kept = (R.ledger || []).length, named = A.everyone().filter(id => S.nick[id]).length;
-    const tile = (href, act, k, tone, word, val) => `<${href ? `a href="${href}"` : `button data-act="${act}"`} class="gt" style="--c:var(--${tone})"><i>${ICONS_SVG(k)}</i><b>${word}</b><small>${val}</small></${href ? 'a' : 'button'}>`;
-    const tiles = [
-      tile('#/setup/rivals', '', 'rivals', 'm2', 'Rivals', S.tracked.length ? `${S.tracked.length} tracked` : 'Add'),
-      S.tracked.length ? tile('#/names', '', 'names', 'm5', 'Nicknames', named ? `${named} set` : 'None yet') : '',
-      S.tracked.length ? tile('#/rules', '', 'rules', 'm8', 'House rules', kept ? `${kept} kept` : R.win || R.low ? 'Every gameweek' : R.hitsWeek ? 'Hits off the week' : 'None yet') : '',
-      S.league && S.tracked.length ? tile('', 'invite', 'invite', 'm3', 'Invite', ui.invited || 'Share a link') : '',
+    const row = (href, act, word, val) => `<${href ? `a href="${href}"` : `button data-act="${act}"`} class="lr tall go">${word}<span>${val}</span></${href ? 'a' : 'button'}>`;
+    const rows = [
+      row('#/setup/rivals', '', 'Rivals', S.tracked.length ? `${S.tracked.length} tracked` : 'Add'),
+      S.tracked.length ? row('#/names', '', 'Nicknames', named ? `${named} set` : 'None yet') : '',
+      S.tracked.length ? row('#/rules', '', 'House rules', kept ? `${kept} kept` : R.win || R.low ? 'Every gameweek' : R.hitsWeek ? 'Hits off the week' : 'None yet') : '',
+      S.league && S.tracked.length ? row('', 'invite', 'Invite', ui.invited || 'Share a link') : '',
     ].filter(Boolean);
-    return head('Group', { back: ['#/league', 'League'] }) + `<div class="pad"><div class="gts${tiles.length % 2 ? ' odd' : ''}">${tiles.join('')}</div></div>`;
+    return head('Group', { back: ['#/league', 'League'] }) + `<div class="pad"><div class="tile slim lst">${rows.join('')}</div></div>`;
   };
   // Nicknames: the short name each person goes by on charts and tables.
   screens.names = async () => head('Nicknames', { back: ['#/group', 'Group'] }) + `<div class="pad"><div class="tile slim lst">${A.everyone().map(id => {
