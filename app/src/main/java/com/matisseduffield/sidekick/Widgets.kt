@@ -123,7 +123,10 @@ object Widgets {
         views.setViewVisibility(if (slim) R.id.cdRing else R.id.cdBar, if (next == null) View.GONE else View.VISIBLE)
         if (next == null) {
             views.setTextViewText(R.id.cdTitle, "Deadline")
-            views.setTextViewText(R.id.cdCount, "Open Sidekick")
+            // The slim card's text fits itself; the full card's is sized for "3d 2h".
+            val ask = SpannableStringBuilder("Open Sidekick")
+            if (!slim) ask.setSpan(RelativeSizeSpan(0.6f), 0, ask.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            views.setTextViewText(R.id.cdCount, ask)
             views.setViewVisibility(R.id.cdCount, View.VISIBLE)
             views.setViewVisibility(R.id.cdClock, View.GONE)
             return "No deadline yet"
