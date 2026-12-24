@@ -8,6 +8,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -74,8 +76,20 @@ object Widgets {
             JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: "")
         }.getOrNull()
         val now = System.currentTimeMillis()
-        manager.updateAppWidget(ids, views(context, saved, now, kind))
+        for (id in ids) manager.updateAppWidget(id, views(context, saved, now, kind, kind == Kind.DEADLINE && slim(manager, id)))
         if (kind.countdown) nextTick(context, saved, now)
+    }
+
+    // ColorOS gives a widget one row tall the icons' labels' line too, so a full card
+    // stands taller than the icons and folders beside it. There the deadline is drawn as
+    // tall as an icon. Other launchers' icons sit differently, so they keep the full card.
+    private val COLOR_OS = Build.MANUFACTURER.lowercase(Locale.ENGLISH) in setOf("oppo", "oneplus", "realme")
+
+    private fun slim(manager: AppWidgetManager, id: Int): Boolean {
+        if (!COLOR_OS) return false
+        // Upright, a widget's height is its greatest one; 0 when the launcher hasn't said.
+        val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        return height == 0 || height in 70..130
     }
 
     /** The deadline still ahead at [now], as (gameweek, time), or null when the page has sent none. */
@@ -89,10 +103,10 @@ object Widgets {
     }
 
     /** A widget's face at [now], from what the page last sent ([saved], or null before it has). */
-    fun views(context: Context, saved: JSONObject?, now: Long, kind: Kind): RemoteViews {
-        val views = RemoteViews(context.packageName, kind.layout)
+    fun views(context: Context, saved: JSONObject?, now: Long, kind: Kind, slim: Boolean = false): RemoteViews {
+        val views = RemoteViews(context.packageName, if (slim) R.layout.widget_slim else kind.layout)
         val said = when (kind) {
-            Kind.DEADLINE -> countdown(context, views, saved, now)
+            Kind.DEADLINE -> countdown(context, views, saved, now, slim)
             Kind.WEEK -> week(context, views, saved)
             Kind.RACE -> race(context, views, saved)
             Kind.DUEL -> duel(context, views, saved)
@@ -104,12 +118,15 @@ object Widgets {
 
     // "3d 2h" while more than a day is left; inside the last day a clock that
     // runs down by itself to the second, so it is right without being redrawn.
-    private fun countdown(context: Context, views: RemoteViews, saved: JSONObject?, now: Long): String {
+    private fun countdown(context: Context, views: RemoteViews, saved: JSONObject?, now: Long, slim: Boolean): String {
         val next = deadline(saved, now)
-        views.setViewVisibility(R.id.cdBar, if (next == null) View.GONE else View.VISIBLE)
+        views.setViewVisibility(if (slim) R.id.cdRing else R.id.cdBar, if (next == null) View.GONE else View.VISIBLE)
         if (next == null) {
             views.setTextViewText(R.id.cdTitle, "Deadline")
-            views.setTextViewText(R.id.cdCount, "Open Sidekick")
+            // The slim card's text fits itself; the full card's is sized for "3d 2h".
+            val ask = SpannableStringBuilder("Open Sidekick")
+            if (!slim) ask.setSpan(RelativeSizeSpan(0.6f), 0, ask.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            views.setTextViewText(R.id.cdCount, ask)
             views.setViewVisibility(R.id.cdCount, View.VISIBLE)
             views.setViewVisibility(R.id.cdClock, View.GONE)
             return "No deadline yet"
@@ -119,7 +136,8 @@ object Widgets {
         val zone = runCatching { ZoneId.of(saved?.optString("zone").orEmpty()) }.getOrDefault(ZoneId.systemDefault())
         val whenText = DateTimeFormatter.ofPattern(if (left <= DAY) "h:mm" else "EEE h:mm", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)) +
             " " + DateTimeFormatter.ofPattern("a", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(at)).lowercase(Locale.ENGLISH)
-        views.setTextViewText(R.id.cdTitle, "GW$gw · $whenText")
+        views.setTextViewText(R.id.cdTitle, if (slim) whenText else "GW$gw · $whenText")
+        if (slim) views.setTextViewText(R.id.cdGw, gw.toString())
         // The bar fills as the week before the deadline goes by.
         views.setProgressBar(R.id.cdBar, 1000, (1000 - left * 1000 / (7 * DAY)).coerceIn(30, 1000).toInt(), false)
         if (left > DAY) {
@@ -313,6 +331,9 @@ class CountdownWidget : AppWidgetProvider() {
 class DeadlineWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
         Widgets.draw(context, manager, ids, Widgets.Kind.DEADLINE)
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
+        Widgets.draw(context, manager, intArrayOf(id), Widgets.Kind.DEADLINE)
 }
 
 /** Group race, 2 by 2. */

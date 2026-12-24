@@ -38,9 +38,11 @@ class WidgetShotsActivity : Activity() {
         )
         val out = getExternalFilesDir(null) ?: filesDir
         val dp = { v: Float -> TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt() }
-        for ((name, saved) in cases) for (kind in Widgets.Kind.entries) {
-            val face = Widgets.views(this, saved, now, kind).apply(this, FrameLayout(this))
-            val w = dp(if (kind == Widgets.Kind.DUEL) 352f else 170f)
+        for ((name, saved) in cases) for ((kind, slim) in Widgets.Kind.entries.map { it to false } + (Widgets.Kind.DEADLINE to true)) {
+            val face = Widgets.views(this, saved, now, kind, slim).apply(this, FrameLayout(this))
+            val label = if (slim) "slim" else kind.name.lowercase()
+            // The slim deadline at the size ColorOS gives it.
+            val w = dp(if (kind == Widgets.Kind.DUEL) 352f else if (slim) 150f else 170f)
             val h = dp(if (kind == Widgets.Kind.DEADLINE || kind == Widgets.Kind.DUEL) 84f else 170f)
             val margin = dp(24f)
             face.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
@@ -50,10 +52,10 @@ class WidgetShotsActivity : Activity() {
             canvas.drawColor(if (dark) Color.rgb(0x1B, 0x23, 0x33) else Color.rgb(0xC9, 0xD6, 0xEA))
             canvas.translate(margin.toFloat(), margin.toFloat())
             face.draw(canvas)
-            File(out, "widget-$name-${kind.name.lowercase()}-${if (dark) "dark" else "light"}.png")
+            File(out, "widget-$name-$label-${if (dark) "dark" else "light"}.png")
                 .outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             // The widget alone, for the widget picker's preview (res/drawable-nodpi and -night-nodpi).
-            if (name == "days") {
+            if (name == "days" && !slim) {
                 val alone = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 face.draw(Canvas(alone))
                 File(out, "widget-preview-${kind.name.lowercase()}-${if (dark) "dark" else "light"}.png")

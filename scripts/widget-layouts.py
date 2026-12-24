@@ -38,16 +38,37 @@ def wide(t):
     return t.replace('android:layout_width="wrap_content" ', 'android:layout_width="0dp" android:layout_weight="1" ', 1)
 
 
+def fits(least, most, unit="dp"):
+    """A text that shrinks to its box rather than lose its end."""
+    return f'android:autoSizeTextType="uniform" android:autoSizeMinTextSize="{least}{unit}" android:autoSizeMaxTextSize="{most}{unit}" android:autoSizeStepGranularity="0.5{unit}" android:gravity="center_vertical" '
+
+
 def deadline():
     """The 2 by 1 deadline: which gameweek and when, the time left large, and a bar for how much of the week has gone."""
     return f'''<LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
-        {heading("cdTitle", "GW16 · Sat 9:30 pm")}
+        {heading("cdTitle", "GW16 · Sat 9:30 pm").replace('android:layout_height="wrap_content" android:textSize', 'android:layout_height="16dp" ' + fits(9, 13, "sp") + 'android:textSize')}
         {fill()}
         {text("cdCount", 30, "widget_ink", weight="sans-serif-black", sample="3d 2h", extra='android:letterSpacing="-0.03" ')}
         <Chronometer android:id="@+id/cdClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="27sp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:letterSpacing="-0.03" android:countDown="true" android:visibility="gone" />
         {fill()}
         <ProgressBar android:id="@+id/cdBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="1000" android:progress="580" android:progressDrawable="@drawable/widget_progress" />
     </LinearLayout>'''
+
+
+def slim():
+    """The deadline as tall as the app icons beside it: the gameweek in a ring for how much of the week has gone,
+    the time left, and when. Its sizes are in dp, because the card's height is the icons' and doesn't grow with the text."""
+    line = 'android:layout_width="match_parent" android:includeFontPadding="false" android:maxLines="1" '
+    left = line + 'android:layout_height="27dp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:letterSpacing="-0.03" ' + fits(12, 22)
+    return f'''<FrameLayout android:id="@+id/cdRing" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginEnd="10dp">
+            <ProgressBar android:id="@+id/cdBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:max="1000" android:progress="580" android:progressDrawable="@drawable/widget_ring" />
+            <TextView android:id="@+id/cdGw" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:textSize="15dp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="16" />
+        </FrameLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/cdCount" {left}android:text="3d 2h" />
+            <Chronometer android:id="@+id/cdClock" {left}android:countDown="true" android:visibility="gone" />
+            <TextView android:id="@+id/cdTitle" {line}android:layout_height="16dp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" {fits(9, 12)}android:text="Sat 9:30 pm" />
+        </LinearLayout>'''
 
 
 def week():
@@ -129,10 +150,36 @@ def widget(name, about, body, pad="16dp"):
     (OUT / f"widget_{name}.xml").write_text(xml)
 
 
+def slim_widget():
+    """The slim deadline's card: 60 dp from 5 dp down, where the launcher's icons are, and nothing over their labels' line."""
+    (OUT / "widget_slim.xml").write_text(f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- The deadline, no taller than the app icons beside it (Widgets.kt says when). Made by scripts/widget-layouts.py. -->
+<FrameLayout {NS} xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:id="@android:id/background"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/widget_slim_bg"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        tools:ignore="SpUsage">
+        {slim()}
+    </LinearLayout>
+</FrameLayout>
+''')
+
+
 OUT.mkdir(parents=True, exist_ok=True)
 for old in ("countdown", "table", "wide"):
     (OUT / f"widget_{old}.xml").unlink(missing_ok=True)
 widget("deadline", "The 2 by 1 deadline widget: the gameweek, when, the time left and the week's bar.", deadline(), pad="14dp")
+slim_widget()
 widget("week", "My week, 2 by 2: this gameweek's points and your place in the group.", week())
 widget("race", "Group race, 2 by 2: the first five of your group.", race(), pad="14dp")
 widget("duel", "Head to head, 4 by 1: you against the nearest rival.", duel(), pad="14dp")
