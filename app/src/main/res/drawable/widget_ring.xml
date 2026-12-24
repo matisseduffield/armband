@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The slim deadline's ring: how much of the week to the deadline has gone, from the top round. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="ring" android:innerRadius="15.5dp" android:thickness="4.5dp" android:useLevel="false"><solid android:color="@color/widget_row" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <rotate android:fromDegrees="270" android:toDegrees="270" android:pivotX="50%" android:pivotY="50%">
+            <shape android:shape="ring" android:innerRadius="15.5dp" android:thickness="4.5dp" android:useLevel="true"><solid android:color="@color/widget_live" /></shape>
+        </rotate>
+    </item>
+</layer-list>

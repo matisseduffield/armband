@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The deadline, no taller than the app icons beside it (Widgets.kt says when). Made by scripts/widget-layouts.py. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <LinearLayout
+        android:id="@android:id/background"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/widget_slim_bg"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        tools:ignore="SpUsage">
+        <FrameLayout android:id="@+id/cdRing" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginEnd="10dp">
+            <ProgressBar android:id="@+id/cdBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:max="1000" android:progress="580" android:progressDrawable="@drawable/widget_ring" />
+            <TextView android:id="@+id/cdGw" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:textSize="15dp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:includeFontPadding="false" android:maxLines="1" android:text="16" />
+        </FrameLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/cdCount" android:layout_width="match_parent" android:includeFontPadding="false" android:maxLines="1" android:layout_height="27dp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:letterSpacing="-0.03" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12dp" android:autoSizeMaxTextSize="22dp" android:autoSizeStepGranularity="0.5dp" android:gravity="center_vertical" android:text="3d 2h" />
+            <Chronometer android:id="@+id/cdClock" android:layout_width="match_parent" android:includeFontPadding="false" android:maxLines="1" android:layout_height="27dp" android:textColor="@color/widget_ink" android:fontFamily="sans-serif-black" android:letterSpacing="-0.03" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12dp" android:autoSizeMaxTextSize="22dp" android:autoSizeStepGranularity="0.5dp" android:gravity="center_vertical" android:countDown="true" android:visibility="gone" />
+            <TextView android:id="@+id/cdTitle" android:layout_width="match_parent" android:includeFontPadding="false" android:maxLines="1" android:layout_height="16dp" android:textColor="@color/widget_muted" android:fontFamily="sans-serif-medium" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9dp" android:autoSizeMaxTextSize="12dp" android:autoSizeStepGranularity="0.5dp" android:gravity="center_vertical" android:text="Sat 9:30 pm" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
