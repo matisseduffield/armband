@@ -197,11 +197,12 @@
   // A square of counts: how many each pair has in common. names: [{ name, bold }], grid[r][c] a count
   // or null (the diagonal). The more a pair shares, the deeper the cell.
   function matrix(names_, grid, o = {}) {
-    const x0 = names(names_, 62, { most: 84 }), n = names_.length, cw = (W - x0) / Math.max(n, 5), rh = 27, top = 18;
+    // o.dots: a colour for each, as a dot over its column and beside its name, where names would be cut short.
+    const dx = o.dots ? 15 : 0, x0 = names(names_, 62, { most: 84 }) + dx, n = names_.length, cw = (W - x0) / Math.max(n, 5), rh = 27, top = 18;
     const max = Math.max(...grid.flat().filter(v => v != null), 1), min = Math.min(...grid.flat().filter(v => v != null), max);
     const tone = v => max === min ? 3 : 6 - Math.round((v - min) / (max - min) * 5);
-    let s = names_.map((nm, i) => { let t = String(nm.name); while (t.length > 2 && wide(t, 11) > cw - 4) t = t.slice(0, -1); return T(x0 + i * cw + (cw - 2) / 2, 11, t, { a: 'middle', w: nm.bold ? 750 : 600, f: nm.bold ? 'var(--ink)' : 'var(--muted)' }); }).join('');
-    s += names_.map((nm, r) => T(0, top + r * rh + 17, nm.shown, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((v, i) => {
+    let s = names_.map((nm, i) => { if (o.dots) return `<circle cx="${x0 + i * cw + (cw - 2) / 2}" cy="7" r="4.5" fill="${o.dots[i]}"/>`; let t = String(nm.name); while (t.length > 2 && wide(t, 11) > cw - 4) t = t.slice(0, -1); return T(x0 + i * cw + (cw - 2) / 2, 11, t, { a: 'middle', w: nm.bold ? 750 : 600, f: nm.bold ? 'var(--ink)' : 'var(--muted)' }); }).join('');
+    s += names_.map((nm, r) => (o.dots ? `<circle cx="4.5" cy="${top + r * rh + 12.5}" r="4.5" fill="${o.dots[r]}"/>` : '') + T(dx, top + r * rh + 17, nm.shown, { s: 13.5, w: nm.bold ? 750 : 600, f: 'var(--ink)' }) + grid[r].map((v, i) => {
       const x = x0 + i * cw, y = top + r * rh;
       if (v == null) return `<rect x="${x}" y="${y}" width="${cw - 2}" height="${rh - 2}" rx="5" fill="var(--raised)" opacity=".5"/>`;
       return `<rect x="${x}" y="${y}" width="${cw - 2}" height="${rh - 2}" rx="5" fill="var(--q${tone(v)})"/>` + T(x + (cw - 2) / 2, y + 16.5, v, { a: 'middle', s: 12, w: 700, f: `var(--q${tone(v)}t)` });

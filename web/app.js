@@ -628,7 +628,7 @@
     view.classList.toggle('keep', !!segMove);
     view.classList.toggle('soft', !!soft); // after the outline: cards fade in where they stand
     clearTimeout(entered); entered = setTimeout(() => view.classList.remove('enter'), 1200);
-    for (const el of view.querySelectorAll('.hero > b, .st > b, .ys b, .chr b')) {
+    for (const el of view.querySelectorAll('.hero > b, .st > b, .ys b')) {
       const end = el.textContent.trim(), to = /^\d{1,3}(,\d{3})*$|^\d+$/.test(end) ? Number(end.replace(/,/g, '')) : null;
       if (to == null || to < 2 || to > 5000 || el.firstElementChild) continue;
       const start = performance.now() + 120, comma = end.includes(',');

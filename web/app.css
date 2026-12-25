@@ -534,7 +534,7 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .scrub .tip > div em { font-style: normal; font-weight: 780; margin-left: auto; }
 
 /* The player page: the card at the top. */
-.phero { padding: 18px 18px 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--m1) 16%, var(--card)), var(--card) 62%); }
+.phero { padding: 18px 18px 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--h, var(--m1)) 16%, var(--card)), var(--card) 62%); }
 .phero .ht { display: flex; align-items: center; gap: 16px; }
 .phero .hk svg.sh { width: 92px; height: 84px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.32)); transform: rotate(-5deg); }
 .phero .hi { min-width: 0; flex: 1; }
@@ -616,7 +616,6 @@ button.said.act { display: block; width: 100%; margin: 0; padding: 10px 12px; bo
 .oc i u { text-decoration: none; order: 2; margin-left: -1px; display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--ink); color: var(--card); font-size: 9.5px; font-weight: 850; }
 .sb .tp { font-size: 11.5px; font-weight: 650; color: var(--muted); margin-top: -3px; }
 .sb .tp em { font-style: normal; } .ts-big .sb .tp span { display: none; } .ts-big .sb .tp em { display: block; }
-.ctw .nw { white-space: nowrap; font-style: normal; } .ctw .gdot { font-style: normal; } .ts-big .ctw .gdot { display: none; } .ts-big .ctw .nw { display: block; }
 .sb .cdm { display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 99px; background: var(--raised); font-style: normal; font-size: 13px; font-weight: 750; letter-spacing: 0; color: var(--ink); }
 .sb .cdm s { text-decoration: none; font-size: 11px; font-weight: 650; color: var(--muted); margin: 0 4px 0 1px; }
 .sb .cdm s:last-child { margin-right: 0; }
@@ -1093,31 +1092,12 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 [data-theme="light"] .pltq i.d { background: #B4BAB8; }
 
 /* A team's page. */
-.tile.chb { padding: 18px 18px 16px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 30%, var(--card)), var(--card) 70%); }
-.cht { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.cht svg[data-big] { width: 84px; height: 78px; flex: none; filter: drop-shadow(0 4px 8px rgba(0,0,0,.32)); transform: rotate(-5deg); }
-.cht > div { min-width: 0; }
-.cht b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -.4px; overflow-wrap: anywhere; }
-.cht span { display: block; font-size: 13.5px; font-weight: 650; color: var(--muted); margin-top: 2px; }
-.chr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
-.chr div { background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 14px; padding: 9px 4px; text-align: center; }
-.chr b { display: block; font-size: 21px; font-weight: 800; }
-.chr b.w { color: var(--accent); } .chr b.l { color: var(--down); }
-.chr span { font-size: 11.5px; font-weight: 700; color: var(--muted); }
 .cfx { display: grid; grid-template-columns: 16px 22px minmax(0, 1fr) auto auto; gap: 9px; align-items: center; padding: 7px 2px; font-size: 14px; font-weight: 650; color: inherit; text-decoration: none; }
 .cfx + .cfx { border-top: 1px solid var(--line); }
 .cfx svg { width: 22px; height: 22px; }
 .cfx .ha { font-size: 11px; font-weight: 750; color: var(--muted); }
 .cfx b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cfx em { font-style: normal; font-weight: 800; }
-.cnx { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-.cnx a { border-radius: 12px; padding: 8px 2px 7px; text-align: center; font-size: 13px; font-weight: 800; text-decoration: none; }
-.cnx small { display: block; font-size: 10.5px; font-weight: 700; opacity: .8; margin-top: 1px; white-space: nowrap; }
-.ctw { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.ctw > div { background: var(--raised); border-radius: 14px; padding: 10px 12px; min-width: 0; }
-.ctw span { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
-.ctw b { display: block; font-size: 19px; font-weight: 800; margin-top: 1px; }
-.ctw small { font-size: 12px; font-weight: 650; color: var(--muted); }
 .cbp { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 2px; color: inherit; text-decoration: none; }
 .cbp + .cbp { border-top: 1px solid var(--line); }
 .cbp svg { width: 24px; height: 24px; }
@@ -1134,7 +1114,6 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 .ts-big .pltr .tm b { display: none; }
 .ts-big .pltr .tm b.sn { display: block; }
 .ts-big .pltr .tm svg { display: none; }
-.ts-big .cnx { grid-template-columns: repeat(3, 1fr); }
 /* Home: one team news tile (starters who may not play, then the bench, dimmed). */
 .tn .tr { min-height: 50px; gap: 10px; }
 .tn .tr + .tr { border-top: 1px solid var(--line); }
@@ -1309,3 +1288,9 @@ a.three { color: inherit; text-decoration: none; }
 .chw a.top { background: var(--accent); color: #0B1A11; } .chw a.top small { color: inherit; opacity: .7; }
 [data-theme="light"] .chw a.top { color: #fff; }
 .chs { padding: 12px; } .chw a.on { box-shadow: inset 0 0 0 2px var(--ink); }
+/* A club's page: its place beside the shirt, and the season as two rows of three. */
+.chp1 b { display: block; font-size: 34px; font-weight: 780; letter-spacing: -.8px; line-height: 1.05; } .chp1 span { font-size: 15px; font-weight: 650; color: var(--muted); }
+.three.in.six { row-gap: 14px; margin-bottom: 0; }
+a.pgo { display: block; color: inherit; text-decoration: none; border-radius: 20px; }
+a.pgo .lr:after { margin-left: 0; } a.pgo span { white-space: nowrap; }
+.ts-big a.pgo .lr { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 9px 0; } .ts-big a.pgo span { grid-column: 1; grid-row: 2; margin: 0; text-align: left; } .ts-big a.pgo .lr:after { grid-column: 2; grid-row: 1 / 3; }
