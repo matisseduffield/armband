@@ -44,20 +44,27 @@
     if (!c.ahead || !s.current || !s.next) return null;
     try { const f = await forecast(c, s.next.id, true); return f.rec || null; } catch { return null; }
   };
-  // What each player is expected to score in one match to come, or in a player's whole gameweek:
+  // Every player's expected points in one match to come, { id: points }: played once and kept, so
+  // each screen that shows them (a player, a match, the planner, chips) has the same figure.
+  const means = { key: '' }, keys = new WeakMap();
+  // What the predictions are made from: fresh copies of FPL's answers that change none of it keep the figures.
+  const mark = s => { let v = 2166136261; for (let i = 0; i < s.length; i++) v = Math.imul(v ^ s.charCodeAt(i), 16777619); return (v >>> 0).toString(36) + s.length; };
+  const basis = c => { if (!keys.has(c.b)) keys.set(c.b, mark((c.season.next || {}).id + ':' + c.b.elements.map(e => [e.id, e.team, e.minutes, e.bps, e.status, e.chance_of_playing_next_round, e.chance_of_playing_this_round, e.news].join()).join('|') + c.f.map(f => [f.id, f.event, f.finished ? 1 : 0].join()).join('|'))); return keys.get(c.b); };
+  const RUN = (c, gw) => c.season.next && gw === c.season.next.id ? 4000 : 2000; // later weeks are only ever added up
+  const kept = (c, f) => { const key = basis(c); if (means.key !== key) { for (const k in means) delete means[k]; means.key = key; } return means[f.id]; };
+  const matchRun = (c, gw, f) => {
+    const ids = c.b.elements.filter(e => (e.team === f.team_h || e.team === f.team_a) && e.minutes > 0).map(e => e.id);
+    return Predict.simulator(Predict.model(c.b, [...c.f.filter(x => x.event !== gw), f], gw, ids, true), [], Predict.seedFor(gw, [f.id]));
+  };
+  const keep = (f, sim) => means[f.id] = Object.fromEntries(sim.result().players.map(p => [p.id, p.mean]));
+  // What each player is expected to score in one match, or in a player's whole gameweek:
   // { id: points }. Yours read as Predictions has them, so one player never shows two figures.
-  const means = { b: null };
   A.points = async (c, gw, match, player) => {
-    if (means.b !== c.b) { for (const k in means) delete means[k]; means.b = c.b; }
     const list = match ? [match] : c.f.filter(f => f.event === gw && (f.team_h === player.team || f.team_a === player.team)), out = {};
     for (const f of list) {
-      const kept = means[f.id] = means[f.id] || (() => {
-        const ids = c.b.elements.filter(e => (e.team === f.team_h || e.team === f.team_a) && e.minutes > 0).map(e => e.id);
-        const sim = Predict.simulator(Predict.model(c.b, [...c.f.filter(x => x.event !== gw), f], gw, ids, true), [], Predict.seedFor(gw, [f.id]));
-        sim.step(4000);
-        return Object.fromEntries(sim.result().players.map(p => [p.id, p.mean]));
-      })();
-      for (const id in kept) out[id] = (out[id] || 0) + kept[id];
+      let got = kept(c, f);
+      if (!got) { const sim = matchRun(c, gw, f); sim.step(RUN(c, gw)); got = keep(f, sim); }
+      for (const id in got) out[id] = (out[id] || 0) + got[id];
     }
     const s = c.season, rec = c.ahead && s.next && s.next.id === gw ? await A.expected(c) : await A.archive.get('predict/' + gw).catch(() => null);
     if (rec) for (const p of rec.res.players) if (out[p.id] != null && (!match || p.games === 1)) out[p.id] = p.mean;
@@ -100,7 +107,7 @@
     play(gw + ':' + inputs, mod, mgrs, Predict.seedFor(gw, mgrs.map(m => m.id)), res => {
       made[gw] = { gw, squadGw, at: Date.now(), inputs, solo: !!solo, late: began, res };
       A.archive.put((solo ? 'solo/' : 'predict/') + gw, made[gw]);
-      if (['predict', 'gameweek', 'team', 'live', 'plan', 'match', 'player'].includes(A.where().name)) A.soft();
+      if (['predict', 'gameweek', 'team', 'live', 'plan', 'chips', 'compare', 'match', 'player'].includes(A.where().name)) A.soft();
     });
     return { wait: true };
   }
@@ -572,59 +579,72 @@
   // The same opponents over several gameweeks: a column a week, a double's two matches one over the other.
   const ahead = (c, team, gws) => `<div class="wks" style="--n:${gws.length}">${gws.map(g => { const games = (c.grid[team] || {})[g] || [];
     return `<span>${games.length ? games.map(m => `<i style="background:var(--f${m.fdr});color:var(--f${m.fdr}t)">${h((c.teams[m.opp] || {}).short_name || '')}${gws.length < 5 ? `<small>${m.home ? 'H' : 'A'}</small>` : ''}</i>`).join('') : '<i>–</i>'}</span>`; }).join('')}</div>`;
-  // Every player's expected points by gameweek, { gw: { id: points } }, worked out as they are needed.
-  // The next gameweek gets the most runs, since it is shown to the tenth on its own.
-  const pool = { key: '', mean: {}, sim: null, done: 0, all: 1 };
-  function playPool(c, gws, els) {
-    const key = gws[0] + ':' + els.join('.');
-    if (pool.key !== key) Object.assign(pool, { key, mean: {}, sim: null });
-    const runs = g => g === gws[0] ? 6000 : 3000, left = () => gws.filter(g => !pool.mean[g]);
-    pool.want = gws;
-    if (!left().length) return true;
-    pool.all = left().reduce((t, g) => t + runs(g), 0); pool.done = 0;
-    if (pool.sim) return false; // already at it: the run under way carries on to the weeks now wanted
-    const ids = c.b.elements.filter(e => e.minutes > 0 || els.includes(e.id)).map(e => e.id);
+  // Every player's expected points over the gameweeks asked for, a match at a time in short bursts so
+  // the page stays alive; #planbar on the screen shows how far along it is. Answers null until they are
+  // all in (the screen is then drawn again), after that points(id, gw). The next gameweek's points for
+  // your own come from Predictions (xp).
+  let pool = null;
+  A.pool = (c, gws, xp = {}) => {
+    const next = c.season.next.id, games = c.f.filter(f => gws.includes(f.event)).sort((a, b) => a.event - b.event), left = games.filter(f => !kept(c, f));
+    if (!left.length) {
+      const week = {};
+      for (const f of games) { const got = kept(c, f), w = week[f.event] ||= {}; for (const id in got) w[id] = (w[id] || 0) + got[id]; }
+      return (id, gw) => gw === next && xp[id] ? xp[id].mean : (week[gw] || {})[id] || 0;
+    }
+    const on = pool; pool = { key: basis(c), games, share: 1 - left.length / games.length };
+    if (on) return null; // already at it: the burst under way carries on to the matches now wanted
+    let sim = null, at = null;
     const burst = () => {
-      if (pool.key !== key) return;
-      const g = pool.want.find(x => !pool.mean[x]);
-      if (!g) { pool.sim = null; if (A.where().name === 'plan') A.soft(); return; }
-      if (!pool.sim || pool.sim.gw !== g) pool.sim = { gw: g, run: Predict.simulator(Predict.model(c.b, c.f, g, ids, true), [], Predict.seedFor(g, [S.entry])) };
-      const { run } = pool.sim;
-      run.step(250); pool.done += 250;
-      if (run.runs >= runs(g)) pool.mean[g] = Object.fromEntries(run.result().players.map(p => [p.id, p.mean]));
+      const { games } = pool;
+      if (pool.key !== basis(c)) { pool = null; A.soft(); return; } // fresher figures from FPL: start again from them
+      const f = at || games.find(x => !kept(c, x));
+      if (!f) { pool = null; A.archive.put('means', { ...means }).catch(() => {}); if (['plan', 'chips', 'compare'].includes(A.where().name)) A.soft(); return; }
+      if (!at) { at = f; sim = matchRun(c, f.event, f); }
+      sim.step(1000);
+      if (sim.runs >= RUN(c, f.event)) { keep(f, sim); at = null; }
+      pool.share = games.filter(x => kept(c, x)).length / games.length;
       const bar = document.getElementById('planbar');
-      if (bar) bar.style.width = Math.min(100, pool.done / pool.all * 100) + '%';
+      if (bar) bar.style.width = pool.share * 100 + '%';
       setTimeout(burst, 0);
     };
-    pool.sim = { gw: 0 };
-    setTimeout(burst, 30);
-    return false;
-  }
+    // Kept on the phone too, so the next time the app is opened there is nothing to work out until FPL's figures change.
+    A.archive.get('means').catch(() => null).then(was => { if (was && was.key === basis(c)) { kept(c, games[0]); Object.assign(means, was); } setTimeout(burst, 30); });
+    return null;
+  };
+  A.poolBar = share => `<div class="run"><i id="planbar" style="width:${(share ?? (pool ? pool.share : 0)) * 100}%"></i></div>`;
 
-  screens.plan = async ([raw]) => {
-    const c = await core(), s = c.season, back = ['#/team/next', 'Team'];
-    if (!s.current || !s.next || !c.ahead) return head('Plan transfers', { back }) + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">Plans open once the gameweek is over.</p></div></div>`;
-    const rec = await A.expected(c);
-    if (!rec) return head('Plan transfers', { back }) + `<div class="pad">${running(s.next.id)}</div>`;
-    const gw = s.next.id, m = rec.res.managers[0], xp = FPL.byId(rec.res.players);
-    plan.gw = gw; plan.moves = planned(gw, m.els, c);
-    // How far ahead: this gameweek alone, or the next three or five (fewer when the season runs out).
-    const weeksLeft = c.b.events.filter(e => e.id >= gw).length, spans = [...new Set([1, 3, 5].map(n => Math.min(n, weeksLeft)))];
-    const span = spans.includes(S.planSpan) ? S.planSpan : S.planSpan > weeksLeft ? weeksLeft : spans[Math.min(1, spans.length - 1)], gws = Array.from({ length: span }, (_, i) => gw + i);
+  // Your squad as the planner has it: what each player sells for, the money in the bank, the free
+  // transfers, and the planned moves made (each new player in the slot, and with the armband, of the
+  // one he replaces). fc: A.expected's answer for the next gameweek.
+  A.squadPlan = async (c, fc) => {
+    const gw = c.season.next.id, m = fc.res.managers[0];
     const [hist, moves, now] = await Promise.all([get(`entry/${S.entry}/history/`), get(`entry/${S.entry}/transfers/`).catch(() => []), A.standing(c, S.entry).then(x => x.picks)]);
     const N = A.native, mt = N && N.team ? N.team() : null, tx = mt && mt.team && mt.team.transfers;
     const sold = Object.fromEntries(((mt && mt.team && mt.team.picks) || []).filter(p => p.selling_price != null).map(p => [p.element, p.selling_price]));
     const sell = { ...Object.fromEntries(Object.entries(FPL.sellingPrices(m.els, c.b.elements, moves, hist)).map(([id, p]) => [id, p.sell])), ...sold };
     const free = tx ? (tx.limit == null ? Infinity : Math.max(0, tx.limit - (tx.made || 0))) : FPL.freeTransfers(hist) ?? 1;
     const bank0 = tx && tx.bank != null ? tx.bank : (now.entry_history || {}).bank || 0;
-    const ready = playPool(c, gws, m.els), xpts = (id, g) => (pool.mean[g] || {})[id] || 0;
-    // A player's points over the weeks in view. Your own come from Predictions for the next gameweek, so the two screens agree.
-    const sum = id => gws.reduce((t, g) => t + xpts(id, g), 0);
-    const pts = id => (xp[id] ? xp[id].mean : xpts(id, gw)) + gws.slice(1).reduce((t, g) => t + xpts(id, g), 0);
-    // The squad with the planned swaps in: each new player takes the slot (and armband) of the one he replaces.
+    plan.gw = gw; plan.moves = planned(gw, m.els, c);
     const slot = m.els.map((id, i) => ({ id, i, mult: id === m.captain ? 2 : i > 10 ? 0.1 : 1, cost: sell[id] ?? (c.el[id] || {}).now_cost }));
     for (const mv of plan.moves) { const x = slot.find(q => q.id === mv.out); if (x) { x.id = mv.in; x.cost = c.el[mv.in].now_cost; x.new = true; } }
     const bank = bank0 + plan.moves.reduce((t, mv) => t + (sell[mv.out] ?? c.el[mv.out].now_cost) - c.el[mv.in].now_cost, 0);
+    // Whether a player could come in for one of these: his position, the money, and three from a club.
+    const fits = (out, e) => e.element_type === c.typeOf[out.id] && !slot.some(q => q.id === e.id) && e.now_cost <= bank + out.cost && slot.filter(q => q !== out && c.el[q.id] && c.el[q.id].team === e.team).length < 3;
+    return { gw, m, hist, free, slot, bank, moves: plan.moves, fits };
+  };
+
+  screens.plan = async ([raw]) => {
+    const c = await core(), s = c.season, back = ['#/team/next', 'Team'];
+    if (!s.current || !s.next || !c.ahead) return head('Plan transfers', { back }) + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">${s.next ? 'Plans open once the gameweek is over.' : 'No gameweeks left this season.'}</p></div></div>`;
+    const rec = await A.expected(c);
+    if (!rec) return head('Plan transfers', { back }) + `<div class="pad">${running(s.next.id)}</div>`;
+    const { gw, m, free, slot, bank, fits } = await A.squadPlan(c, rec), xp = FPL.byId(rec.res.players);
+    // How far ahead: this gameweek alone, or the next three or five (fewer when the season runs out).
+    const weeksLeft = c.b.events.filter(e => e.id >= gw).length, spans = [...new Set([1, 3, 5].map(n => Math.min(n, weeksLeft)))];
+    const span = spans.includes(S.planSpan) ? S.planSpan : S.planSpan > weeksLeft ? weeksLeft : spans[Math.min(1, spans.length - 1)], gws = Array.from({ length: span }, (_, i) => gw + i);
+    const points = A.pool(c, gws, xp), ready = !!points, xpts = (id, g) => points ? points(id, g) : g === gw && xp[id] ? xp[id].mean : 0;
+    // A player's points over the weeks in view.
+    const sum = id => gws.reduce((t, g) => t + xpts(id, g), 0);
     const gain = mv => ready ? sum(mv.in) - sum(mv.out) : 0, next = mv => ready ? xpts(mv.in, gw) - xpts(mv.out, gw) : 0;
     // After the next gameweek the team isn't picked yet, so each week counts its best eleven and captain.
     const later = els => ready ? gws.slice(1).reduce((t, g) => t + Report.squadWorth(els.map(id => ({ id, type: c.typeOf[id], points: xpts(id, g) }))), 0) : 0;
@@ -632,7 +652,7 @@
     const hits = Number.isFinite(free) ? Math.max(0, plan.moves.length - free) * 4 : 0;
     const change = plan.moves.reduce((t, mv) => t + next(mv) * slot.find(q => q.id === mv.in).mult, 0) + later(slot.map(q => q.id)) - after - hits;
     const one = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
-    const wait = !ready ? `<div class="tile"><div class="ct">Working out every player</div><div class="run"><i id="planbar" style="width:${Math.min(100, pool.done / pool.all * 100)}%"></i></div></div>` : '';
+    const wait = !ready ? `<div class="tile"><div class="ct">Working out every player</div>${A.poolBar()}</div>` : '';
 
     const look = spans.length > 1 ? `<div class="seg">${spans.map(n => `<button data-act="plan-span" data-n="${n}" class="${n === span ? 'on' : ''}">${n} week${n > 1 ? 's' : ''}</button>`).join('')}</div>` : '';
     // A row's player: with one gameweek in view his price and opponent, with several a column for each.
@@ -642,15 +662,13 @@
     // One of yours picked: the players who could come in for him, best first.
     const out = Number(raw) && slot.find(q => q.id === Number(raw));
     if (out) {
-      const e = c.el[out.id], budget = bank + out.cost, clubs = {};
-      for (const q of slot) if (q !== out) clubs[c.el[q.id].team] = (clubs[c.el[q.id].team] || 0) + 1;
-      const have = new Set(slot.map(q => q.id));
-      const list = ready ? c.b.elements.filter(x => x.element_type === e.element_type && !have.has(x.id) && x.now_cost <= budget && (clubs[x.team] || 0) < 3 && pool.mean[gw][x.id] != null)
-        .sort((a, b) => sum(b.id) - sum(a.id)).slice(0, 12) : [];
+      const e = c.el[out.id], budget = bank + out.cost;
+      const list = ready ? c.b.elements.filter(x => x.minutes > 0 && !x.removed && fits(out, x)).sort((a, b) => sum(b.id) - sum(a.id)).slice(0, 12) : [];
       const base = sum(out.id);
-      const tiles = `<div class="three"><div class="st s"><b>${ready || span === 1 ? pts(out.id).toFixed(1) : '–'}</b><span>Expected</span></div><div class="st s"><b>${FPL.money(budget)}</b><span>To spend</span></div><div class="st s"><b>${FPL.money(out.cost)}</b><span>Sells for</span></div></div>`;
-      const rows = list.map(x => { const d = sum(x.id) - base; return `<a class="tr" data-act="plan-pick" data-out="${out.id}" data-in="${x.id}">${row(x, FPL.money(x.now_cost), '')}<div class="v" style="color:var(--${d >= 0 ? 'accent' : 'down'})">${one(d)}</div><div class="v">${sum(x.id).toFixed(1)}</div></a>`; }).join('');
-      return head(e.web_name, { back: ['#/plan', 'Plan'], sub: 'Replace' }) + `<div class="pad">${look}${tiles}${wait}${ready ? `<div class="tile pln"><div class="ct">In his place<span>expected</span></div>${rows || '<p class="lead" style="padding:8px 0">Nobody fits the budget.</p>'}</div>` : ''}</div>`;
+      const tiles = `<div class="three"><div class="st s"><b>${ready || span === 1 ? sum(out.id).toFixed(1) : '–'}</b><span>Expected</span></div><div class="st s"><b>${FPL.money(budget)}</b><span>To spend</span></div><div class="st s"><b>${FPL.money(out.cost)}</b><span>Sells for</span></div></div>`;
+      // A row opens the two side by side; its + puts him straight in the plan.
+      const rows = list.map(x => { const d = sum(x.id) - base; return `<div class="tr"><a href="#/compare/${out.id}/${x.id}">${row(x, FPL.money(x.now_cost), '')}<div class="v">${sum(x.id).toFixed(1)}<small style="color:var(--${d >= 0 ? 'accent' : 'down'})">${one(d)}</small></div></a><button class="add" data-act="plan-pick" data-out="${out.id}" data-in="${x.id}" aria-label="Plan ${h(x.web_name)}"></button></div>`; }).join('');
+      return head(e.web_name, { back: ['#/plan', 'Plan'], sub: 'Replace' }) + `<div class="pad">${look}${tiles}${wait}${ready ? `<div class="tile pln pck"><div class="ct">In his place<span>expected</span></div>${rows || '<p class="lead" style="padding:8px 0">Nobody fits the budget.</p>'}</div>` : ''}</div>`;
     }
 
     const newX = m.mean + after + change;
@@ -658,8 +676,8 @@
     const left = Number.isFinite(free) ? Math.max(0, free - plan.moves.length) : '∞';
     const made = plan.moves.length ? `<div class="tile pls"><div class="ct">Your plan<span>${hits ? `−${hits} hit` : `${left} free left`}</span></div>${plan.moves.map((mv, i) => `<a data-act="plan-undo" data-i="${i}" aria-label="Undo">${A.swap(c, { in: mv.in, out: mv.out, gain: ready ? Number(gain(mv).toFixed(1)) : null })}<i class="plx"></i></a>`).join('')}</div>` : '';
     const TYPES = [[1, 'Goalkeepers'], [2, 'Defenders'], [3, 'Midfielders'], [4, 'Forwards']];
-    const squad = [...TYPES.map(([t, label]) => [q => q.i <= 10 && c.typeOf[q.id] === t, label]), [q => q.i > 10, 'Bench']].map(([keep, label]) => { const rows = slot.filter(keep).sort((a, b) => a.i > 10 ? a.i - b.i : pts(b.id) - pts(a.id)); if (!rows.length) return '';
-      return `<div class="bnl">${label}</div>` + rows.map(q => { const e = c.el[q.id]; return `<a class="tr${q.i > 10 ? ' dim' : ''}" href="#/plan/${q.id}">${row(e, FPL.money(q.cost), q.mult === 2 ? ' · Captain' : '', q.new)}<div class="v">${ready || span === 1 ? pts(q.id).toFixed(1) : ''}</div></a>`; }).join(''); }).join('');
+    const squad = [...TYPES.map(([t, label]) => [q => q.i <= 10 && c.typeOf[q.id] === t, label]), [q => q.i > 10, 'Bench']].map(([keep, label]) => { const rows = slot.filter(keep).sort((a, b) => a.i > 10 ? a.i - b.i : sum(b.id) - sum(a.id)); if (!rows.length) return '';
+      return `<div class="bnl">${label}</div>` + rows.map(q => { const e = c.el[q.id]; return `<a class="tr${q.i > 10 ? ' dim' : ''}" href="#/plan/${q.id}">${row(e, FPL.money(q.cost), q.mult === 2 ? ' · Captain' : '', q.new)}<div class="v">${ready || span === 1 ? sum(q.id).toFixed(1) : ''}</div></a>`; }).join(''); }).join('');
     return head('Plan transfers', { back, sub: span > 1 ? `Gameweeks ${gw}–${gws[span - 1]}` : 'Gameweek ' + gw }) + `<div class="pad">${look}${tiles}${wait}${made}<div class="tile pln"><div class="ct">Your squad<span>expected</span></div>${squad}</div></div>`;
   };
   acts['plan-pick'] = el => {
@@ -671,7 +689,7 @@
     else if (was) was.in = inn;
     else plan.moves.push({ out, in: inn });
     keepPlan();
-    A.buzz && A.buzz(); if (A.cameFrom() === 'plan') A.goBack(); else A.swapTo('#/plan');
+    A.buzz && A.buzz(); A.backTo('#/plan');
   };
   acts['plan-undo'] = el => { plan.moves.splice(Number(el.dataset.i), 1); keepPlan(); A.draw(); };
   acts['plan-span'] = el => { S.planSpan = Number(el.dataset.n); A.save(); A.draw(); };

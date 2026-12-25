@@ -9,10 +9,12 @@ Report: the week just gone, who won it, how the group did, captains and transfer
 Your season: your points against the group and everyone, your rank, what each transfer and chip was worth.
 Team: your squad on the pitch with this week's transfers, each player's next opponent and the season's form.
 Plan transfers: try swaps up to five gameweeks ahead and see what they are worth.
+Plan chips: the best gameweek for each chip and the squad to play it with.
+Compare: any two players side by side, with their expected points.
 Players, Prices and Team news: the numbers that matter, your players about to rise or fall, and who is doubtful.
 House rules: your group's own penalties and bonuses, kept beside the official totals.
 Invite your group: one link sets a friend up with your league and rivals.
-Reminders and widgets: a nudge before each deadline, a countdown widget and your league table on your Home Screen.
+Reminders and widgets: a nudge before each deadline and before a price changes, a countdown widget and your league table on your Home Screen.
 
 Fantasy Sidekick only reads your team and your league. It cannot make transfers or change your team.
 

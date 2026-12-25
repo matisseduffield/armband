@@ -394,7 +394,7 @@
   // along the top of a tab (UNDER) keeps that tab lit.
   const TABS = [['home', 'Home'], ['team', 'Team'], ['gameweek', 'Gameweek'], ['league', 'League'], ['players', 'Players']];
   const DETAIL = new Set(['player', 'match', 'club', 'manager']);
-  const UNDER = { plan: 'team', club: 'players', clubs: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
+  const UNDER = { plan: 'team', chips: 'team', compare: 'players', club: 'players', clubs: 'players', player: 'players', prices: 'players', news: 'players', settings: 'home', season: 'team', names: 'league', rules: 'league', group: 'league', manager: 'league', live: 'gameweek', predict: 'gameweek', report: 'gameweek', squads: 'gameweek', match: 'gameweek' };
   // The views a tab's switch moves between: each is the tab itself, so Back from one leaves the tab.
   const VIEWS = new Set([...TABS.map(t => t[0]), 'season', 'live', 'predict', 'squads', 'report', 'prices', 'news', 'clubs']);
   // Links kept from before the tabs changed (widgets, notifications, old bookmarks).
@@ -448,6 +448,11 @@
     if (r.name === 'home' || (r.name === 'setup' && !S.entry)) return false;
     trail = []; swapTo('#/' + (VIEWS.has(r.name) ? 'home' : UNDER[r.name] || 'home'));
     return true;
+  }
+  // Back to a screen already open under this one, however far down, or that screen in place of this one.
+  function backTo(hash) {
+    const i = trail.slice(0, -1).map(t => t.hash).lastIndexOf(hash);
+    if (i >= 0) history.go(i - trail.length + 1); else swapTo(hash);
   }
   window.sidekickBack = goBack;
   async function draw(o) {
@@ -717,6 +722,6 @@
   // A toggle: remember the choice and draw again. <button data-act="set" data-k="team" data-v="next">
   acts.set = el => { ui[el.dataset.k] = el.dataset.v; draw(); };
 
-  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, standing, S, save, ui, get, fresh, settled, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, earned, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, swapTo, list, cameFrom, goBack, theme, h, zone };
+  window.App = { later: again, soft: () => draw({ soft: true }), warnings, buzz, swap, fixture, pl, squads, standing, S, save, ui, get, fresh, settled, pull, core, archive, where, gameweek, everyone, group, start, carried, carry, adj, earned, wk, hitsWeek, who, colour, parts, num, arrow, flag, next, head, missing, problem, screens, acts, typed, draw, swapTo, list, cameFrom, goBack, backTo, theme, h, zone };
   window.addEventListener('DOMContentLoaded', () => { document.body.appendChild(ptr); theme(); kept.tidy(); walked(); draw(); });
 })();

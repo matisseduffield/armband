@@ -13,9 +13,11 @@ enum App {
     )
 
     static func launched() {
+        Prices.register()
         #if DEBUG
         DebugNotes.add("launched \(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "))")
         WidgetShots.runIfAsked()
+        Prices.checkIfAsked()
         #endif
     }
 
@@ -25,7 +27,9 @@ enum App {
         shell.other = { type, msg in
             if type == "widget", WidgetState.save(msg) { WidgetCenter.shared.reloadAllTimelines() }
             if type == "livekit", LiveKit.save(msg) { WidgetCenter.shared.reloadTimelines(ofKind: "live") }
+            if type == "prices" { Prices.keep(msg) }
         }
+        shell.onActive = { Prices.opened() }
     }
 
     /// A tapped reminder opens the screen it is about: the squad before a deadline,

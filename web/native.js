@@ -66,6 +66,7 @@
     tell({ type: 'theme', mode: S.theme });
     tell({ type: 'back', enabled: route !== 'home' && !(route === 'setup' && !S.entry) });
     if (route === 'home' || route === 'live' || route === 'gameweek') { widget(); remind(); }
+    else if (route === 'prices' || route === 'plan' || route === 'team') prices();
   };
 
   // ---- Widgets ---------------------------------------------------------------
@@ -141,11 +142,29 @@
     } catch { /* the kit already kept stays */ }
   }
 
+  // ---- Price changes -----------------------------------------------------------------
+  // S.remind.price: a word in the evening (UK time) before a likely price change: a rise or fall for one of
+  // yours, or a rise for a player you plan to buy. The shell looks at FPL's own figures two hours before the
+  // change, with the app closed, by the rule in FPL.priceDue; the page only says whose prices matter.
+  let priced = '';
+  async function prices() {
+    try {
+      let msg = { type: 'prices', on: false };
+      if ((S.remind || {}).price && N.allowed !== false) {
+        const c = await core(), now = (await A.squads())[S.entry], els = now ? now.picks.map(p => p.element) : [];
+        msg = { type: 'prices', on: true, mine: els, want: c.season.next && A.planned ? A.planned(c.season.next.id, els, c).map(m => m.in) : [], zone: S.tz || '' };
+      }
+      const text = JSON.stringify(msg);
+      if (text !== priced) { priced = text; app.postMessage(text); }
+    } catch { /* what the shell already has stays */ }
+  }
+
   // ---- Deadline reminders ------------------------------------------------------
   // S.remind: { day, hours, out } for a reminder a day and two hours before each
   // deadline, and one when everyone's teams are out (an hour after it). Each says
   // which screen a tap opens. The page plans the next few and the shell sets them.
   async function remind() {
+    prices();
     const want = S.remind || {}, items = [];
     try {
       if (N.allowed !== false && (want.day || want.hours || want.out)) {

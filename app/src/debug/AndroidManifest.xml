@@ -5,5 +5,7 @@
         <activity android:name=".WidgetShotsActivity" android:exported="true" />
         <!-- Puts up the live score notification with a made-up week (.github/workflows/live-shots.yml). -->
         <activity android:name=".LiveShotsActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The same for the price alert. -->
+        <activity android:name=".PriceShotsActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>

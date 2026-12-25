@@ -326,6 +326,7 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
             }
             "notify" -> Reminders.replace(this, msg.optJSONArray("items") ?: JSONArray())
+            "prices" -> Prices.keep(this, msg)
             "widget" -> Widgets.save(this, msg)
             "livekit" -> { LiveScore.keep(this, msg); LiveScore.offer(this) }
             // The invite link, to whichever app they pick.

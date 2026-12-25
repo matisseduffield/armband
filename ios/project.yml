@@ -6,7 +6,7 @@ options:
     iOS: "17.0"
 settings:
   base:
-    MARKETING_VERSION: "1.1.0"
+    MARKETING_VERSION: "1.2.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
@@ -34,6 +34,11 @@ targets:
         # "Save Image" in the share sheet for the report picture.
         NSPhotoLibraryAddUsageDescription: Sidekick saves the gameweek report picture to your photos when you ask it to.
         LSRequiresIPhoneOS: true
+        # A short refresh now and then for the price alert (App/Prices.swift).
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.matisseduffield.sidekick.prices
         UILaunchScreen:
           UIColorName: Page
         UISupportedInterfaceOrientations:
