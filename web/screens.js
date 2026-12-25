@@ -303,7 +303,7 @@
     const score = id => f.started ? ((pts[id] || {}).points ?? -99) : xp(id) ?? 0;
     const held = Object.keys(owners).map(Number).sort((a, b) => score(b) - score(a) || owners[b].length - owners[a].length);
     const rowOf = id => { const e = c.el[id], w = flag(e), v = f.started ? (pts[id] ? pts[id].points : 0) : xp(id);
-      return `<a class="own2" href="#/player/${id}">${Kits.shirt(sideOf(id).short_name, e.element_type === 1)}<div class="ow"><div class="on"><b>${h(name(id))}</b>${w && !f.started ? `<span class="${/^(Out|Injured|Banned)$/.test(w) ? 'r' : 'a'}">${h(w)}</span>` : ''}</div>${chips(owners[id])}</div>${v == null ? '' : f.started ? `<em>${v}</em>` : `<em class="xp">${v.toFixed(1)}</em>`}</a>`; };
+      return `<a class="own2" href="#/player/${id}${f.started ? '/' + gw : ''}">${Kits.shirt(sideOf(id).short_name, e.element_type === 1)}<div class="ow"><div class="on"><b>${h(name(id))}</b>${w && !f.started ? `<span class="${/^(Out|Injured|Banned)$/.test(w) ? 'r' : 'a'}">${h(w)}</span>` : ''}</div>${chips(owners[id])}</div>${v == null ? '' : f.started ? `<em>${v}</em>` : `<em class="xp">${v.toFixed(1)}</em>`}</a>`; };
     const half = t => { const ids = held.filter(id => c.el[id].team === t.id); return ids.length ? `<div class="gsh"><i style="background:${Kits.tone(t.short_name)}"></i>${h(t.name)}</div>${ids.map(rowOf).join('')}` : ''; };
     const group = !held.length ? '' : `<div class="tile"><div class="ct">Your group${f.started ? '<span>FPL points</span>' : soon ? '<span>expected points</span>' : ''}</div>${half(home) + half(away)}</div>`;
 
@@ -350,19 +350,23 @@
       return top + `<div class="pad">${board}${chance}${group}${form}${watch}${newsTile}${before}</div>`;
     }
 
-    // Each side, everyone who played: yours in your colour, the group's in grey, the rest faint.
+    // Everyone who played, the two sides next to each other, the most points first: each row filled
+    // as far as his points go, yours in your colour, the group's in white, the rest faint.
     const tone = id => (owners[id] || []).some(o => o.id === S.entry) ? 'var(--m1)' : owners[id] ? 'var(--muted)' : 'var(--faint)';
     const most = Math.max(...m.players.map(p => p.points), 1);   // both sides on one scale
-    const side = t => { const rows = m.players.filter(p => p.team === t.id && p.minutes > 0); return rows.length ? `<div class="tile"><div class="ct">${h(t.name)}<span>FPL points</span></div>${Charts.bars(rows.map(p => ({ name: name(p.id), value: Math.max(p.points, 0), tip: p.points, color: tone(p.id), fade: !owners[p.id], bold: !!owners[p.id] })), { x0: 104, rh: 24, max: most })}</div>` : ''; };
-    const key = held.length && m.players.length ? `<p class="key" style="margin:-2px 10px 12px"><i style="background:var(--m1)"></i>Yours<i style="background:var(--muted)"></i>In the group<i style="background:var(--faint);opacity:.45"></i>Nobody’s</p>` : '';
+    const on = t => m.players.filter(p => p.team === t.id && p.minutes > 0);
+    const side = t => `<div><div class="gsh"><i style="background:${Kits.tone(t.short_name)}"></i>${h(t.name)}</div>${on(t).map(p => `<a class="${(owners[p.id] || []).some(o => o.id === S.entry) ? 'me' : owners[p.id] ? 'ours' : ''}" href="#/player/${p.id}/${gw}" style="--f:${Math.max(0, p.points) / most * 100}%;--c:${tone(p.id)}"><span data-min=".72">${h(name(p.id))}</span><b>${p.points < 0 ? '−' + -p.points : p.points}</b></a>`).join('')}</div>`;
+    const teams = on(home).length + on(away).length ? `<div class="tile"><div class="ct">Players<span>FPL points</span></div><div class="vs2">${side(home)}${side(away)}</div>${[...on(home), ...on(away)].some(p => (owners[p.id] || []).some(o => o.id !== S.entry)) ? '<p class="key"><i style="background:var(--m1)"></i>Yours<i style="background:var(--ink)"></i>In the group</p>' : ''}</div>` : '';
 
     const race = m.players.filter(p => p.bps > 0).sort((a, b) => b.bps - a.bps).slice(0, 6);
     const bonus = race.length ? `<div class="tile"><div class="ct">Bonus race<span>${m.provisional ? 'as it stands' : 'bonus points system'}</span></div>${Charts.bars(race.map(p => ({ name: name(p.id), value: p.bps, tip: p.bonus ? `${p.bps} · +${p.bonus}` : p.bps, color: tone(p.id), fade: !owners[p.id], bold: !!owners[p.id] })), { x0: 104, rh: 24, room: 70 })}</div>` : '';
 
-    // What happened, each side on its own half with the kind of event between them.
+    // What happened, each side on its own half with the kind of event between them. Goals and what
+    // decided the match go under the score, cards and saves at the end.
     const by = (list, t) => list.filter(r => (c.el[r.id] || {}).team === t).map(r => `<span>${h(name(r.id))}${r.value > 1 ? ` <i>×${r.value}</i>` : ''}</span>`).join('');
-    const what = EVENT.map(([k, word]) => { const list = m.events[k] || []; return list.length ? `<div class="ev2"><div>${by(list, f.team_h)}</div><b>${word}</b><div>${by(list, f.team_a)}</div></div>` : ''; }).join('');
-    return top + `<div class="pad">${board}${group}${side(home)}${side(away)}${key}${bonus}${what ? `<div class="tile"><div class="ct">In the match</div>${what}</div>` : ''}</div>`;
+    const told = keys => EVENT.filter(e => keys.includes(e[0])).map(([k, word]) => { const list = m.events[k] || []; return list.length ? `<div class="ev2"><div>${by(list, f.team_h)}</div><b>${word}</b><div>${by(list, f.team_a)}</div></div>` : ''; }).join('');
+    const main = told(['goals_scored', 'assists', 'own_goals', 'penalties_saved', 'penalties_missed', 'red_cards']), rest = told(['yellow_cards', 'saves']);
+    return top + `<div class="pad">${main ? board.replace(/<\/div>$/, `<section>${main}</section></div>`) : board}${group}${teams}${bonus}${rest ? `<div class="tile"><div class="ct">Cards and saves</div>${rest}</div>` : ''}</div>`;
   };
 
   // ---- League ----------------------------------------------------------------
