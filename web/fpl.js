@@ -249,6 +249,21 @@
     return out;
   }
 
+  // Prices change once a night, at midnight in the UK. The next time after now (ms).
+  const LONDON = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: 'numeric', hourCycle: 'h23' });
+  function priceTime(now) {
+    let t = Math.floor(now / 3600e3) * 3600e3;
+    do t += 3600e3; while (Number(LONDON.format(t)) !== 0);
+    return t;
+  }
+  // The changes FPL itself rates "very likely" for that night (likelihood 5 either way, for the first of its
+  // projections): 1 for a rise, -1 for a fall, 0 for anybody less sure, or whose price is held for now.
+  function priceDue(e, now) {
+    const p = (e.price_change_projections || []).find(x => x.offset === 0), way = p ? Number(p.likelihood) : 0;
+    if (Math.abs(way) < 5 || e.removed || e.price_change_calibrating || Date.parse(e.price_change_locked_until || 0) > priceTime(now)) return 0;
+    return way > 0 ? 1 : -1;
+  }
+
   // Chips, in the order the page shows them, each with the gameweek it was used.
   // The season has two sets: one to use by the first stop gameweek, one after.
   function chips(bootstrap, history, gw) {
@@ -594,5 +609,5 @@
     return { seasons, table, most, top };
   }
 
-  return { table, invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments, weekly, allTime };
+  return { table, invite, inviteLink, inviteFrom, places, RULES, season, countdown, fixtureGrid, bonusFromBps, livePlayers, managerLive, liveTotal, freeTransfers, sellingPrices, priceTime, priceDue, chips, ratings, ratedDifficulty, short, ordinal, money, match, overlap, headToHead, entryId, leagueId, isLink, proper, byId, transferGains, netMoves, chipWorth, adjustments, weekly, allTime };
 });

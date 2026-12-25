@@ -243,7 +243,7 @@
     }
     const now = c.season.current ? c.season.current.id : 0, gw = Number(wk) > 0 && Number(wk) <= now ? Number(wk) : 0;
     const week = gw ? await weekScore(c, e, gw).catch(() => '') : '';
-    return head(e.web_name, { back: ['#/players', 'Players'] }) + `<div class="pad">${hero}${week}${run}${points}${owners}${time}${dc}${per90}${price}${totals}</div>`;
+    return head(e.web_name, { back: ['#/players', 'Players'], side: `<a class="gbtn" href="#/compare/${id}">Compare</a>` }) + `<div class="pad">${hero}${week}${run}${points}${owners}${time}${dc}${per90}${price}${totals}</div>`;
   };
 
   // ---- Prices ----------------------------------------------------------------
@@ -256,10 +256,13 @@
     const who2 = e => A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`, squad.includes(e.id));
     // Your own players first: how close each is to a rise or a fall, and any change since the deadline.
     const gap = e => Math.min(100, Math.abs(near(e)) || 0), dir = e => near(e) > 0 ? 'accent' : 'down';
-    const own = squad.map(id => c.el[id]).filter(e => e && (gap(e) >= 10 || e.cost_change_event)).sort((a, b) => !!b.cost_change_event - !!a.cost_change_event || gap(b) - gap(a)).slice(0, 10);
+    const due = e => e.cost_change_event ? 0 : FPL.priceDue(e, Date.now()), at = parts(FPL.priceTime(Date.now())).time;
+    const own = squad.map(id => c.el[id]).filter(e => e && (gap(e) >= 10 || e.cost_change_event)).sort((a, b) => Math.abs(due(b)) - Math.abs(due(a)) || !!b.cost_change_event - !!a.cost_change_event || gap(b) - gap(a)).slice(0, 10);
     const moneyMove = v => `<b class="pm ${v > 0 ? 'gn' : 'rd'}">${v > 0 ? '+' : '−'}£${(Math.abs(v) / 10).toFixed(1)}</b>`;
-    const ownRow = e => `<a class="pr2" href="#/player/${e.id}">${A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`)}${e.cost_change_event ? `<div class="trk said ${e.cost_change_event > 0 ? 'gn' : 'rd'}">${e.cost_change_event > 0 ? 'Rose' : 'Fell'}</div>` : `<div class="trk">${gap(e) ? `<i style="width:${gap(e)}%;background:var(--${dir(e)})"></i>` : ''}</div>`}<div class="pv">${e.cost_change_event ? moneyMove(e.cost_change_event) : gap(e) ? `<span style="color:var(--${dir(e)})">${near(e) > 0 ? '▲' : '▼'}</span>${Math.round(gap(e))}%` : ''}</div></a>`;
-    const mineTile = squad.length ? `<div class="tile slim glow" style="--t:var(--m3)"><div class="ct" style="margin:10px 0 4px">Your squad</div>${own.map(ownRow).join('') || '<p class="lead" style="padding:4px 0 12px">None due to change.</p>'}</div>` : '';
+    // FPL is all but sure of a change tonight: when, in place of the bar.
+    const said = e => `<div class="trk said ${due(e) > 0 ? 'gn' : 'rd'}">Likely ${at}</div>`;
+    const ownRow = e => `<a class="pr2" href="#/player/${e.id}">${A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`)}${e.cost_change_event ? `<div class="trk said ${e.cost_change_event > 0 ? 'gn' : 'rd'}">${e.cost_change_event > 0 ? 'Rose' : 'Fell'}</div>` : due(e) ? said(e) : `<div class="trk">${gap(e) ? `<i style="width:${gap(e)}%;background:var(--${dir(e)})"></i>` : ''}</div>`}<div class="pv">${e.cost_change_event ? moneyMove(e.cost_change_event) : gap(e) ? `<span style="color:var(--${dir(e)})">${near(e) > 0 ? '▲' : '▼'}</span>${Math.round(gap(e))}%` : ''}</div></a>`;
+    const mineTile = squad.length ? `<div class="tile slim glow" style="--t:var(--m3)"><div class="ct" style="margin:10px 0 4px">Your squad</div>${own.map(ownRow).join('') || '<p class="lead" style="padding:4px 0 12px">None due to change.</p>'}${A.native.inApp ? `<div class="lst pal"><button class="lr tall tg${(S.remind || {}).price ? ' on' : ''}" data-act="remind" data-k="price">Tell me before a change<i class="tog"></i></button></div>` : ''}</div>` : '';
     const top = tabTop('prices') + `${mineTile}${seg('prices', mode, [['rise', 'Rising'], ['fall', 'Falling'], ['done', 'Changed']])}`;
     if (mode === 'done') {
       const moved = all.filter(e => e.cost_change_event).sort((a, b) => b.cost_change_event - a.cost_change_event || b.now_cost - a.now_cost);
@@ -267,7 +270,7 @@
     }
     if (!all.some(e => e.price_change_percent != null)) return top + `<div class="tile"><div class="ct">Data missing</div><p class="lead" style="padding:0">FPL isn’t publishing its price figures right now.</p></div></div>`;
     const rows = all.filter(e => mode === 'rise' ? near(e) > 0 : near(e) < 0).sort((a, b) => Math.abs(near(b)) - Math.abs(near(a)) || b.now_cost - a.now_cost).slice(0, 30);
-    const bar = e => { const p = Math.min(100, Math.abs(near(e))); return `<a class="pr2" href="#/player/${e.id}">${who2(e)}<div class="trk"><i style="width:${p}%;background:var(--${mode === 'rise' ? 'accent' : 'down'})"></i></div><div style="text-align:right;font-size:14.5px;font-weight:700">${Math.round(p)}%</div></a>`; };
+    const bar = e => { const p = Math.min(100, Math.abs(near(e))); return `<a class="pr2" href="#/player/${e.id}">${who2(e)}${FPL.priceDue(e, Date.now()) === (mode === 'rise' ? 1 : -1) ? `<div class="trk said ${mode === 'rise' ? 'gn' : 'rd'}">Likely ${at}</div>` : `<div class="trk"><i style="width:${p}%;background:var(--${mode === 'rise' ? 'accent' : 'down'})"></i></div>`}<div style="text-align:right;font-size:14.5px;font-weight:700">${Math.round(p)}%</div></a>`; };
     return top + `<div class="tile slim">${rows.map(bar).join('') || `<p class="lead" style="padding:10px 0">Nobody is close to a ${mode === 'rise' ? 'rise' : 'fall'}.</p>`}</div></div>`;
   };
 
@@ -312,9 +315,9 @@
     const you = `<div class="tile pf"><a class="pf-t" href="#/setup"><i class="pf-i" style="--k:${typeof kit === 'string' ? Kits.tone(kit) : (kit.st || kit.b)}">${Kits.shirt(kit)}</i><div><b class="clip">${h(S.me ? S.me.team : 'Your team')}</b><small>${S.me ? h(FPL.proper(S.me.player)) : 'Choose your team'}</small></div><span class="pf-b">Change</span></a>`
       + `<a class="pf-r" href="#/setup/league"><span>League</span><b class="clip">${h(S.league ? S.league.name : 'Choose')}</b></a>${signin}</div>`;
     const reminders = inApp ? sec('Notifications', [
-      ...[['day', 'Deadline, a day before'], ['hours', 'Deadline, two hours before'], ['out', 'Teams are out']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${word}<i class="tog"></i></button>`),
+      ...[['day', 'Deadline, a day before'], ['hours', 'Deadline, two hours before'], ['out', 'Teams are out'], ['price', 'Price changes']].map(([k, word]) => `<button class="lr tall tg${want[k] ? ' on' : ''}" data-act="remind" data-k="${k}">${word}<i class="tog"></i></button>`),
       `<button class="lr tall tg${S.live !== false ? ' on' : ''}" data-act="live-score">Live score<i class="tog"></i></button>`,
-      A.native.allowed === false && (want.day || want.hours || want.out || S.live !== false) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">Notifications are off<span>Turn on</span></button>` : '',
+      A.native.allowed === false && (want.day || want.hours || want.out || want.price || S.live !== false) ? `<button class="lr tall" data-act="notify-settings" style="color:var(--warn)">Notifications are off<span>Turn on</span></button>` : '',
     ]) : '';
     const look = `<div class="sl">Look</div><div class="tile slim lst"><div class="lr tall">Theme<span class="seg2">${[['system', 'Auto'], ['dark', 'Dark'], ['light', 'Light']].map(([v, word]) => `<button data-act="theme" data-v="${v}" class="${S.theme === v ? 'on' : ''}">${word}</button>`).join('')}</span></div>`
       + `<label class="lr tall"><span class="nm" style="margin:0;white-space:nowrap">Time zone</span><select data-input="tz"><option value="">This phone’s</option>${zones.map(z => `<option${z === S.tz ? ' selected' : ''}>${z}</option>`).join('')}</select></label></div>`;

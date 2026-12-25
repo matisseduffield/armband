@@ -49,6 +49,7 @@ a.bk:active { transform: scale(.94); }
 a.bk svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; margin-left: -2px; }
 .hd.bar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; padding: 8px 18px 12px; min-height: 54px; }
 .hd.bar.sd { grid-template-columns: 64px minmax(0, 1fr) 64px; }
+.hd.bar.sd:has(.gbtn) { grid-template-columns: 84px minmax(0, 1fr) 84px; }
 .hd.bar a.bk { margin: 0; }
 .bt { text-align: center; min-width: 0; }
 .bt b, .bt small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1196,7 +1197,9 @@ button.shr svg { width: 20px; height: 20px; fill: none; stroke: currentColor; st
 /* ---- Five tabs (19 Dec): the gear on Home, the Group button on League ---- */
 .lg .gear { width: 36px; height: 36px; margin: -6px -6px -6px 8px; display: grid; place-items: center; border-radius: 50%; color: var(--ink); background: var(--raised); flex: none; }
 .lg .gear svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.lg .gbtn { flex: none; margin: -5px 0 -5px 8px; padding: 6px 13px; border-radius: 999px; background: var(--raised); color: var(--ink); font-size: 13.5px; font-weight: 700; }
+.bs .gbtn { white-space: nowrap; text-decoration: none; }
+.lg .gbtn { margin: -5px 0 -5px 8px; }
+.gbtn { flex: none; padding: 6px 13px; border-radius: 999px; background: var(--raised); color: var(--ink); font-size: 13.5px; font-weight: 700; }
 a.three { color: inherit; text-decoration: none; }
 /* Team, next gameweek: value, bank and transfers on one quiet line under the expected points. */
 .pl.pc .nxt .xp { font-weight: 820; margin-right: 4px; }
@@ -1219,7 +1222,11 @@ a.three { color: inherit; text-decoration: none; }
 .pln .n small { margin-left: 7px; font-size: 12.5px; font-weight: 550; color: var(--muted); }
 /* Transfer planner: squad rows (name | expected), swap rows (name | gain | expected). */
 .pln .tr { grid-template-columns: minmax(0, 1fr) 56px; }
-.pln .tr[data-act] { grid-template-columns: minmax(0, 1fr) 56px 52px; }
+.pck .tr { grid-template-columns: minmax(0, 1fr) 34px; gap: 8px; }
+.pck .tr > a { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
+.add { width: 34px; height: 44px; display: grid; place-items: center; position: relative; }
+.add:before { content: ""; width: 28px; height: 28px; border-radius: 50%; background: var(--raised); }
+.add:after { content: ""; position: absolute; left: 11px; top: 16px; width: 12px; height: 12px; background: linear-gradient(var(--ink), var(--ink)) center / 12px 2px no-repeat, linear-gradient(var(--ink), var(--ink)) center / 2px 12px no-repeat; }
 .pln .bnl:first-of-type { margin-top: 2px; }
 .pls a { display: block; text-decoration: none; color: inherit; }
 .oppx { display: inline-block; font-style: normal; font-size: 11px; font-weight: 750; padding: 1px 6px; border-radius: 6px; margin-left: 4px; background: var(--raised); color: var(--muted); vertical-align: 1px; }
@@ -1235,8 +1242,9 @@ a.three { color: inherit; text-decoration: none; }
 .brow .who .n .chp { flex: none; font-size: 11px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--card) 70%, transparent); border-radius: 99px; padding: 1px 8px; }
 /* Under the race: two plain buttons side by side. */
 /* Team: the way to the planner, a slim row the height of a button. */
-.pgo { min-height: 44px; padding: 0 16px 0 18px; border-radius: 14px; background: var(--card); font-size: 14.5px; }
-.pgo span { font-size: 13.5px; } .lr.pgo:after { margin-left: 0; }
+.pgo { padding: 0 16px 0 18px; border-radius: 14px; background: var(--card); }
+.pgo .lr { min-height: 44px; font-size: 14.5px; } .pgo .lr + .lr { box-shadow: 0 -1px 0 var(--line); }
+.pgo span { font-size: 13.5px; } .pgo .lr:after { margin-left: 0; }
 /* Home: the report and the predictions as two boxes, each a gameweek over one word. */
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .duo.one { grid-template-columns: 1fr; }
 .duo a { min-width: 0; padding: 15px 18px 16px; border-radius: 22px; color: inherit; text-decoration: none; background: var(--card); }
@@ -1265,3 +1273,37 @@ a.three { color: inherit; text-decoration: none; }
 /* Managers who changed nothing, on one line under those who did. */
 .stay { display: flex; gap: 12px; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; font-weight: 600; color: var(--muted); } .stay b { flex: none; font-weight: 650; } .stay span { text-align: right; }
 .ever .atr { margin-bottom: 14px; }
+
+/* Two players side by side: the pair at the top, then a figure each side of its name, the better in green. */
+.vsh { display: grid; grid-template-columns: 1fr 1fr; padding: 16px 12px 12px; text-align: center; }
+.vsh > div { min-width: 0; padding: 0 6px; } .vsh > div + div { border-left: 1px solid var(--line); }
+.vsh a { display: block; color: inherit; text-decoration: none; }
+.vsh svg.sh { width: 66px; height: 60px; }
+.vsh b { display: block; margin-top: 6px; font-size: 17px; font-weight: 760; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vsh small { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 1px; }
+.vsh em { display: inline-block; margin-top: 6px; font-style: normal; font-size: 11.5px; font-weight: 750; padding: 2px 9px; border-radius: 99px; background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.vsh em.r { background: color-mix(in srgb, var(--down) 18%, transparent); color: var(--down); }
+.vsh a.chg { padding: 9px 0 4px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.vsr { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 38px; }
+.vsr + .vsr { border-top: 1px solid var(--line); }
+.vsr > div { display: flex; align-items: center; gap: 8px; min-width: 0; } .vsr > div:last-child { flex-direction: row-reverse; }
+.vsr b { font-size: 16px; font-weight: 700; color: var(--ink); } .vsr b.vw { color: var(--accent); font-weight: 800; }
+.vsr span { font-size: 13px; font-weight: 600; color: var(--muted); text-align: center; }
+.vsr em { font-style: normal; display: flex; flex-wrap: wrap; gap: 3px; } .vsr em .oppx { margin: 0; }
+.vsr.sum b { font-size: 19px; } .vsr.sum { min-height: 44px; }
+.vso { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; } .vso .oc { margin: 0; } .vso .oc:last-child { justify-content: flex-end; }
+.vso .oc > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+/* Prices: the alert's switch, the last row of your squad's card. */
+.pal { border-top: 1px solid var(--line); margin-top: 6px; } .pal .lr { width: 100%; text-align: left; }
+[data-theme="light"] .bench .pl.pc.new .nm { color: #fff; }
+/* Chips: a small cell a gameweek with what the chip would add in it, the best one filled. */
+.chn { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.chn b { font-size: 15.5px; font-weight: 720; } .chn span { font-size: 14px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+#vslist { display: grid; gap: 12px; }
+.chw { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
+.chw a { display: block; min-width: 0; padding: 7px 0 8px; border-radius: 11px; background: var(--raised); color: var(--ink); text-align: center; text-decoration: none; }
+.chw small { display: block; font-size: 11px; font-weight: 650; color: var(--muted); }
+.chw b { display: block; margin-top: 1px; font-size: 13.5px; font-weight: 750; letter-spacing: -.2px; }
+.chw a.top { background: var(--accent); color: #0B1A11; } .chw a.top small { color: inherit; opacity: .7; }
+[data-theme="light"] .chw a.top { color: #fff; }
+.chs { padding: 12px; } .chw a.on { box-shadow: inset 0 0 0 2px var(--ink); }
