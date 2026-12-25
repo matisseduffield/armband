@@ -1,3 +1,6 @@
+Compare two players side by side.
+Find the best gameweek for each chip.
+An alert before a price changes.
 A simpler layout: Home, Team, Gameweek, League and Players.
 A live Premier League table and club pages.
 An all-time table for your group.

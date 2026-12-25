@@ -448,11 +448,17 @@ enum Notices {
         }
     }
 
-    /// Swaps everything waiting for these: [{ id, at (ms), title, body }].
-    /// iOS keeps at most 64 per app, so only the soonest go in.
+    /// Swaps every reminder waiting for these: [{ id, at (ms), title, body }]. The price alert is
+    /// set by itself (Prices.swift) and stays. iOS keeps at most 64 per app, so only the soonest go in.
     static func replace(_ items: [[String: Any]], limit: Int = 60) {
         let center = UNUserNotificationCenter.current()
-        center.removeAllPendingNotificationRequests()
+        center.getPendingNotificationRequests { waiting in
+            center.removePendingNotificationRequests(withIdentifiers: waiting.map(\.identifier).filter { $0 != Prices.id })
+            add(items, limit: limit, to: center)
+        }
+    }
+
+    private static func add(_ items: [[String: Any]], limit: Int, to center: UNUserNotificationCenter) {
         let now = Date().timeIntervalSince1970 * 1000
         let due = items
             .compactMap { item -> (at: Double, item: [String: Any])? in

@@ -54,6 +54,8 @@
             android:windowSoftInputMode="adjustResize" />
 
         <receiver android:name=".Reminders$Receiver" android:exported="false" />
+        <!-- Two hours before FPL's nightly price changes: a look at which are likely (Prices.kt). -->
+        <receiver android:name=".Prices$Receiver" android:exported="false" />
         <!-- The live score while matches are on: wakes every minute in that window (LiveScore.kt), and when
              the "Alarms &amp; reminders" switch is turned on. -->
         <receiver android:name=".LiveScore$Receiver" android:exported="false">

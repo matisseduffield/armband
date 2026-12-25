@@ -1,4 +1,4 @@
-# Pictures of the live score notification on an Android 16 emulator, in the shade (dark and
+# Pictures of the live score notification, and of the price alert, on an Android 16 emulator, in the shade (dark and
 # light) and on the lock screen. A debug build's LiveShotsActivity puts it up with made-up
 # games. Pictures are in the log (lines starting SHOT) and in the run's files. Runs on pull
 # requests that change the notification, and by hand.
@@ -9,6 +9,7 @@ on:
     paths:
       - "app/src/main/java/com/matisseduffield/sidekick/LiveScore.kt"
       - "app/src/main/res/layout/live_*.xml"
+      - "app/src/main/java/com/matisseduffield/sidekick/Prices.kt"
       - "app/src/debug/**"
       - ".github/workflows/live-shots.yml"
 
@@ -80,7 +81,16 @@ jobs:
             adb shell input keyevent 26 && sleep 3 && adb exec-out screencap -p > shots/5-lock-three.png
             adb shell wm dismiss-keyguard && sleep 2
             adb shell dumpsys notification --noredact | grep -A6 "pkg=com.matisseduffield.sidekick" | head -20
-            adb logcat -d -s LiveShots
+            adb shell am start -W -n com.matisseduffield.sidekick/.MainActivity && sleep 5
+            adb shell am start -W -n com.matisseduffield.sidekick/.PriceShotsActivity --ei moves 1 && sleep 6
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/6-price-one.png
+            adb shell cmd statusbar collapse && sleep 1
+            adb shell am start -W -n com.matisseduffield.sidekick/.PriceShotsActivity --ei moves 3 && sleep 12
+            adb shell input keyevent 3 && sleep 1
+            adb shell cmd statusbar expand-notifications && sleep 3 && adb exec-out screencap -p > shots/7-price-three.png
+            adb logcat -d -s LiveShots PriceShots
+            adb logcat -d -s PriceShots | grep -q "rule ok"
       - name: Print the pictures
         run: for f in shots/*.png; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done
       - uses: actions/upload-artifact@v4

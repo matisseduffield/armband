@@ -29,6 +29,7 @@
     return `<div class="pitch">${[1, 2, 3, 4].map(t => `<div class="prow">${on.filter(r => r.type === t).map(card).join('')}</div>`).join('')}</div>`
       + (off.length ? `<div class="bench"><div class="prow">${off.map(card).join('')}</div></div>` : '');
   }
+  A.pitch = pitch;
   const scored = players => (e, r) => { const p = players[e.id] || { points: 0, state: 'blank' }; const v = r.bench ? p.points : p.points * r.mult; return `<div class="pts${p.state === 'on' ? ' on' : ''}${p.state !== 'todo' && v >= 10 ? ' big' : ''}">${p.state === 'todo' ? '–' : v}</div>`; };
 
   // ---- Home ------------------------------------------------------------------
@@ -112,6 +113,7 @@
     const seg = A.teamTabs('squad'), shown = mode === 'pts' || !s.next ? gw : s.next.id;
     const arrows = s.current ? `<span class="wk wkh">${mode === 'next' ? turn('pts', '‹') : '<i>‹</i>'}${mode === 'pts' && s.next ? turn('next', '›') : '<i>›</i>'}</span>` : '';
 
+    const chipsLeft = s.next && c.ahead && Chips.left(c.b, hist, [s.next.id]).length;
     let tiles, field, wide = '', said = '', capTile = '', since = '';
     if (mode === 'pts') {
       tiles = `<div class="st s"><b>${me.m.points}</b><span>Points</span></div><div class="st s"><b>${s.current.average_entry_score || '–'}</b><span>Average</span></div><div class="st s"><b>${eh.rank ? FPL.short(eh.rank) : '–'}</b><span>Rank</span></div>`;
@@ -146,7 +148,7 @@
           return `<a class="cpk${r.role === 'C' ? ' on' : ''}" href="#/player/${r.id}">${r.role === 'C' ? '<i>C</i>' : ''}${Kits.shirt(c.teams[e.team].short_name, e.element_type === 1)}<b data-min=".7">${h(e.web_name)}</b><em${i === 0 ? ' class="top"' : ''}>${(by[r.id].mean * 2).toFixed(1)}</em><span>${A.opp(c, e.team, s.next.id)}</span>${others.length ? `<small${n ? '' : ' class="only"'}>${n ? `${n} own` : 'Only you'}</small>` : ''}</a>`;
         }).join('')}</div></div>`;
         const set = A.planned(s.next.id, picks.map(p => p.element), c).length;
-        capTile += `<a class="lr go pgo" href="#/plan">Plan transfers<span>${set ? set + ' planned' : left === '∞' ? 'Unlimited' : left === '–' ? '' : left + ' free'}</span></a>`;
+        capTile += `<div class="pgo"><a class="lr go" href="#/plan">Plan transfers<span>${set ? set + ' planned' : left === '∞' ? 'Unlimited' : left === '–' ? '' : left + ' free'}</span></a><a class="lr go" href="#/chips">Plan chips<span>${chipsLeft ? chipsLeft + ' left' : ''}</span></a></div>`;
       }
       field = pitch(c, raw, e => s.next ? A.next(c, e.team, s.next.id, true, by && by[e.id] ? by[e.id].mean.toFixed(1) : null) : `<div class="nxt">${FPL.money(e.now_cost)}</div>`);
       if (s.next && !now && !A.native.signin) since = ` · squad from Gameweek ${base.gw}`; // a coming week's transfers are private

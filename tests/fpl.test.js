@@ -290,3 +290,21 @@ test('allTime: titles, places, ties, seasons with one player left out', () => {
   assert.deepStrictEqual(a.top, { id: 1, season: '2023/24', rank: 50000 });
   assert.strictEqual(FPL.allTime({ 1: [s(['2024/25', 1, 1])], 2: [] }), null);
 });
+
+test('prices: the next change is midnight in the UK, winter and summer', () => {
+  assert.equal(FPL.priceTime(Date.parse('2026-12-25T01:00:00Z')), Date.parse('2026-12-26T00:00:00Z'));
+  assert.equal(FPL.priceTime(Date.parse('2026-12-25T23:59:59Z')), Date.parse('2026-12-26T00:00:00Z'));
+  assert.equal(FPL.priceTime(Date.parse('2026-12-26T00:00:00Z')), Date.parse('2026-12-27T00:00:00Z'));
+  assert.equal(FPL.priceTime(Date.parse('2026-08-20T12:00:00Z')), Date.parse('2026-08-20T23:00:00Z'));
+  assert.equal(FPL.priceTime(Date.parse('2026-08-20T23:30:00Z')), Date.parse('2026-08-21T23:00:00Z'));
+});
+
+test('prices: only what FPL rates very likely tonight counts', () => {
+  const now = Date.parse('2026-12-25T21:00:00Z'), e = (likelihood, more = {}) => ({ price_change_projections: [{ offset: 0, likelihood }, { offset: 1, likelihood: 5 }], ...more });
+  assert.equal(FPL.priceDue(e(5), now), 1); assert.equal(FPL.priceDue(e(-5), now), -1);
+  assert.equal(FPL.priceDue(e(4), now), 0); assert.equal(FPL.priceDue(e(-4), now), 0); assert.equal(FPL.priceDue({}, now), 0);
+  assert.equal(FPL.priceDue(e(5, { price_change_calibrating: true }), now), 0);
+  // A price held until after tonight's change stays; a hold that ends before it doesn't matter.
+  assert.equal(FPL.priceDue(e(5, { price_change_locked_until: '2026-12-29T22:00:06.8Z' }), now), 0);
+  assert.equal(FPL.priceDue(e(5, { price_change_locked_until: '2026-12-25T22:00:00Z' }), now), 1);
+});
