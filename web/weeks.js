@@ -635,7 +635,7 @@
 
   screens.plan = async ([raw]) => {
     const c = await core(), s = c.season, back = ['#/team/next', 'Team'];
-    if (!s.current || !s.next || !c.ahead) return head('Plan transfers', { back }) + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">Plans open once the gameweek is over.</p></div></div>`;
+    if (!s.current || !s.next || !c.ahead) return head('Plan transfers', { back }) + `<div class="pad"><div class="tile"><p class="lead" style="padding:0">${s.next ? 'Plans open once the gameweek is over.' : 'No gameweeks left this season.'}</p></div></div>`;
     const rec = await A.expected(c);
     if (!rec) return head('Plan transfers', { back }) + `<div class="pad">${running(s.next.id)}</div>`;
     const { gw, m, free, slot, bank, fits } = await A.squadPlan(c, rec), xp = FPL.byId(rec.res.players);

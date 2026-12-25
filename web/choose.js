@@ -134,7 +134,7 @@
 
   screens.chips = async ([name, gwRaw]) => {
     const c = await core(), s = c.season, back = ['#/team/next', 'Team'];
-    if (!s.current || !s.next || !c.ahead) return head('Plan chips', { back }) + `<div class="pad">${lead('Plans open once the gameweek is over.')}</div>`;
+    if (!s.current || !s.next || !c.ahead) return head('Plan chips', { back }) + `<div class="pad">${lead(s.next ? 'Plans open once the gameweek is over.' : 'No gameweeks left this season.')}</div>`;
     const w = await chipWork(c), gws = w.gws || ahead(c, VIEW), sub = gws.length > 1 ? `Gameweeks ${gws[0]}–${gws[gws.length - 1]}` : 'Gameweek ' + gws[0];
     if (!w.rows) return head('Plan chips', { back, sub }) + `<div class="pad"><div class="tile"><div class="ct">${w.share == null ? 'Working out every player' : 'Trying each chip'}</div>${A.poolBar(w.share)}</div></div>`;
     if (!w.chips.length) return head('Plan chips', { back, sub }) + `<div class="pad">${lead('No chips left to play.')}</div>`;
@@ -145,7 +145,7 @@
     const order = Object.keys(CHIP);
     return head('Plan chips', { back, sub }) + `<div class="pad">${sets.map(to => {
       const list = w.chips.filter(x => x.to === to).sort((x, y) => order.indexOf(x.name) - order.indexOf(y.name)), from = Math.max(...list.map(x => x.from));
-      return `<div class="tile rch"><div class="rct">${from > gws[0] ? `From Gameweek ${from}` : `By Gameweek ${to}`}<span>points</span></div>${list.map(x => `<section><div class="chn"><b>${CHIP[x.name]}</b><span>${x.gw ? 'Gameweek ' + x.gw : 'No week left'}</span></div>${cells(w.rows, x.name, x.from, x.to, x.gw)}</section>`).join('')}</div>`;
+      return `<div class="tile rch"><div class="rct">${from > gws[0] ? `From Gameweek ${from}` : `By Gameweek ${to}`}<span>points</span></div>${list.map(x => `<section><div class="chn"><b>${CHIP[x.name]}</b><span${x.gw ? '' : ' class="no"'}>${x.gw ? 'Gameweek ' + x.gw : 'No week left'}</span></div>${cells(w.rows, x.name, x.from, x.to, x.gw)}</section>`).join('')}</div>`;
     }).join('')}</div>`;
   };
 

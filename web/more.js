@@ -256,7 +256,7 @@
     const who2 = e => A.pl(c, e, `${h(c.teams[e.team].short_name)} · ${FPL.money(e.now_cost)}`, squad.includes(e.id));
     // Your own players first: how close each is to a rise or a fall, and any change since the deadline.
     const gap = e => Math.min(100, Math.abs(near(e)) || 0), dir = e => near(e) > 0 ? 'accent' : 'down';
-    const due = e => e.cost_change_event ? 0 : FPL.priceDue(e, Date.now()), at = parts(FPL.priceTime(Date.now())).time;
+    const due = e => e.cost_change_event ? 0 : FPL.priceDue(e, Date.now()), at = parts(FPL.priceTime(Date.now())).time.replace(' ', '&nbsp;');
     const own = squad.map(id => c.el[id]).filter(e => e && (gap(e) >= 10 || e.cost_change_event)).sort((a, b) => Math.abs(due(b)) - Math.abs(due(a)) || !!b.cost_change_event - !!a.cost_change_event || gap(b) - gap(a)).slice(0, 10);
     const moneyMove = v => `<b class="pm ${v > 0 ? 'gn' : 'rd'}">${v > 0 ? '+' : '−'}£${(Math.abs(v) / 10).toFixed(1)}</b>`;
     // FPL is all but sure of a change tonight: when, in place of the bar.

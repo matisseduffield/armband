@@ -1293,12 +1293,14 @@ a.three { color: inherit; text-decoration: none; }
 .vsr.sum b { font-size: 19px; } .vsr.sum { min-height: 44px; }
 .vso { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; } .vso .oc { margin: 0; } .vso .oc:last-child { justify-content: flex-end; }
 .vso .oc > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+/* Large text: the time a price is likely to change goes under the word. */
+.ts-big .pr2 { grid-template-columns: 158px minmax(0, 1fr) auto; } .ts-big .pr2 .trk.said { white-space: normal; text-align: center; font-size: 11px; margin: 0 -10px; }
 /* Prices: the alert's switch, the last row of your squad's card. */
 .pal { border-top: 1px solid var(--line); margin-top: 6px; } .pal .lr { width: 100%; text-align: left; }
 [data-theme="light"] .bench .pl.pc.new .nm { color: #fff; }
 /* Chips: a small cell a gameweek with what the chip would add in it, the best one filled. */
 .chn { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-.chn b { font-size: 15.5px; font-weight: 720; } .chn span { font-size: 14px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.chn b { font-size: 15.5px; font-weight: 720; } .chn span { font-size: 14px; font-weight: 700; color: var(--accent); white-space: nowrap; } .chn span.no { color: var(--muted); }
 #vslist { display: grid; gap: 12px; }
 .chw { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
 .chw a { display: block; min-width: 0; padding: 7px 0 8px; border-radius: 11px; background: var(--raised); color: var(--ink); text-align: center; text-decoration: none; }

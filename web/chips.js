@@ -15,7 +15,7 @@
 })(typeof self !== 'undefined' ? self : this, function (FPL) {
   'use strict';
   const SLOTS = [0, 2, 5, 5, 3], FROM = [0, 0, 2, 7, 12], TYPE = [1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4];
-  const CLUB = 3, BENCH = 0.1, F = FPL.RULES.formation;
+  const CLUB = 3, BENCH = 0.1, FEW = 14, F = FPL.RULES.formation;
 
   // The same sum as Report.squadWorth, without making anything on the way: the search below
   // asks for it hundreds of thousands of times. sq: fifteen players, in the order of TYPE.
@@ -76,10 +76,38 @@
     return sq;
   }
 
+  // Two swaps at once, for where one alone can't help: a club that has its three already, or money saved on
+  // one player and spent on another. few: the players worth trying in each position.
+  function pairs(sq, few, budget) {
+    for (let n = 0; n < 6; n++) {
+      const have = total(sq), cost = spent(sq), next = sq.slice(), clubs = {};
+      for (const p of sq) clubs[p.team] = (clubs[p.team] || 0) + 1;
+      let gain = 1e-6, best = null;
+      for (let i = 0; i < 15; i++) for (let j = i + 1; j < 15; j++) {
+        const a = sq[i], b = sq[j];
+        clubs[a.team]--; clubs[b.team]--;
+        for (const p of few[TYPE[i]]) {
+          if (sq.includes(p) || (clubs[p.team] || 0) >= CLUB) continue;
+          clubs[p.team] = (clubs[p.team] || 0) + 1; next[i] = p;
+          for (const q of few[TYPE[j]]) {
+            if (q === p || sq.includes(q) || (clubs[q.team] || 0) >= CLUB || cost - a.cost - b.cost + p.cost + q.cost > budget) continue;
+            next[j] = q; const g = total(next) - have;
+            if (g > gain) { gain = g; best = [i, p, j, q]; }
+          }
+          clubs[p.team]--;
+        }
+        next[i] = a; next[j] = b; clubs[a.team]++; clubs[b.team]++;
+      }
+      if (!best) break;
+      sq = sq.slice(); sq[best[0]] = best[1]; sq[best[2]] = best[3];
+    }
+    return sq;
+  }
+
   // The strongest fifteen for these weeks: { start (fifteen to begin from), budget, list (shortlist), all (byType) }.
   // Money is given a price, the squad is improved at that price, and the price is moved until the
-  // money just runs out; then whatever is left is spent. Within a tenth of a point of the exact
-  // answer on real gameweeks, in a small part of the time.
+  // money just runs out; then whatever is left is spent. Within a few tenths of a point of the exact
+  // answer on real gameweeks, blanks and doubles too, in a small part of the time.
   function bestSquad({ start, budget, list, all }) {
     let low = 0, high = start[0].pts.length * .5, sq = start, best = start, top = total(start);
     for (let k = 0; k < 7; k++) {
@@ -90,7 +118,9 @@
       const x = climb(sq, list, 0, budget), v = total(x);
       if (v > top) { top = v; best = x; }
     }
-    return all ? climb(best, all, 0, budget) : best; // a last look through everybody
+    const score = p => p.pts.reduce((a, v) => a + v, 0) - high * p.cost;
+    best = pairs(best, list.map(l => l.slice().sort((a, b) => score(b) - score(a)).slice(0, FEW)), budget);
+    return climb(best, all || list, 0, budget); // a last look through everybody
   }
   // The squad after its best few transfers, one after another.
   const improve = ({ start, budget, list, moves }) => climb(start, list, 0, budget, moves);
