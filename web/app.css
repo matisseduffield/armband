@@ -1313,3 +1313,6 @@ a.pgo .lr:after { margin-left: 0; } a.pgo span { white-space: nowrap; }
 .vs2 a span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vs2 a b { font-weight: 750; color: var(--ink); }
 .vs2 a.ours { color: var(--ink); font-weight: 700; } .vs2 a.me { color: var(--m1); font-weight: 750; }
 .vs2 + .key { margin: 12px 0 0; }
+
+/* Prices: whose price has moved since the deadline, under those who may move next. */
+.fit.mvd { padding: 8px 0; } .fit.mvd b { font-size: 12.5px; font-weight: 750; margin-top: -1px; }
