@@ -39,7 +39,7 @@
     // 2. Players in common, pair by pair.
     const squads = Object.fromEntries(have.map(r => [r.id, r.picks.picks.map(p => p.element)])), o = FPL.overlap(squads), ids = have.map(r => r.id);
     const mine = o.shared[S.entry], twin = mine && ids.filter(id => id !== S.entry).sort((a, b) => mine[b] - mine[a])[0];
-    out.push(`<div class="tile rch"><div class="rct">Players</div><section><div class="ct">In common<span>${twin ? `closest to you: ${h(who(twin))}` : 'of 15'}</span></div>${Charts.matrix(ids.map(named), ids.map(a => ids.map(b => a === b ? null : o.shared[a][b])))}</section>`);
+    out.push(`<div class="tile rch"><div class="rct">Players</div><section><div class="ct">In common<span>${twin ? `closest to you: ${h(who(twin))}` : 'of 15'}</span></div>${Charts.matrix(ids.map(named), ids.map(a => ids.map(b => a === b ? null : o.shared[a][b])), { dots: ids.map(colour) })}</section>`);
 
     // 3. Who is owned most.
     const owned = Object.entries(o.owners).map(([id, list]) => ({ id: Number(id), n: list.length, mine: list.includes(S.entry) })).filter(p => p.n > 1).sort((a, b) => b.n - a.n || b.mine - a.mine).slice(0, 12);
