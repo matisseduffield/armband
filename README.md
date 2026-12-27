@@ -1,15 +1,21 @@
-# Fantasy Sidekick
+<p align="center"><img src="docs/banner.webp" alt="Fantasy Sidekick: live points and rivals for fantasy football"></p>
 
-A companion for Fantasy Premier League: your squad, fixtures, prices, live points and your mini-league, with charts.
+<p align="center"><b><a href="https://play.google.com/store/apps/details?id=com.matisseduffield.sidekick">Google Play</a> &nbsp;·&nbsp; <a href="https://sidekick.teloone.au">On the web</a></b><br>
+<sub>Free. No ads. iPhone is on its way.</sub></p>
 
-Fantasy Sidekick is unofficial. It is not affiliated with or endorsed by the Premier League or Fantasy Premier League. It reads the public FPL data and never asks for a password or changes a team.
+- **Live points** for you and your rivals, with bonus, subs and captains worked out.
+- **Predictions.** Each gameweek played out thousands of times.
+- **Plan ahead.** Try transfers and chips, and compare any two players.
+- **On your home screen.** A deadline countdown and your league table.
 
-## Layout
+It only reads your team, and can't change it.
 
-- `web/` the whole app: one page, plain JavaScript, no build step. `fpl.js` holds the football sums and has no page or network in it; `app.js` fetches and keeps FPL's data and picks the screen; `screens.js`, `more.js`, `weeks.js`, `season.js`, `squads.js` and `choose.js` are the screens; `predict.js` plays a gameweek 50,000 times for the forecast and `report.js` works out the report on a finished one and `chips.js` the best week and squad for each chip (none of them has a page or network in it); `charts.js` and `kits.js` draw the charts and shirts.
-- `worker/` the Cloudflare Worker: a small cache in front of the public FPL API, at sidekick.teloone.au.
-- `app/` the Android app: a small Kotlin shell around `web/`, the deadline reminders and three home screen widgets. `web/native.js` is the page's side of the talk between them.
-- `ios/` the iPhone app: the same in Swift, with the widgets in SwiftUI. The Xcode project is made from `ios/project.yml` by XcodeGen.
-- `tests/` run with `node --test tests/*.test.js`.
-- `dev.mjs` the app on this computer: `node dev.mjs`, then http://localhost:5190.
-- `scripts/demo.mjs` makes a made-up league for screenshots from answers saved with `node dev.mjs --save`; `node dev.mjs --demo` then serves it with no network. Saved answers (`fixtures-local/`) and the demo (`demo/`) are never committed, because the saved ones carry real managers' names.
+## Run it on your computer
+
+With Node 22 or newer: `node dev.mjs`, then open http://localhost:5190. More in the [notes](docs/notes.md).
+
+## Licence
+
+© Matisse Duffield. The code is here to read. Please ask before reusing it. The [font](web/fonts) has its own licence.
+
+Unofficial: not affiliated with or endorsed by the Premier League or Fantasy Premier League.

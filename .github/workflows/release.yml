@@ -110,13 +110,8 @@ jobs:
           # The pages and their files, served to browsers by the `sidekick` Worker.
           cp -r web pub/web
           cd pub
-          {
-            echo "# Fantasy Sidekick"
-            echo
-            echo "The web version of Fantasy Sidekick, served to browsers by https://sidekick.teloone.au"
-            echo
-            echo "The phone apps install and update only from the App Store and Google Play."
-          } > README.md
+          cp ../docs/releases.md README.md
+          cp ../docs/banner.webp .
 
           # One orphan commit, force-pushed: the repo only ever holds the newest pages.
           git init -q -b main
