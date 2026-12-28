@@ -11,7 +11,7 @@ app = Spaceship::ConnectAPI::App.find(ENV.fetch('BUNDLE'))
 abort "No app with bundle id #{ENV['BUNDLE']}" unless app
 group = app.get_beta_groups.find { |g| !g.is_internal_group && g.name == 'Friends' }
 abort 'No outside group called Friends.' unless group
-puts "Group: #{group.name}, #{app.get_beta_testers(filter: { betaGroups: group.id }).size} testers"
+puts "Group: #{group.name}, #{Spaceship::ConnectAPI::BetaTester.all(filter: { betaGroups: group.id }).size} testers"
 
 builds = lambda do
   app.get_builds(sort: '-uploadedDate', limit: 12, includes: 'preReleaseVersion,buildBetaDetail').first(12)
