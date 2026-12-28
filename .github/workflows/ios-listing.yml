@@ -6,16 +6,16 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review. testers: internal TestFlight group Team with the account holder."
+        description: "look: print what App Store Connect holds. send: upload words and screenshots. submit: send, attach the newest build and submit for review. testers: internal TestFlight group Team with the account holder. friends: give the outside group Friends the build and send it for beta review (friends-look only prints)."
         type: choice
-        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit, testers]
+        options: [look, send, submit, review-look, review-cancel, review-build, review-resubmit, testers, friends-look, friends]
         default: look
       version:
         description: "The version the listing is for (send and submit)"
         type: string
         default: ""
       build:
-        description: "The build number to attach (review-build and review-resubmit)"
+        description: "The build number to attach (review-build, review-resubmit and friends)"
         type: string
         default: ""
 env:
@@ -63,3 +63,12 @@ jobs:
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           KEY: ${{ secrets.ASC_KEY_P8 }}
         run: ruby store/ios/testers.rb
+      - name: Friends
+        if: startsWith(inputs.mode, 'friends')
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+          STEP: ${{ inputs.mode == 'friends' && 'send' || 'look' }}
+          BUILD: ${{ inputs.build }}
+        run: ruby store/ios/friends.rb
