@@ -21,7 +21,7 @@
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.type === 'info') { N.version = m.version || ''; N.allowed = m.notifications; N.kept = Number(m.kept) || 0; bars(m); if (m.signin && !N.signin) { N.signin = true; A.draw(); } if (m.pictures && !N.pics) { N.pics = true; A.draw(); } }
     // Back from FPL's sign-in: the team number, 0 for an account with no team, or nothing if it was closed.
-    if (m.type === 'signedin') { if (m.kept) { N.kept = m.entry || 0; if (mine) mine.expired = false; } if (A.signedIn) A.signedIn(m.entry); }
+    if (m.type === 'signedin') { if (m.entry != null) { N.kept = m.kept ? m.entry : 0; asked = 0; if (mine) mine.expired = false; } if (A.signedIn) A.signedIn(m.entry); }
     // The person's own team as it stands, from FPL through the kept sign-in, or why not.
     if (m.type === 'myteam') heard(m);
     if (m.type === 'signedout') { N.kept = 0; mine = null; try { localStorage.removeItem(KEY); } catch { /* nothing kept */ } A.draw(); }
@@ -49,7 +49,7 @@
       mine = { entry: N.kept, at: Date.now(), team };
       try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* shown, not kept */ }
     } else if (m.error === 'signin') { mine = { entry: N.kept, at: Date.now(), team: mine && mine.team, expired: true }; }
-    else if (mine) mine.failed = Date.now();
+    else asked = Date.now(); // couldn't be reached: asked again in a while, not at once
     if (/^#\/team/.test(location.hash)) A.later(); // after the screen has finished opening
   }
   // { team, at, expired } for the team set up on this phone, or null; asks the shell for a fresh copy when due.

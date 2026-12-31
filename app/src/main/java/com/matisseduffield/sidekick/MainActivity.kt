@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
     // With the sign-in kept (FplSession), FPL's answer for the team as it stands comes too, if the sign-in saw it.
     private val askSignIn = SignInActivity.Ask()
     private val signIn = registerForActivityResult(askSignIn) { entry ->
+        FplSession.release()
         send(JSONObject().put("type", "signedin").put("entry", entry ?: JSONObject.NULL).put("kept", FplSession.entry(this) > 0))
         askSignIn.team?.let { send(JSONObject().put("type", "myteam").put("team", it)) }
         askSignIn.team = null
@@ -304,7 +305,7 @@ class MainActivity : ComponentActivity() {
             }
             "back" -> pageBack.isEnabled = msg.optBoolean("enabled")
             "clip" -> clip(msg.optBoolean("quiet"))
-            "signin" -> if (SignInActivity.possible()) runCatching { signIn.launch(Unit) }
+            "signin" -> if (SignInActivity.possible()) FplSession.hold { runCatching { signIn.launch(Unit) }.onFailure { FplSession.release() } }
             // The person's own team as it stands, through the kept sign-in (FplSession).
             "myteam" -> FplSession.team(this) { result ->
                 send(if (result.startsWith("{")) JSONObject().put("type", "myteam").put("team", result) else JSONObject().put("type", "myteam").put("error", result))

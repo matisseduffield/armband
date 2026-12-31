@@ -108,6 +108,9 @@ final class SignIn: UIViewController, WKNavigationDelegate, WKScriptMessageHandl
         web.configuration.userContentController.removeScriptMessageHandler(forName: "signin")
         web.configuration.userContentController.removeScriptMessageHandler(forName: "team")
         if let entry, entry > 0 { FplSession.entry = entry } else if entry == 0 { FplSession.forget() }
+        // FPL's page ends here: left running while the screen closes, it can go on to sign out (see FplSession).
+        web.load(URLRequest(url: URL(string: "about:blank")!))
+        FplSession.held = false
         dismiss(animated: true) { [done, team] in done(entry, team) }
     }
 
@@ -116,6 +119,7 @@ final class SignIn: UIViewController, WKNavigationDelegate, WKScriptMessageHandl
 
     // The bar follows the page: the person always sees whose site they are typing into.
     private func shown() {
+        guard !finished else { return }
         let host = web.url?.host ?? ""
         site.text = host
         if !host.isEmpty, host != SignIn.fpl { wentToSignIn = true }
@@ -159,6 +163,13 @@ final class SignIn: UIViewController, WKNavigationDelegate, WKScriptMessageHandl
 ///   FPL's page asks FPL for the team as it always does, and a script on the page passes
 ///   on that answer, and only that (the request for /api/my-team/<id>/).
 /// - Sign out (Settings) deletes the store.
+///
+/// How it lasts (FPL's page throws a sign-in away more readily than an app can live with):
+/// - The page is opened the way FPL's own app opens it (?webview). As a website it signs out
+///   anyone whose "global_sso_id" cookie has gone, though the sign-in itself is good.
+/// - FPL's page renews the sign-in every so often, and forgets it if that fails for any reason,
+///   a dropped connection included. A script has it forget only when FPL said no.
+/// - Nothing cuts a renewal short: FPL would have moved on to the new one already.
 enum FplSession {
     private static let id = UUID(uuidString: "5F1D3C2A-8B4E-4C6A-9E21-7A0B5D9C3E11")!
     static var store: WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: id) }
@@ -171,6 +182,35 @@ enum FplSession {
         WKWebsiteDataStore.remove(forIdentifier: id) { _ in }
     }
 
+    /// On the page nobody sees, before FPL's own scripts: says how a renewal of the sign-in goes ("renewing", "renewed",
+    /// "refused", or "unsure" if FPL couldn't be reached), and while unsure keeps the page from deleting it ("held").
+    static let keep = """
+    (() => {
+      if (window.__sidekickKeep) return; window.__sidekickKeep = 1;
+      const say = t => { try { webkit.messageHandlers.team.postMessage(String(t)); } catch (e) {} };
+      let unsure = false;
+      const f = window.fetch;
+      if (f) window.fetch = function (input) {
+        const p = f.apply(this, arguments);
+        try {
+          const u = String(typeof input === 'string' ? input : (input && (input.url || input.href)) || ''), to = new URL(u, location.href);
+          if (to.host === 'account.premierleague.com' && to.pathname === '/as/token') {
+            say('renewing');
+            p.then(r => { unsure = !r.ok && r.status !== 400 && r.status !== 401; say(r.ok ? 'renewed' : unsure ? 'unsure' : 'refused'); }, () => { unsure = true; say('unsure'); });
+          } else if (to.host === location.host && to.pathname.startsWith('/api/')) {
+            p.then(r => { if (r.status === 401 || r.status === 403) unsure = !/json/.test(r.headers.get('content-type') || ''); }, () => {});
+          }
+        } catch (e) {}
+        return p;
+      };
+      const drop = Storage.prototype.removeItem;
+      Storage.prototype.removeItem = function (k) {
+        if (unsure && String(k).startsWith('oidc.user:')) return say('held');
+        return drop.apply(this, arguments);
+      };
+    })();
+    """
+
     static let hook = """
     (() => {
       if (window.__sidekickHook) return; window.__sidekickHook = 1;
@@ -179,7 +219,7 @@ enum FplSession {
       const f = window.fetch;
       if (f) window.fetch = function (input) {
         const p = f.apply(this, arguments);
-        try { const u = typeof input === 'string' ? input : (input && input.url) || ''; if (want(u)) p.then(r => r.ok ? r.clone().text().then(say) : say('status:' + r.status)).catch(() => {}); } catch (e) {}
+        try { const u = typeof input === 'string' ? input : (input && input.url) || ''; if (want(u)) p.then(r => r.ok ? r.clone().text().then(say) : say('status:' + (/json/.test(r.headers.get('content-type') || '') ? r.status : 0))).catch(() => {}); } catch (e) {}
         return p;
       };
       const open = XMLHttpRequest.prototype.open;
@@ -191,10 +231,24 @@ enum FplSession {
     """
 
     private static var running: Fetch?
+    /// The sign-in screen is open: it has the store to itself, as two pages renewing at once would undo each other.
+    static var held = false
+
+    /// For the sign-in screen: ends a fetch under way, letting a renewal finish first, then runs `open`.
+    static func hold(waits: Int = 20, open: @escaping () -> Void) {
+        held = true
+        if let running, running.renewing, waits > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { hold(waits: waits - 1, open: open) }
+            return
+        }
+        running?.finish("failed")
+        open()
+    }
 
     /// The team as it stands: FPL's answer (JSON text), "signin" when FPL wants a fresh sign-in, or "failed".
     static func team(in view: UIView, done: @escaping (String) -> Void) {
         guard entry > 0 else { return done("signin") }
+        guard !held else { return done("failed") }
         guard running == nil else { return }
         let f = Fetch(entry: entry) { result in running = nil; done(result) }
         running = f
@@ -206,11 +260,16 @@ enum FplSession {
         let done: (String) -> Void
         var web: WKWebView?
         var over = false
+        var renewing = false
+        private var lapsed = false
+        private var again = false
+        private static let page = URL(string: "https://fantasy.premierleague.com/my-team?webview")!
         init(entry: Int, done: @escaping (String) -> Void) { self.entry = entry; self.done = done }
 
         func start(in view: UIView) {
             let config = WKWebViewConfiguration()
             config.websiteDataStore = FplSession.store
+            config.userContentController.addUserScript(WKUserScript(source: FplSession.keep, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             config.userContentController.addUserScript(WKUserScript(source: FplSession.hook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             config.userContentController.add(self, name: "team")
             let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: config)
@@ -218,8 +277,19 @@ enum FplSession {
             web.navigationDelegate = self
             view.addSubview(web)
             self.web = web
-            web.load(URLRequest(url: URL(string: "https://fantasy.premierleague.com/my-team")!))
-            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.finish("failed") }
+            web.load(URLRequest(url: Fetch.page))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
+                guard let self, self.renewing else { self?.finish("failed"); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.finish("failed") }
+            }
+        }
+
+        /// FPL says the sign-in has run out. Its page then tries to sign in by itself, which works while
+        /// FPL still knows this phone: a little time for that, before asking the person to.
+        private func lapse() {
+            guard !lapsed else { return }
+            lapsed = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.finish("signin") }
         }
 
         func finish(_ result: String) {
@@ -234,12 +304,13 @@ enum FplSession {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard let host = webView.url?.host else { return }
-            // Sent to the sign-in pages: the kept sign-in has run out.
-            if host != "fantasy.premierleague.com" { return finish("signin") }
+            // Sent to the sign-in pages.
+            if host != "fantasy.premierleague.com" { return lapse() }
+            guard webView.url?.path.contains("/my-team") == true else { return }
             // If FPL's page hasn't asked by itself, the same request with the page's own sign-in.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self, !self.over else { return }
-                webView.evaluateJavaScript("(async () => { try { const r = await fetch('/api/my-team/\(self.entry)/', { credentials: 'include' }); webkit.messageHandlers.team.postMessage(r.ok ? await r.text() : 'status:' + r.status); } catch (e) {} })()", completionHandler: nil)
+                webView.evaluateJavaScript("(async () => { try { await fetch('/api/my-team/\(self.entry)/', { credentials: 'include' }); } catch (e) {} })()", completionHandler: nil)
             }
         }
 
@@ -250,7 +321,22 @@ enum FplSession {
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "fantasy.premierleague.com", let text = message.body as? String else { return }
-            if text.hasPrefix("{") { finish(text) } else if text == "status:401" || text == "status:403" { finish("signin") }
+            if text.hasPrefix("{") { return finish(text) }
+            switch text {
+            case "renewing": renewing = true
+            case "renewed":
+                renewing = false
+                // Signed in by itself: My Team once more.
+                if lapsed, !again {
+                    again = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.web?.load(URLRequest(url: Fetch.page)) }
+                }
+            case "refused": renewing = false; lapse()
+            case "unsure": renewing = false
+            case "held": finish("failed")
+            case "status:401", "status:403": lapse()
+            default: break
+            }
         }
     }
 }
