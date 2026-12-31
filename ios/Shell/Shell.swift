@@ -242,11 +242,14 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
         case "signin":
             // Set-up without a link: FPL's own site to sign in on. The page hears the team number,
             // 0 for an account with no team yet, or nothing if the screen was closed (SignIn.swift).
-            if presentedViewController == nil {
-                present(SignIn { [weak self] entry, team in
-                    self?.send(["type": "signedin", "entry": entry.map { $0 as Any } ?? NSNull(), "kept": FplSession.entry > 0])
-                    if let team { self?.send(["type": "myteam", "team": team]) }
-                }, animated: true)
+            if presentedViewController == nil, !FplSession.held {
+                FplSession.hold { [weak self] in
+                    guard let self, self.presentedViewController == nil else { FplSession.held = false; return }
+                    self.present(SignIn { [weak self] entry, team in
+                        self?.send(["type": "signedin", "entry": entry.map { $0 as Any } ?? NSNull(), "kept": FplSession.entry > 0])
+                        if let team { self?.send(["type": "myteam", "team": team]) }
+                    }, animated: true)
+                }
             }
         case "myteam":
             // The person's own team as it stands, through the kept sign-in (FplSession in SignIn.swift).

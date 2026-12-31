@@ -209,6 +209,7 @@ class SignInActivity : ComponentActivity() {
 
     // The bar follows the page: the person always sees whose site they are typing into.
     private fun shown(url: String) {
+        if (done) return
         val host = url.toUri().host.orEmpty()
         site.text = host
         if (host.isNotEmpty() && host != FPL) wentToSignIn = true
@@ -232,6 +233,8 @@ class SignInActivity : ComponentActivity() {
         if (kept && entry > 0) FplSession.remember(this, entry)
         noTeam = entry == 0
         setResult(Activity.RESULT_OK, Intent().putExtra(ENTRY, entry).apply { team?.let { putExtra(TEAM, it) } })
+        // FPL's page ends here: left running while the screen closes, it can go on to sign out (see FplSession).
+        web.loadUrl("about:blank")
         finish()
     }
 
